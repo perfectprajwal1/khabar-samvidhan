@@ -162,7 +162,7 @@ def _collect_youtube(q, key, outdir, max_clips, min_dim, contact, max_bytes,
     for it in items:
         if len(clips) >= max_clips:
             break
-        licence = youtube_clips.read_licence(it['id'], **_opts(page_opener))
+        licence = youtube_clips.licence_for(it, **_opts(page_opener))
         if not licence.get('ok'):
             skipped.append({'id': it['id'], 'provider': 'YouTube', 'reason': licence.get('reason'),
                             'source_url': 'https://www.youtube.com/watch?v=' + it['id']})
@@ -187,7 +187,12 @@ def _collect_youtube(q, key, outdir, max_clips, min_dim, contact, max_bytes,
                                  licence_statement=licence['licence_statement'],
                                  licence_version=licence['licence_version'],
                                  extra={'title': it.get('title'), 'cap_note': got.get('capped_reason'),
-                                        'requested_tier': got.get('tier')}))
+                                        'requested_tier': got.get('tier'),
+                                        'licence_evidence': ('video page' if licence.get('source') == 'page'
+                                                             else 'YouTube Data API status.license'),
+                                        'licence_evidence_note': licence.get('reason'),
+                                        'page_reason': licence.get('page_reason'),
+                                        'api_license': it.get('api_license')}))
     status = {'status': 'ok' if clips else 'no-usable-clip', 'results': len(data.get('items') or []),
               'kept': len(clips), 'skipped': len(skipped)}
     return clips, status, skipped

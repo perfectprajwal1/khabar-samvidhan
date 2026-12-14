@@ -37,3 +37,14 @@ reported instead, with what the failure is and what was tried.
    Open question for pk: from a runner this makes YouTube contribute nothing, so the run falls back to
    Pexels. Whether the Data API's own `status.license = creativeCommon` field may stand in for the page
    text when the page cannot be read is his call, not a fix to make quietly.
+
+6. **YouTube contributed nothing from a runner, and pk settled the rule.** The watch page cannot be
+   read from GitHub's addresses (bot check), so under the old gate every YouTube clip was skipped and
+   the run fell through to Pexels. pk, 2026-12-14: when the page cannot be read, YouTube's own Data
+   API field `status.license` may stand in, provided it equals `creativeCommon`. Changed in
+   `scripts/youtube_clips.py` (`licence_for`): the page text is tried first, the API field is the
+   fallback, a page that is readable and names another licence always wins over a disagreeing API
+   field, and the ledger records `licence_evidence`, `licence_evidence_note`, `page_reason` and
+   `api_license` per clip. Credit stays required either way: channel name plus video URL. Tests:
+   `test_api_field_clears_a_clip_only_when_the_page_cannot_be_read`,
+   `test_a_bot_checked_youtube_page_still_supplies_a_clip_on_the_api_field`.

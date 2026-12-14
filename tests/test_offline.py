@@ -242,6 +242,45 @@ def test_a_clip_below_1080p_is_skipped_whatever_its_source(tmp_path):
     assert report['clips'][0]['provider'] == 'Pexels'
 
 
+def test_api_field_clears_a_clip_only_when_the_page_cannot_be_read():
+    cc = {'id': 'abc123', 'title': 'Dubai walk', 'api_license': 'creativeCommon'}
+    other = {'id': 'abc123', 'title': 'Dubai walk', 'api_license': 'youtube'}
+    bot = bytes_opener(b'<html>Sign in to confirm you are not a bot</html>')
+
+    cleared = youtube_clips.licence_for(cc, opener=bot)
+    assert cleared['ok'] is True and cleared['source'] == 'api'
+    assert cleared['licence'].startswith('Creative Commons Attribution')
+    assert 'bot or consent' in cleared['page_reason']
+
+    refused = youtube_clips.licence_for(other, opener=bot)
+    assert refused['ok'] is False and 'status.license is youtube' in refused['reason']
+
+    # A readable page that names the standard licence is not overridden by a disagreeing API field.
+    standard = youtube_clips.licence_for(cc, opener=bytes_opener(watch_page('Standard YouTube License')))
+    assert standard['ok'] is False and 'the page is readable and wins' in standard['reason']
+
+    # And the page wins when it does state Creative Commons, whichever way the API field reads.
+    page_wins = youtube_clips.licence_for(other, opener=bytes_opener(watch_page()))
+    assert page_wins['ok'] is True and page_wins['source'] == 'page'
+
+
+@needs_ffmpeg
+def test_a_bot_checked_youtube_page_still_supplies_a_clip_on_the_api_field(tmp_path):
+    out = tmp_path / 'scan'
+    make_clip(out / 'clips' / 'youtube-abc123.mp4', 2160, 3840)
+    report = footage_scan.scan('Dubai', out, KEYS, contact=False,
+                               search_opener=youtube_search_opener(title='Dubai walk'),
+                               page_opener=bytes_opener(b'<html>Sign in to confirm you are not a bot</html>'))
+    assert report['source_used'] == 'YouTube'
+    clip = report['clips'][0]
+    assert clip['resolution'] == '2160x3840' and clip['resolution_tier'] == 2160
+    assert clip['licence_evidence'] == 'YouTube Data API status.license'
+    assert clip['api_license'] == 'creativeCommon'
+    assert 'bot or consent' in clip['page_reason']
+    credits = (out / 'asset-credits.txt').read_text()
+    assert 'Himal Films' in credits and 'https://www.youtube.com/watch?v=abc123' in credits
+
+
 def test_a_missing_key_is_recorded_not_invented(tmp_path):
     report = footage_scan.scan('Pokhara', tmp_path / 'scan', {'YouTube': '', 'Pexels': '', 'Pixabay': ''},
                                contact=False)

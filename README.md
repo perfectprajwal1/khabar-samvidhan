@@ -15,8 +15,11 @@ optional action and setting:
    video's own page has to state a Creative Commons Attribution licence. A page that states the
    standard YouTube licence, or states no licence we can read, is unusable and is skipped. A channel
    calling its own videos "free to use" is not a licence and never counts. From a GitHub runner
-   YouTube often answers the watch page with a bot or consent check; the clip is then skipped with
-   that reason in the ledger, and the run falls back to Pexels.
+   YouTube answers the watch page with a bot or consent check, so the page text cannot be read
+   there: the run then falls back to YouTube's own Data API field, and only when
+   `status.license = creativeCommon`. Every ledger row says which of the two cleared the clip in
+   `licence_evidence` ("video page" or "YouTube Data API status.license"), plus the reason the page
+   could not be used. A readable page always wins, including when it names the standard licence.
 2. **Pexels**, when YouTube gives nothing usable.
 3. **Pixabay**, when Pexels gives nothing usable.
 
