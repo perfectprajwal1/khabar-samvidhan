@@ -38,7 +38,11 @@ def strip_html(value):
 
 def licence_verdict(short, url=None, usage=None):
     """Accept CC BY and CC BY-SA, reject NC and ND, reject anything unreadable."""
-    statement = ' '.join(x for x in (short, usage) if x).strip()
+    parts = [x.strip() for x in (short, usage) if x and x.strip()]
+    statement = parts[0] if parts else ''
+    for part in parts[1:]:
+        if part.lower() not in statement.lower() and statement.lower() not in part.lower():
+            statement += ' ' + part
     if not statement:
         return {'ok': False, 'reason': 'no licence field on the file page; unusable'}
     if NC_ND.search(statement):
