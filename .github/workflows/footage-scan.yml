@@ -44,11 +44,9 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ffmpeg
           fi
-          python3 -m pip install --quiet --upgrade yt-dlp
 
       - name: Search footage and write the ledger
         env:
-          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
           PLACE: ${{ inputs.place }}

@@ -57,3 +57,15 @@ reported instead, with what the failure is and what was tried.
    only remaining route is a cookie file from a signed-in browser, and that is a credential decision
    for pk. The ledger records the yt-dlp message on each skipped clip, and the run falls back to
    Pexels, which supplied a 3840x2160 and a 2560x1440 Dubai clip.
+
+8. **YouTube removed as a source; Wikimedia Commons added third.** pk, 2026-12-14: YouTube's developer
+   policies forbid retrieving video by non-API methods, and a creator's CC BY licence does not
+   override YouTube's delivery rules, so the source is gone rather than disabled. `scripts/youtube_clips.py`
+   was deleted, `SOURCES` is now Pexels, Pixabay, Wikimedia, the workflow no longer carries a YouTube
+   key or installs yt-dlp, and README says why so nobody re-adds it. New adapter
+   `scripts/wikimedia_clips.py`: the licence is read from the file page's own licence fields through
+   the Commons API, CC BY and CC BY-SA are accepted, NC and ND rejected, an unreadable licence is
+   unusable, and public domain and CC0 are rejected under the same rule. Title, creator, source page,
+   licence and licence URL go in the ledger. Tests: `test_source_order_has_no_youtube`,
+   `test_wikimedia_licence_rules`, `test_wikimedia_takes_over_when_the_stock_libraries_have_nothing`,
+   `test_a_wikimedia_file_with_an_unreadable_licence_is_unusable`.

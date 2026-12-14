@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Footage scanner for the travel reel system: a place in, a licence and credit ledger out.
 
-Source order is YouTube Creative Commons Attribution, then Pexels, then Pixabay. The first source
-that yields a usable clip is the one the run uses; the sources after it are recorded as not needed.
+Source order is Pexels, then Pixabay, then Wikimedia Commons. The first source that yields a usable
+clip is the one the run uses; the sources after it are recorded as not needed.
 
 Resolution: the highest the source actually has, tried as 2160p, then 1440p, then 1080p, with the
 best bitrate available at that resolution. Nothing below 1080p is used at all, and a source above
@@ -13,8 +13,11 @@ why.
 Nothing here posts, and nothing here clears rights. Every clip lands pending item and frame review,
 and the ledger says so in those words.
 
-    YOUTUBE_API_KEY=... PEXELS_API_KEY=... PIXABAY_API_KEY=... \
+    PEXELS_API_KEY=... PIXABAY_API_KEY=... \
       python3 scripts/footage_scan.py --place "Pokhara" --action walking --out out/footage-scan
+
+Wikimedia Commons needs no key. Its licence is read from the file page's own licence fields and only
+CC BY and CC BY-SA are accepted.
 
 Writes, in --out: record.json (the ledger), asset-credits.txt (credit lines), clips/ (downloads and
 one contact sheet per clip), cache/ (24h search results, never a key).
@@ -37,13 +40,14 @@ sys.path.insert(0, str(HERE))
 import contact_sheet  # noqa: E402
 import pexels_clips  # noqa: E402
 import pixabay_clips  # noqa: E402
-import youtube_clips  # noqa: E402
+import wikimedia_clips  # noqa: E402
 
 ROOT = HERE.parent
 CREDIT_TEMPLATE = ROOT / 'templates' / 'asset-credits.txt'
 LICENCES = {'Pixabay': ('Pixabay Content License', pixabay_clips.LICENSE),
             'Pexels': ('Pexels License', pexels_clips.LICENSE)}
-SOURCES = ('YouTube', 'Pexels', 'Pixabay')
+SOURCES = ('Pexels', 'Pixabay', 'Wikimedia')
+NEEDS_KEY = ('Pexels', 'Pixabay')
 MIN_DIM = 1080
 TIERS = (2160, 1440, 1080)
 MAX_CLIP_BYTES = 80_000_000
@@ -152,52 +156,6 @@ def _sheet(path, clips_dir, want):
         return None  # a missing sheet is recorded as null, never fatal
 
 
-def _collect_youtube(q, key, outdir, max_clips, min_dim, contact, max_bytes,
-                     search_opener, download_opener, page_opener, runner):
-    clips_dir = Path(outdir) / 'clips'
-    data = youtube_clips.search(q, key, Path(outdir) / 'cache', **_opts(search_opener))
-    items = [i for i in youtube_clips.rank(data, q) if (i.get('definition') or '') == 'hd']
-    items.sort(key=lambda i: -(i.get('duration_s') or 0))
-    clips, skipped = [], []
-    for it in items:
-        if len(clips) >= max_clips:
-            break
-        licence = youtube_clips.licence_for(it, **_opts(page_opener))
-        if not licence.get('ok'):
-            skipped.append({'id': it['id'], 'provider': 'YouTube', 'reason': licence.get('reason'),
-                            'source_url': 'https://www.youtube.com/watch?v=' + it['id']})
-            continue
-        try:
-            got = youtube_clips.download(it['id'], clips_dir,
-                                        **({'runner': runner} if runner else {}), max_bytes=max_bytes)
-        except Exception as e:
-            skipped.append({'id': it['id'], 'provider': 'YouTube',
-                            'reason': '%s: %s' % (type(e).__name__, e)})
-            continue
-        path = got['path']
-        meta = probe(path)
-        if not meets_floor(meta.get('width'), meta.get('height'), min_dim):
-            skipped.append({'id': it['id'], 'provider': 'YouTube',
-                            'reason': 'below the %dp floor (%sx%s)' % (min_dim, meta.get('width'), meta.get('height')),
-                            'source_url': 'https://www.youtube.com/watch?v=' + it['id']})
-            continue
-        clips.append(record_clip('YouTube', it['id'], 'https://www.youtube.com/watch?v=' + it['id'],
-                                 it.get('channel') or 'unknown channel', licence['licence'],
-                                 licence['licence_url'], path, q, _sheet(path, clips_dir, contact),
-                                 licence_statement=licence['licence_statement'],
-                                 licence_version=licence['licence_version'],
-                                 extra={'title': it.get('title'), 'cap_note': got.get('capped_reason'),
-                                        'requested_tier': got.get('tier'),
-                                        'licence_evidence': ('video page' if licence.get('source') == 'page'
-                                                             else 'YouTube Data API status.license'),
-                                        'licence_evidence_note': licence.get('reason'),
-                                        'page_reason': licence.get('page_reason'),
-                                        'api_license': it.get('api_license')}))
-    status = {'status': 'ok' if clips else 'no-usable-clip', 'results': len(data.get('items') or []),
-              'kept': len(clips), 'skipped': len(skipped)}
-    return clips, status, skipped
-
-
 def _provider_candidates(provider, data, q, min_dim):
     """(hit, [versions best first]) per hit, best hit first, for Pexels and Pixabay."""
     # The adapter's rank() hands back the chosen version only, so the raw hit is looked up by id:
@@ -293,12 +251,60 @@ def _collect_provider(provider, q, key, outdir, max_clips, min_dim, contact, max
     return clips, status, skipped
 
 
+def _collect_wikimedia(q, key, outdir, max_clips, min_dim, contact, max_bytes,
+                        search_opener, download_opener, page_opener, runner):
+    """Commons: CC BY and CC BY-SA only, licence read from the file page, 1080p floor, size cap."""
+    clips_dir = Path(outdir) / 'clips'
+    data = wikimedia_clips.search(q, Path(outdir) / 'cache', **_opts(search_opener))
+    candidates = [f for f in wikimedia_clips.rank(data, q)
+                  if meets_floor(f.get('width'), f.get('height'), min_dim)]
+    candidates.sort(key=lambda f: (-(short_side(f.get('width'), f.get('height')) or 0),
+                                   -(f.get('duration_s') or 0), f.get('size') or 0))
+    clips, skipped = [], []
+    for f in candidates:
+        if len(clips) >= max_clips:
+            break
+        verdict = f.get('licence') or {'ok': False, 'reason': 'licence not read'}
+        if not verdict.get('ok'):
+            skipped.append({'id': f['id'], 'provider': 'Wikimedia', 'reason': verdict.get('reason'),
+                            'source_url': f.get('source_url')})
+            continue
+        try:
+            got = wikimedia_clips.download(f, clips_dir, **({'opener': download_opener} if download_opener else {}),
+                                           max_bytes=max_bytes)
+        except Exception as e:
+            skipped.append({'id': f['id'], 'provider': 'Wikimedia',
+                            'reason': '%s: %s' % (type(e).__name__, e), 'source_url': f.get('source_url')})
+            continue
+        path = got['path']
+        meta = probe(path)
+        if not meets_floor(meta.get('width'), meta.get('height'), min_dim):
+            skipped.append({'id': f['id'], 'provider': 'Wikimedia',
+                            'reason': 'below the %dp floor after download (%sx%s)'
+                                      % (min_dim, meta.get('width'), meta.get('height')),
+                            'source_url': f.get('source_url')})
+            continue
+        clips.append(record_clip('Wikimedia', f['id'], f.get('source_url'), f.get('creator'),
+                                 verdict['licence'], verdict.get('licence_url'), path, q,
+                                 _sheet(path, clips_dir, contact),
+                                 extra={'title': f.get('title'),
+                                        'provider_name': 'Wikimedia Commons',
+                                        'licence_evidence': 'file page licence fields (Commons API)',
+                                        'licence_short': f.get('licence_short'),
+                                        'usage_terms': f.get('usage_terms'),
+                                        'mime': f.get('mime'),
+                                        'cap_note': None}))
+    status = {'status': 'ok' if clips else 'no-usable-clip',
+              'results': len(wikimedia_clips.files(data)), 'kept': len(clips), 'skipped': len(skipped)}
+    return clips, status, skipped
+
+
 COLLECTORS = {
-    'YouTube': _collect_youtube,
     'Pexels': lambda q, key, outdir, mc, md, ct, mb, so, do, po, rn: _collect_provider(
         'Pexels', q, key, outdir, mc, md, ct, mb, so, do),
     'Pixabay': lambda q, key, outdir, mc, md, ct, mb, so, do, po, rn: _collect_provider(
         'Pixabay', q, key, outdir, mc, md, ct, mb, so, do),
+    'Wikimedia': _collect_wikimedia,
 }
 
 
@@ -321,7 +327,8 @@ def credit_lines(clips, template=CREDIT_TEMPLATE):
                 break
     line = line or ('Footage: {creator} / {provider} / {source_url} / {licence} ({licence_url}) '
                     '(illustrative, not event evidence).')
-    return [line.format(creator=c.get('creator') or 'unknown contributor', provider=c['provider'],
+    return [line.format(creator=c.get('creator') or 'unknown contributor',
+                        provider=c.get('provider_name') or c['provider'],
                         source_url=c.get('source_url'), licence=c['licence'],
                         licence_url=c.get('licence_url'), id=c['id'], resolution=c.get('resolution'))
             for c in clips]
@@ -359,12 +366,12 @@ def scan(place, outdir, keys, action=None, setting=None, max_clips=2, contact=Tr
             report['sources'][source] = {'status': 'not-needed',
                                          'reason': 'usable footage came from %s first' % report['source_used']}
             continue
-        if not str(keys.get(source) or '').strip():
+        if source in NEEDS_KEY and not str(keys.get(source) or '').strip():
             report['sources'][source] = {'status': 'skipped', 'reason': 'no API key in the environment'}
             continue
         try:
             clips, status, skipped = COLLECTORS[source](
-                q, str(keys[source]).strip(), outdir, max_clips, min_dim, contact, max_bytes,
+                q, str(keys.get(source) or '').strip(), outdir, max_clips, min_dim, contact, max_bytes,
                 search_opener, download_opener, page_opener, ytdlp_runner)
         except Exception as e:
             report['sources'][source] = {'status': 'failed', 'error': redact('%s: %s' % (type(e).__name__, e), keys)}
@@ -393,8 +400,7 @@ def main(argv=None):
     ap.add_argument('--out', default='out/footage-scan')
     ap.add_argument('--no-contact-sheet', action='store_true')
     a = ap.parse_args(argv)
-    keys = {'YouTube': os.environ.get('YOUTUBE_API_KEY', ''),
-            'Pexels': os.environ.get('PEXELS_API_KEY', ''),
+    keys = {'Pexels': os.environ.get('PEXELS_API_KEY', ''),
             'Pixabay': os.environ.get('PIXABAY_API_KEY', '')}
     report = scan(a.place, a.out, keys, action=a.action, setting=a.setting, max_clips=a.max_clips,
                   contact=not a.no_contact_sheet, min_dim=a.min_short_side,
