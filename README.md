@@ -20,6 +20,10 @@ optional action and setting:
    `status.license = creativeCommon`. Every ledger row says which of the two cleared the clip in
    `licence_evidence` ("video page" or "YouTube Data API status.license"), plus the reason the page
    could not be used. A readable page always wins, including when it names the standard licence.
+   The download itself is refused from GitHub's addresses too ("Sign in to confirm you're not a
+   bot"), with every yt-dlp player client tried, so in practice a workflow run is served by Pexels
+   and then Pixabay. YouTube supplies clips only from an address YouTube trusts, or with a cookie
+   file from a signed-in browser.
 2. **Pexels**, when YouTube gives nothing usable.
 3. **Pixabay**, when Pexels gives nothing usable.
 

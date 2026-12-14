@@ -48,3 +48,12 @@ reported instead, with what the failure is and what was tried.
    `api_license` per clip. Credit stays required either way: channel name plus video URL. Tests:
    `test_api_field_clears_a_clip_only_when_the_page_cannot_be_read`,
    `test_a_bot_checked_youtube_page_still_supplies_a_clip_on_the_api_field`.
+
+7. **YouTube clips cleared the licence gate and were then refused at the download.** After fix 6, the
+   Dubai run had ten CC search results, every one cleared on `status.license`, and `yt-dlp` answered
+   each with "Sign in to confirm you're not a bot" from the runner. Tried the same fetch with
+   `player_client` set to android, tv and web_safari, and with the default client: all four refused,
+   which is YouTube blocking the datacentre address, not a code fault. Not fixed here, because the
+   only remaining route is a cookie file from a signed-in browser, and that is a credential decision
+   for pk. The ledger records the yt-dlp message on each skipped clip, and the run falls back to
+   Pexels, which supplied a 3840x2160 and a 2560x1440 Dubai clip.
