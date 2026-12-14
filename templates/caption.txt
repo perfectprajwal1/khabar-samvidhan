@@ -1,0 +1,5 @@
+# Posting caption, three lines. Fill the braces from the story's own checked words; never invent
+# text at post time. Line 2 is dropped when the story carries no source.
+{hook}
+Source: {source}
+{hashtags}

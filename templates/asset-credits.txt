@@ -1,0 +1,4 @@
+# Footage credit lines, one per clip, written next to the reel.
+# scripts/footage_scan.py fills this template in from record.json.
+# Placeholders: {creator} {provider} {source_url} {licence} {licence_url} {id} {resolution}
+Footage: {creator} / {provider} / {source_url} / {licence} ({licence_url}) (illustrative, not event evidence).

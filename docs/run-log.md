@@ -1,0 +1,28 @@
+# Run log: what broke, and what changed
+
+The rule here: when a workflow run fails, diagnose it, fix it in the repo, re-run it, and write the
+fix down below. Two failed attempts on the same failure is where it stops being a fix and gets
+reported instead, with what the failure is and what was tried.
+
+## 2026-12-14 - first build
+
+1. **The resolution pick only saw one version per clip.** The Pexels adapter's `rank()` hands back the
+   single version it picked for aspect ratio, so a 1440p or 2160p file the source actually had was
+   invisible and the scanner settled for 1080p. Fixed in `scripts/footage_scan.py`: the raw hit is
+   looked up by id and every version it has is ranked 2160p, then 1440p, then 1080p, with the best
+   bitrate at that resolution as the tie-break. Test: `test_the_highest_resolution_available_wins`.
+
+2. **A Pixabay clip already on disk crashed the download.** `pixabay_clips.download` hashed a local
+   variable that only existed on the network path, so a re-run in the same workspace raised
+   `NameError` instead of reusing the file. Fixed in `scripts/pixabay_clips.py`: an existing file is
+   reused and its bytes are hashed, so the record still describes the file. Test:
+   `test_a_clip_over_the_size_cap_drops_a_tier_and_says_so`.
+
+3. **A scan test reached the real Pexels API.** The YouTube stub was passed as the only opener, so the
+   Pexels half of the test went to the network and the source failed. Fixed in `tests/test_offline.py`:
+   one router opener serves both hosts, and any other URL raises. The suite now runs with no network.
+
+4. **A YouTube clip could blow the per-clip size cap silently.** `yt-dlp` has no size limit, so a 4K
+   file could land at any size. Fixed in `scripts/youtube_clips.py`: tiers 2160p, 1440p, 1080p are
+   tried in order, a file over the cap is deleted, the next tier down is taken, and the ledger records
+   the cap note. Test: `test_youtube_tiers_stop_at_the_size_cap`.
