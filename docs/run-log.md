@@ -69,3 +69,21 @@ reported instead, with what the failure is and what was tried.
    licence and licence URL go in the ledger. Tests: `test_source_order_has_no_youtube`,
    `test_wikimedia_licence_rules`, `test_wikimedia_takes_over_when_the_stock_libraries_have_nothing`,
    `test_a_wikimedia_file_with_an_unreadable_licence_is_unusable`.
+
+## 2026-12-14 — first travel reel (Dubai), assembled in the Instinct sandbox
+
+- Composition added: `src/travel/` (`TravelReel.tsx`, `Root.tsx`, `index.ts`). Props-driven:
+  `{intro, narration, shots[], captions[], endCards[]}`. `npm run render:travel` renders
+  `out/reel.raw.mkv` from `out/reel/props.json`. Fonts: Noto Sans Devanagari Bold (captions),
+  Mukta (Latin credits).
+- Props for the Dubai reel: `out/reel/props.json`; caption chunks with word times:
+  `out/reel/captions.json`; alignment script `out/reel/align.py` (whisper word timestamps aligned
+  to the locked 18-line script); ASS build + ffmpeg graph builder `out/reel/build2.py`.
+- The sandbox that produced this has **1 CPU core**, so the Remotion render is ~0.12x realtime
+  (about 35 minutes for 92 s). The delivered cut was rendered with the same composition's design
+  in one ffmpeg pass (`out/reel/build2.py` → `out/reel/reel.raw.mkv`) and then run through
+  `scripts/encode.mjs`. On a normal machine `npm run render:travel` is the path.
+- Footage: Pexels 4K Dubai clips (`public/s1080/`, from `public/footage/`), Ski Dubai stills from
+  Wikimedia Commons CC BY-SA (`public/stills/`, 3200 px thumbs in `public/s1350/`).
+- Resume: `python3 out/reel/build2.py && python3 out/reel/render.py` rebuilds the cut;
+  `node scripts/encode.mjs out/reel/reel.raw.mkv out/reel/reel.mp4` finishes it.

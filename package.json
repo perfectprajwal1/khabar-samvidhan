@@ -6,7 +6,8 @@
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts Reel out/reel.raw.mkv --props=out/props.json",
-    "encode": "node scripts/encode.mjs out/reel.raw.mkv out/reel.mp4"
+    "encode": "node scripts/encode.mjs out/reel.raw.mkv out/reel.mp4",
+    "render:travel": "remotion render src/travel/index.ts TravelReel out/reel.raw.mkv --props=out/reel/props.json --concurrency=4"
   },
   "dependencies": {
     "@remotion/cli": "4.0.242",
@@ -20,5 +21,8 @@
   "devDependencies": {
     "@types/react": "18.3.12",
     "typescript": "5.6.3"
+  },
+  "overrides": {
+    "watchpack": "2.6.4"
   }
 }
