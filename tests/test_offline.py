@@ -75,16 +75,25 @@ def test_youtube_rank_keeps_only_creative_commons():
 
 def test_youtube_licence_must_read_creative_commons_on_the_page():
     ok = youtube_clips.read_licence('abc123', opener=bytes_opener(watch_page()))
+    assert ok['ok'] is True
     assert ok['licence'].startswith('Creative Commons Attribution')
     assert ok['licence_version'] == 'not stated on the page'
     assert ok['licence_url'].startswith('https://')
-    assert youtube_clips.read_licence('abc123', opener=bytes_opener(watch_page('Standard YouTube License'))) is None
-    assert youtube_clips.read_licence('abc123', opener=bytes_opener(b'<html>no licence here</html>')) is None
+
+    standard = youtube_clips.read_licence('abc123', opener=bytes_opener(watch_page('Standard YouTube License')))
+    assert standard['ok'] is False and 'Standard YouTube License' in standard['reason']
+
+    blank = youtube_clips.read_licence('abc123', opener=bytes_opener(b'<html>no licence here</html>'))
+    assert blank['ok'] is False and 'no licence field' in blank['reason']
+
+    bot = youtube_clips.read_licence('abc123', opener=bytes_opener(
+        b'<html>Sign in to confirm you are not a bot</html>'))
+    assert bot['ok'] is False and 'bot or consent check' in bot['reason']
 
     def broken(req, timeout=30):
         raise OSError('no network')
 
-    assert youtube_clips.read_licence('abc123', opener=broken) is None
+    assert youtube_clips.read_licence('abc123', opener=broken)['ok'] is False
 
 
 def test_youtube_download_fails_closed(tmp_path):
@@ -213,7 +222,7 @@ def test_unreadable_youtube_licence_is_skipped_and_pexels_takes_over(tmp_path):
                                search_opener=router_opener(),
                                page_opener=bytes_opener(watch_page('Standard YouTube License')))
     assert report['sources']['YouTube']['status'] == 'no-usable-clip'
-    assert any('licence not readable' in s['reason'] for s in report['skipped'])
+    assert any('Standard YouTube License' in s['reason'] for s in report['skipped'])
     assert report['source_used'] == 'Pexels'
     assert report['clips'][0]['provider'] == 'Pexels'
     assert report['clips'][0]['creator'] == 'Ram Shrestha'

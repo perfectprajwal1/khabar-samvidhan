@@ -163,9 +163,8 @@ def _collect_youtube(q, key, outdir, max_clips, min_dim, contact, max_bytes,
         if len(clips) >= max_clips:
             break
         licence = youtube_clips.read_licence(it['id'], **_opts(page_opener))
-        if not licence:
-            skipped.append({'id': it['id'], 'provider': 'YouTube', 'reason':
-                            'licence not readable on the video page; unusable',
+        if not licence.get('ok'):
+            skipped.append({'id': it['id'], 'provider': 'YouTube', 'reason': licence.get('reason'),
                             'source_url': 'https://www.youtube.com/watch?v=' + it['id']})
             continue
         try:

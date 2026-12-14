@@ -14,7 +14,9 @@ optional action and setting:
 1. **YouTube, Creative Commons Attribution only.** The search is filtered to CC videos, and then the
    video's own page has to state a Creative Commons Attribution licence. A page that states the
    standard YouTube licence, or states no licence we can read, is unusable and is skipped. A channel
-   calling its own videos "free to use" is not a licence and never counts.
+   calling its own videos "free to use" is not a licence and never counts. From a GitHub runner
+   YouTube often answers the watch page with a bot or consent check; the clip is then skipped with
+   that reason in the ledger, and the run falls back to Pexels.
 2. **Pexels**, when YouTube gives nothing usable.
 3. **Pixabay**, when Pexels gives nothing usable.
 

@@ -109,26 +109,40 @@ def rank(data, q):
     return [it for _, it in sorted(out, key=lambda x: -x[0])]
 
 
+BOT_MARKERS = ('sign in to confirm', 'captcha', "before you continue", 'consent.youtube.com')
+
+
 def read_licence(video_id, opener=urllib.request.urlopen, timeout=30):
-    """The licence as the video's own page states it. None when the page does not read clean."""
+    """What the video's own page states about its licence.
+
+    Always returns a dict: {'ok': bool, 'reason': str, ...licence fields when ok}. The reason
+    separates the three ways a video can fail the gate, because they mean different things:
+    a page that will not load at all (a bot check on a datacentre IP), a page that states the
+    Standard YouTube licence, and a page with no licence field.
+    """
     url = 'https://www.youtube.com/watch?' + urllib.parse.urlencode({'v': video_id, 'hl': 'en'})
     try:
         with opener(urllib.request.Request(url, headers={'User-Agent': UA, 'Accept-Language': 'en-US,en'}), timeout=timeout) as r:
             page = r.read(4_000_000).decode('utf-8', 'replace')
-    except Exception:
-        return None
+    except Exception as e:
+        return {'ok': False, 'reason': 'video page could not be read (%s); licence unknown, so unusable'
+                                       % type(e).__name__}
+    low = page.lower()
+    if any(m in low for m in BOT_MARKERS):
+        return {'ok': False, 'reason': 'video page served a bot or consent check with no licence text; '
+                                       'licence unknown, so unusable'}
     m = LICENCE_FIELD.search(page)
     if not m:
-        return None
+        return {'ok': False, 'reason': 'no licence field on the video page; unusable'}
     statement = ' '.join(m.group(1).split())
     if not statement.lower().startswith('creative commons attribution'):
-        return None
+        return {'ok': False, 'reason': 'video page states "%s"; not usable' % statement}
     version = next((v for v in ('4.0', '3.0') if v in statement), None)
-    return {'licence': 'Creative Commons Attribution (CC BY)',
+    return {'ok': True, 'reason': 'Creative Commons Attribution, as stated on the video page',
+            'licence': 'Creative Commons Attribution (CC BY)',
             'licence_statement': statement,
             'licence_version': version or 'not stated on the page',
             'licence_url': DEEDS.get(version, UNSTATED_DEED)}
-
 
 MAX_BYTES = 80_000_000
 TIERS = (2160, 1440, 1080)

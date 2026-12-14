@@ -26,3 +26,14 @@ reported instead, with what the failure is and what was tried.
    file could land at any size. Fixed in `scripts/youtube_clips.py`: tiers 2160p, 1440p, 1080p are
    tried in order, a file over the cap is deleted, the next tier down is taken, and the ledger records
    the cap note. Test: `test_youtube_tiers_stop_at_the_size_cap`.
+
+5. **Every YouTube clip came back as "licence not readable".** Not a parsing bug: from GitHub's runner
+   addresses YouTube answers the watch page with a "Sign in to confirm you're not a bot" / consent
+   screen, so the licence text is never on the page. Changed in `scripts/youtube_clips.py`:
+   `read_licence` now returns a reason, and the ledger separates "page served a bot or consent check",
+   "page states the Standard YouTube licence" and "no licence field on the page". The gate itself is
+   unchanged: an unreadable licence still means the clip is skipped. Tests:
+   `test_youtube_licence_must_read_creative_commons_on_the_page`.
+   Open question for pk: from a runner this makes YouTube contribute nothing, so the run falls back to
+   Pexels. Whether the Data API's own `status.license = creativeCommon` field may stand in for the page
+   text when the page cannot be read is his call, not a fix to make quietly.
