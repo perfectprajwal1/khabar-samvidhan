@@ -47,11 +47,18 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True):
                 'The card times come from the audio, so this is either a take that does '
                 'not say the story, or a line that is not where the words are.'
                 % '\n  '.join(problems))
+        word_problems = align_mod.check_words(story, tl.fps)
+        if word_problems:
+            raise story_mod.StoryError(
+                'a word does not start arriving on its own voice:\n  %s\n'
+                'The words come in on the times the aligner found, so this is a word list '
+                'that cannot be matched to the drawn text, or a merge that pulled a word '
+                'too far forward.' % '\n  '.join(word_problems))
+    covered = []
     for card in story['cards']:
-        pulses = moves.card_pulses(card, tl.fps)
-        if pulses:
-            card['events'] = sorted(set((card.get('events') or []) + pulses))
-    gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps)
+        covered.extend(moves.hold_spans(card, tl.fps))
+        card['events'] = sorted(set((card.get('events') or []) + moves.card_events(card, tl.fps)))
+    gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps, covered=covered)
             if g[3] > max_hold_frames]
     if gaps:
         worst = max(gaps, key=lambda g: g[3])

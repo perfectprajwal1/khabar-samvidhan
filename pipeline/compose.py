@@ -18,6 +18,8 @@ The rules the reel follows, in one place:
 """
 from PIL import Image, ImageDraw
 
+import numpy as np
+
 from . import cards as C
 from . import moves
 from .motion import Layer, band_check
@@ -61,6 +63,78 @@ def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10):
     return FLOOR, lines
 
 
+def layout(text, size, weight, colour, max_lines=2, lead_ratio=1.06):
+    """Draw a phrase as one block, at the size and breaks the reel already uses.
+    Returns the block image, its lines, where the image was cropped from, and the lead."""
+    f = C.fnt(size, weight)
+    lines = wrap(text, size, weight)
+    lead = int(size * lead_ratio)
+    w = int(max(f.getlength(l) for l in lines)) + 8
+    h = lead * len(lines) + 8
+    img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img)
+    for i, line in enumerate(lines):
+        d.text((4, 4 + i * lead), line, font=f, fill=colour)
+    box = img.getbbox()
+    if box:
+        img = img.crop(box)
+    else:
+        box = (0, 0, w, h)
+    return img, lines, (box[0], box[1]), lead
+
+
+def word_pieces(img, lines, size, weight, box, lead=None):
+    """Cut a laid-out block into one image per drawn word, at the pixels it was drawn at.
+
+    The block is laid out once, as one image, so the cut never changes the layout: same
+    type, same size, same breaks, same position. The cut runs down a column that holds
+    no ink in that word's own line, so no glyph is split, and the pieces put back at
+    their own offsets rebuild the block exactly (tests/test_pipeline.py checks that).
+    """
+    f = C.fnt(size, weight)
+    lead = int(lead if lead else size * 1.06)
+    a = np.asarray(img)
+    h, w = a.shape[:2]
+    bx0, by0 = box
+    pieces = []
+    for i, line in enumerate(lines):
+        mid = 4 + i * lead + lead / 2.0 - by0
+        y0 = 0 if i == 0 else max(0, int(round(mid - lead / 2.0)))
+        y1 = h if i == len(lines) - 1 else min(h, int(round(mid + lead / 2.0)))
+        if y1 <= y0:
+            y1 = min(h, y0 + 1)
+        ink = (a[y0:y1, :, 3] > 0).any(axis=0)
+        toks, spans, pos = line.split(), [], 0
+        for tok in toks:
+            k = line.index(tok, pos)
+            spans.append((k, k + len(tok)))
+            pos = k + len(tok)
+        bounds = [0]
+        for k, _ in spans[1:]:
+            want = int(round(f.getlength(line[:k]))) + 4 - bx0
+            want = min(max(want, 1), w - 1)
+            lo, hi = max(1, want - 8), min(w - 1, want + 9)
+            clear = [c for c in range(lo, hi) if not ink[c]]
+            bounds.append(min(clear, key=lambda c: abs(c - want)) if clear else want)
+        bounds.append(w)
+        bounds = sorted(bounds)
+        for j, tok in enumerate(toks):
+            x0, x1 = bounds[j], bounds[j + 1]
+            if x1 <= x0:
+                continue
+            pieces.append({'img': img.crop((x0, y0, x1, y1)), 'x': x0, 'y': y0,
+                           'line': i, 'text': tok})
+    return pieces
+
+
+def reassemble(img, pieces):
+    """The pieces put back where they were cut from: what the check compares."""
+    out = Image.new('RGBA', img.size, (0, 0, 0, 0))
+    for piece in pieces:
+        out.paste(piece['img'], (piece['x'], piece['y']))
+    return out
+
+
 class Composer:
     def __init__(self, story, timeline):
         self.story = story
@@ -90,24 +164,12 @@ class Composer:
     def block(self, text, tier, y=None, weight='xb', colour=C.PAPER, max_lines=2,
               max_size=None):
         """A phrase laid out as one block: at most two lines, centred in the band."""
-        size, lines = fit_block(text, max_size or tier, max_lines, weight)
-        f = C.fnt(size, weight)
-        asc, desc = f.getmetrics()
-        lead = int(size * 1.06)
-        widths = [f.getlength(l) for l in lines]
-        w = int(max(widths)) + 8
-        h = lead * len(lines) + 8
-        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for i, line in enumerate(lines):
-            d.text((4, 4 + i * lead), line, font=f, fill=colour)
-        box = img.getbbox()
-        if box:
-            img = img.crop(box)
-            w, h = img.size
+        size, _ = fit_block(text, max_size or tier, max_lines, weight)
+        img, lines, box, lead = layout(text, size, weight, colour, max_lines)
+        h = img.height
         top = int(self.band * 0.46 - h / 2) if y is None else int(y)
         top = max(KICKER_Y + 70, min(top, self.band - h - 40))
-        return img, top, size
+        return img, top, size, lines, box, lead
 
     def kicker(self, text, tin, tout, size=38, colour=C.DIM):
         if not text:
@@ -131,6 +193,67 @@ class Composer:
         y = self.band - int(img.height * 0.62)
         self.add(img, x, y, tin, tout, mode='cut', grow=(1.0 + start, 1.0 + end), bleed=True)
 
+    def breathe(self, img, x, y, tin, tout, anchor=None, phase=None):
+        """One continuous breath from tin to tout: the line is never a still frame."""
+        layer = Layer(img, x, y, tin, tout, mode='breathe', frames=16, anchor=anchor,
+                      phase=phase)
+        self.layers.append(layer)
+        return layer
+
+    def add_words(self, img, lines, size, weight, top, box, times, start, end, card_in,
+                  fallback_move, lead=None):
+        """Bring a line in word by word, each on its own voice.
+
+        When the voice gave every word a time, the line is drawn as one image and then
+        cut into its words, so the layout is exactly the layout the reel already had and
+        only the arrival changes. Without word times - a story with no take, or a word
+        list that cannot be reconciled with the drawn text - the line lands as one block,
+        which is what the reel did before.
+        """
+        want = sum(len(l.split()) for l in lines)
+        if not times or len(times) != want:
+            self.layers.append(moves.apply(Layer(img, X, top, start, end), fallback_move))
+            self.breathe(img, X, top, start, end)
+            return start
+        pieces = word_pieces(img, lines, size, weight, box, lead)
+        if len(pieces) != want:
+            self.layers.append(moves.apply(Layer(img, X, top, start, end), fallback_move))
+            self.breathe(img, X, top, start, end)
+            return start
+        cx, cy = img.width / 2.0, img.height / 2.0
+        tins = [max(float(card_in), start, t)
+                for t in moves.word_entrances(times, self.fps)]
+        phase = min(tins)
+        for piece, tin in zip(pieces, tins):
+            self.layers.append(moves.apply(
+                Layer(piece['img'], X + piece['x'], top + piece['y'], tin, end),
+                'word_arrive'))
+            # the word breathes from the moment it has landed, on the line's phase and
+            # about the line's centre, so the whole line moves as one piece
+            self.breathe(piece['img'], X + piece['x'], top + piece['y'],
+                         tin + 4.0 / self.fps, end,
+                         anchor=(cx - piece['x'], cy - piece['y']), phase=phase)
+        return max(tins) if tins else start
+
+    def last_word_time(self, unit, start, card_in):
+        """When the last word of a line has started arriving: the point a line's breath
+        can begin, because before it the line is still building."""
+        times = unit.get('words')
+        if not times:
+            return start
+        return max([start] + [max(float(card_in), start, t)
+                              for t in moves.word_entrances(times, self.fps)])
+
+    def beat_words(self, beat, start, end, card_in, tier, colour=C.PAPER, weight='xb',
+                   max_lines=2, fallback_move='rise_settle'):
+        """A spoken beat: its words arrive on their own voices, then the line holds and
+        breathes."""
+        img, top, size, lines, box, lead = self.block(beat['text'], beat.get('size') or tier,
+                                                     y=beat.get('y'), colour=colour,
+                                                     weight=weight, max_lines=max_lines)
+        return self.add_words(img, lines, size, weight, top, box, beat.get('words'),
+                              start, end, card_in, fallback_move, lead)
+
     # ---- beats ------------------------------------------------------------
     def beats(self, card):
         return moves.beat_windows(card, self.fps)
@@ -141,14 +264,9 @@ class Composer:
         for i, (beat, start, end) in enumerate(self.beats(card)):
             tier = HERO if len(beat['text'].split()) <= 3 else NORMAL
             colour = C.RED if beat.get('tone') == 'red' else C.PAPER
-            img, top, size = self.block(beat['text'], beat.get('size') or tier,
-                                        y=beat.get('y'), colour=colour)
-            layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, beat.get('move')
-                                           or moves.entrance(card['type'], i)))
-            for t in moves.pulse_times(start, end, self.fps):
-                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            self.beat_words(beat, start, end, card['in'], tier, colour=colour,
+                            fallback_move=beat.get('move')
+                            or moves.entrance(card['type'], i))
 
     def law(self, card):
         """The article itself: verbatim, one clause per beat, its source under it."""
@@ -156,14 +274,10 @@ class Composer:
         self.kicker(card.get('kicker'), card['in'], card['out'])
         for i, (beat, start, end) in enumerate(self.beats(card)):
             colour = C.RED if beat.get('tone') == 'red' else C.PAPER
-            img, top, size = self.block(beat['text'], beat.get('size') or CITATION,
-                                        y=beat.get('y'), colour=colour, max_lines=2)
-            layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, beat.get('move')
-                                           or ('clip_reveal' if i == 0 else 'rise_settle')))
-            for t in moves.pulse_times(start, end, self.fps):
-                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            self.beat_words(beat, start, end, card['in'], CITATION, colour=colour,
+                            max_lines=2,
+                            fallback_move=beat.get('move')
+                            or ('clip_reveal' if i == 0 else 'rise_settle'))
         source = card.get('source') or self.article.get('citation')
         if source:
             layer = Layer(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
@@ -187,9 +301,7 @@ class Composer:
         y = int(self.band * 0.44 - img.height / 2)
         layer = Layer(images[0], x, y, amount['at'], card['out'], mode='count', images=images)
         self.layers.append(layer)
-        for t in moves.pulse_times(amount['at'] + frames / float(self.fps), card['out'], self.fps):
-            pulse = Layer(images[-1], x, y, t, min(card['out'], t + 6.0 / self.fps))
-            self.layers.append(moves.apply(pulse, 'word_pulse'))
+        self.breathe(images[-1], x, y, amount['at'] + frames / float(self.fps), card['out'])
         note = card.get('note')
         if note:
             self.add(C.text_img([(note, 44, 'b', C.DIM, 0)], width=self.L.cx_w),
@@ -215,25 +327,19 @@ class Composer:
         beat = (card.get('beats') or [{}])[0]
         text = beat.get('text', '')
         size, lines = fit_block(text, card.get('size') or 80, 2, weight='sb')
-        f = C.fnt(size, 'sb')
-        asc, desc = f.getmetrics()
-        lead = int(size * 1.08)
-        w = int(max(f.getlength(l) for l in lines)) + 8
-        h = lead * len(lines) + 8
-        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        for i, line in enumerate(lines):
-            d.text((4, 4 + i * lead), line, font=f, fill=(243, 237, 227, 153))
+        img, lines, box, lead = layout(text, size, 'sb', (243, 237, 227, 153), 2, 1.08)
+        w, h = img.size
         top = int(self.band * 0.44 - h / 2)
-        self.add(img, X, top, beat['at'] - 3.0 / self.fps, card['out'], mode='phrase')
+        start = beat['at'] - 3.0 / self.fps
+        self.add_words(img, lines, size, 'sb', top, box, beat.get('words'), start,
+                       card['out'], card['in'], 'rise_settle', lead)
         strike = Image.new('RGBA', (w, 8), (215, 20, 30, 255))
         layer = Layer(strike, X, top + h // 2 - 4, card['strike'], card['out'])
         self.layers.append(moves.apply(layer, 'strike_slam'))
         # the line holds from the moment it lands to the end of the card: it breathes
         # like every other line, before the strike and after it
-        for t in moves.pulse_times(beat['at'] - 3.0 / self.fps, card['out'], self.fps):
-            pulse = Layer(img, X, top, t, min(card['out'], t + 10.0 / self.fps))
-            self.layers.append(moves.apply(pulse, 'word_pulse'))
+        last = max(start, self.last_word_time(beat, start, card['in']))
+        self.breathe(img, X, top, last + 4.0 / self.fps, card['out'])
 
     def struck(self, card):
         """The law's own list, each line struck out. A row is never shown empty."""
@@ -252,17 +358,12 @@ class Composer:
                 raise StoryError('the struck row "%s" does not fit one line at 44 px or more '
                                  'in the 868 px column; shorten it or split it into two rows'
                                  % row['text'])
+            img, lines, box, lead = layout(row['text'], size, 'xb', C.PAPER, 1)
+            h = img.height
+            start = row['at'] - 3.0 / self.fps
+            self.add_words(img, lines, size, 'xb', y, box, row.get('words'), start,
+                           card['out'], card['in'], 'struck_stack', lead)
             f = C.fnt(size, 'xb')
-            asc, desc = f.getmetrics()
-            h = asc + desc
-            img = Image.new('RGBA', (COL, h + 12), (0, 0, 0, 0))
-            ImageDraw.Draw(img).text((4, 6), lines[0], font=f, fill=C.PAPER)
-            box = img.getbbox()
-            if box:
-                img = img.crop(box)
-                h = img.height
-            row_layer = Layer(img, X, y, row['at'] - 3.0 / self.fps, card['out'])
-            self.layers.append(moves.apply(row_layer, 'struck_stack'))
             width = int(f.getlength(lines[0]))
             strike = Image.new('RGBA', (max(8, width), 10), (243, 237, 227, 235))
             strike_layer = Layer(strike, X, y + int(h * 0.52), row['at'] + 4.0 / self.fps,
@@ -273,32 +374,24 @@ class Composer:
             row_end = (card['rows'][i + 1]['at'] - 4.0 / self.fps if i + 1 < len(card['rows'])
                        else (card['closing']['at'] - 3.0 / self.fps if closing
                              else card['out']))
-            for t in moves.pulse_times(row_layer.tin, row_end, self.fps):
-                pulse = Layer(img, X, y, t, min(row_end, t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            last = max(start, self.last_word_time(row, start, card['in']))
+            self.breathe(img, X, y, last + 4.0 / self.fps, row_end)
             y += h + 30
         if closing:
-            img, top, _ = self.block(closing['text'], 72, y=y + 10, max_lines=1)
+            img, top, size, lines, box, lead = self.block(closing['text'], 72, y=y + 10,
+                                                         max_lines=1)
             start = closing['at'] - 3.0 / self.fps
-            layer = Layer(img, X, top, start, card['out'])
-            self.layers.append(moves.apply(layer, 'struck_stack'))
-            for t in moves.pulse_times(start, card['out'], self.fps):
-                pulse = Layer(img, X, top, t, min(card['out'], t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            self.add_words(img, lines, size, 'xb', top, box, closing.get('words'),
+                           start, card['out'], card['in'], 'struck_stack', lead)
 
     def count(self, card):
         """The number the viewer acts on: counts up, then the line under it."""
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
         for i, (beat, start, end) in enumerate(self.beats(card)):
-            img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
-                                     y=beat.get('y'))
-            layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, beat.get('move')
-                                           or moves.entrance(card['type'], i)))
-            for t in moves.pulse_times(start, end, self.fps):
-                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            self.beat_words(beat, start, end, card['in'], NORMAL,
+                            fallback_move=beat.get('move')
+                            or moves.entrance(card['type'], i))
         num = card.get('number')
         if not num:
             return
@@ -325,9 +418,7 @@ class Composer:
         y = int(self.band - img.height - 70)
         self.layers.append(Layer(images[0], x, y, num['at'], card['out'], mode='count',
                                  images=images))
-        for t in moves.pulse_times(num['at'] + frames / float(self.fps), card['out'], self.fps):
-            pulse = Layer(images[-1], x, y, t, min(card['out'], t + 6.0 / self.fps))
-            self.layers.append(moves.apply(pulse, 'word_pulse'))
+        self.breathe(images[-1], x, y, num['at'] + frames / float(self.fps), card['out'])
         if unit_img:
             ux = int(round(x_ink + (ink[2] - ink[0]) + gap - uink[0]))
             uy = y + ink[3] - uink[3]
@@ -352,9 +443,8 @@ class Composer:
                                      width=self.L.cx_w), self.L.cx, y + 200,
                           card['in'], card['out'])
             self.layers.append(moves.apply(layer, 'stamp_land'))
-            for t in moves.pulse_times(card['in'] + 12.0 / self.fps, card['out'], self.fps):
-                pulse = Layer(layer.img, self.L.cx, y + 200, t, min(card['out'], t + 6.0 / self.fps))
-                self.layers.append(moves.apply(pulse, 'word_pulse'))
+            self.breathe(layer.img, self.L.cx, y + 200, card['in'] + 12.0 / self.fps,
+                         card['out'])
 
 
 BUILDERS = {

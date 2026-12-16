@@ -42,6 +42,7 @@ import wave
 import numpy as np
 
 from . import ctc as ctc_model
+from . import moves as moves_mod
 from . import story as story_mod
 
 SR = 16000
@@ -530,10 +531,12 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
             u['start'] = float(starts[idx])
             u['end'] = float(ends[idx])
             u['source'] = source[idx] if source is not None else method
+            u['_w'] = [idx]
             units.append(u)
             last_unit[w['card']] = w['unit']
         else:
             units[-1]['end'] = float(ends[idx])
+            units[-1]['_w'].append(idx)
             if source is not None and source[idx] != 'rate':
                 units[-1]['source'] = source[idx]
 
@@ -567,6 +570,11 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
                 card['speech_start'] = round(snapped, 3)
                 card['units'][0]['start'] = round(card['units'][0]['start'] + shift, 3)
                 card['units'][0]['at'] = card['units'][0]['start']
+                # the word carries the same shift, so the first word of a card is never
+                # left behind the edge the card was moved onto
+                first = card['units'][0]['_w'][0]
+                starts[first] += shift
+                ends[first] += shift
             else:
                 card['edge_source'] = 'ctc' if method == 'ctc' else 'rate'
             card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
@@ -592,11 +600,78 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
     for card in cards:
         for unit in card['units']:
             unit['at'] = round(unit['start'], 3)
+            # every word of the line keeps the time the voice gave it, so the renderer
+            # can bring a line in word by word instead of spacing it at a fixed rate
+            idxs = unit.pop('_w')
+            unit['words'] = [{'text': words[i]['w'],
+                              'start': round(float(starts[i]), 3),
+                              'end': round(float(ends[i]), 3),
+                              'source': source[i] if source is not None else method}
+                             for i in idxs]
     rate = (sum(T[b] - T[a] + HOP / float(SR) for a, b in isl)
             / float(sum(w['q'] for w in words)))
     speech = (float(T[isl[0][0]]), float(T[isl[-1][1]] + HOP / float(SR)))
     return Aligned(cards, [(float(T[a]), float(T[b] + HOP / float(SR))) for a, b in isl],
                    rate, speech, method, note)
+
+
+def drawn_words(text, words):
+    """The times of the words as they are drawn, from the times of the words as they
+    are spoken.
+
+    The aligner fits the spoken form: a number is expanded to the Nepali words the
+    voice says, and punctuation is dropped. The screen draws the story's own tokens.
+    Each drawn token owns the run of spoken words its expansion produced, so a token
+    starts when its first spoken word starts and ends when its last one ends. Returns
+    an empty list when the two counts cannot be reconciled, and the renderer then
+    falls back to the story's own spacing.
+    """
+    drawn = str(text).split()
+    out, pos = [], 0
+    for tok in drawn:
+        n = len(align_text(tok).split())
+        if n == 0:
+            # a token with no voice of its own (a full stop drawn as its own word)
+            # arrives with the word before it
+            if out:
+                out.append({'text': tok, 'at': out[-1]['at'], 'end': out[-1]['end']})
+                continue
+            n = 1
+        chunk = words[pos:pos + n]
+        if len(chunk) < n:
+            return []
+        out.append({'text': tok, 'at': round(float(chunk[0]['start']), 3),
+                    'end': round(float(chunk[-1]['end']), 3)})
+        pos += n
+    if pos != len(words):
+        return []
+    return out
+
+
+def check_words(story, fps=30, max_drift_ms=120.0):
+    """The word gate: every drawn word has to start arriving within the same 120 ms of
+    its own spoken start that a card edge has to sit inside.
+
+    It checks the times the renderer actually uses - the entrance list, merge and
+    all - rather than the times the aligner found, so a word cannot drift out from
+    under the gate by being pulled onto the word before it.
+    """
+    problems = []
+    for ci, card in enumerate(story['cards']):
+        for unit in (card.get('beats') or []) + (card.get('rows') or []):
+            if not isinstance(unit, dict) or not unit.get('words'):
+                continue
+            entrances = moves_mod.word_entrances(unit['words'], fps)
+            for w, t in zip(unit['words'], entrances):
+                t = max(float(card['in']), t)
+                drift = abs(t - float(w['at'])) * 1000.0
+                if drift > max_drift_ms:
+                    problems.append(
+                        'card %d (%s): the word "%s" starts arriving at %.2f s, %.0f ms from '
+                        'its own spoken start at %.2f s (limit %.0f ms)'
+                        % (ci + 1, card['type'], w['text'], t, drift, float(w['at']),
+                           max_drift_ms))
+    return problems
 
 
 def measure(story, aligned, voice=None):

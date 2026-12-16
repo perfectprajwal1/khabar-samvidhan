@@ -26,10 +26,14 @@ MOVES = {
     'clip_reveal':    ('clip', 10, 'in-out', {'clip_edge': 'left'}),
     'scale_step':     ('pop', 10, 'quint-out', {'scale_from': 0.97, 'slide': (0.0, 0.0)}),
     'cut_hard':       ('cut', 1, 'linear', {}),
+    # a word arriving on its own voice: a short fade with a 6 px lift, so a line builds
+    # word by word without any word popping as its own event
+    'word_arrive':    ('phrase', 4, 'expo-out', {'slide': (0.0, 6.0), 'blur_from': 0.0}),
     # emphasis
     'red_turn':       ('phrase', 8, 'linear', {'tint': (215, 20, 30, 255)}),
     'underline_draw': ('draw', 8, 'linear', {}),
     'word_pulse':     ('pulse', 12, 'linear', {}),
+    'breathe':        ('breathe', 16, 'linear', {}),
     'ghost_double':   ('phrase', 12, 'expo-out', {'slide': (0.0, 30.0), 'blur_from': 6.0}),
     # stamps
     'stamp_land':     ('stamp', 14, 'back-out', {'scale_from': 1.06}),
@@ -66,6 +70,30 @@ ASSIGNMENT = {
 }
 
 PULSE_EVERY = 12     # frames between ambient pulses inside a long hold
+WORD_LEAD = 1        # a word starts arriving this many frames before its own voice
+WORD_MERGE = 2       # entrances this close are one movement, not two
+MAX_WORD_DRIFT = 0.120   # the word gate: never further than this from its own voice
+
+
+def word_entrances(words, fps, lead=WORD_LEAD, merge=WORD_MERGE):
+    """When each drawn word starts arriving, from the times the voice gave it.
+
+    A word arrives one frame before its own spoken start, so the picture and the voice
+    land together. Two words whose entrances would fall within two frames of each other
+    are pulled onto the earlier entrance, so a fast phrase reads as one movement rather
+    than a flicker of separate pops; the pull never puts a word further than 120 ms
+    ahead of its own voice, which is the same limit the card edges are held to.
+    """
+    out, prev = [], None
+    for w in words:
+        at = float(w['at'])
+        t = round(at - lead / float(fps), 3)
+        if prev is not None and t - prev < merge / float(fps) \
+                and at - prev <= MAX_WORD_DRIFT:
+            t = prev
+        out.append(t)
+        prev = t
+    return out
 
 
 def apply(layer, name):
@@ -146,6 +174,57 @@ def card_pulses(card, fps):
     # counters draw
     times.extend(pulse_times(tail_start(card, fps), card['out'], fps))
     return sorted(set(times))
+
+
+def hold_spans(card, fps):
+    """The windows a line breathes through, from its arrival to where it leaves."""
+    spans = [(start, end) for _beat, start, end in beat_windows(card, fps)]
+    rows = card.get('rows') or []
+    closing = card.get('closing') if isinstance(card.get('closing'), dict) else None
+    for i, row in enumerate(rows):
+        if i + 1 < len(rows):
+            end = rows[i + 1]['at'] - 4.0 / fps
+        elif closing:
+            end = closing['at'] - 3.0 / fps
+        else:
+            end = card['out']
+        spans.append((row['at'] - 3.0 / fps, end))
+    if closing:
+        spans.append((closing['at'] - 3.0 / fps, card['out']))
+    for field in ('number', 'amount'):
+        item = card.get(field)
+        if isinstance(item, dict) and 'at' in item:
+            # a counter is moving from the moment it starts counting
+            spans.append((item['at'], card['out']))
+    return spans
+
+
+def card_events(card, fps):
+    """Every moment something starts arriving on this card, in the order it arrives:
+    each word of each line where the voice gave word times, each line where it did not."""
+    times = []
+    for unit in (card.get('beats') or []) + (card.get('rows') or []):
+        if not isinstance(unit, dict):
+            continue
+        if unit.get('words'):
+            times.extend(word_entrances(unit['words'], fps))
+        elif 'at' in unit:
+            times.append(float(unit['at']))
+    closing = card.get('closing')
+    if isinstance(closing, dict) and 'at' in closing:
+        if closing.get('words'):
+            times.extend(word_entrances(closing['words'], fps))
+        else:
+            times.append(float(closing['at']))
+    for field in ('number', 'amount'):
+        item = card.get(field)
+        if isinstance(item, dict) and 'at' in item:
+            times.append(float(item['at']))
+    if isinstance(card.get('strike'), (int, float)) and not isinstance(card.get('strike'), bool):
+        times.append(float(card['strike']))
+    for extra in card.get('events') or []:
+        times.append(float(extra))
+    return sorted(times)
 
 
 def pulse_times(start, end, fps):

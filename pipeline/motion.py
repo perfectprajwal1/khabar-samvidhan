@@ -28,6 +28,7 @@ FPS = 30
 # 0.0014 mean absolute difference, which is under what reads as motion at phone size.
 # 3.5% over 10 frames measures 0.004, and every hold gets one every 0.4 s.
 PULSE_SCALE = 0.05
+BREATHE_SCALE = 0.06     # a hold's continuous breath: peak scale change, 16-frame cycle
 
 
 CURVES = {
@@ -71,12 +72,12 @@ class Layer:
 
     __slots__ = ('img', 'x', 'y', 'tin', 'tout', 'mode', 'frames', 'grow', 'anchor',
                  'bleed', 'images', 'slide', 'scale_from', 'blur_from', 'clip_edge',
-                 'tint', 'curve')
+                 'tint', 'curve', 'phase')
 
     def __init__(self, img, x, y, tin, tout=999.0, mode='phrase', frames=None,
                  grow=(1.0, 1.0), anchor=None, bleed=False, images=None,
                  slide=(0.0, 0.0), scale_from=None, blur_from=None, clip_edge=None,
-                 tint=None, curve=None):
+                 tint=None, curve=None, phase=None):
         self.img = img
         self.x = int(x)
         self.y = int(y)
@@ -94,6 +95,7 @@ class Layer:
         self.clip_edge = clip_edge
         self.tint = tint
         self.curve = curve
+        self.phase = phase
 
 
 def _scale_about(img, k, anchor):
@@ -142,6 +144,14 @@ def draw(canvas, layer, t, fps=FPS):
         # frame: sin gives one smooth rise and fall, so every frame in it changes
         k = 1.0 + PULSE_SCALE * float(np.sin(np.pi * u))
         alpha = 0.85 * (1.0 - u) + 0.15
+    elif layer.mode == 'breathe':
+        # a hold that is never still and never jumps: one smooth breath from 1.00 to
+        # 1.05 and back, shared by every word of the line so the line moves as one
+        # piece. A 12-frame pulse with a 12-frame gap between them leaves frames that
+        # are literally identical, which is what the freeze gate measures.
+        period = max(1e-3, (layer.frames or 16) / float(fps))
+        u = (t - (layer.phase if layer.phase is not None else layer.tin)) / period
+        k = 1.0 + BREATHE_SCALE * 0.5 * (1.0 - float(np.cos(2.0 * np.pi * u)))
     elif layer.mode == 'count':
         idx = min(len(layer.images) - 1, max(0, int(dt * fps)))
         img = layer.images[idx]
@@ -260,8 +270,17 @@ def band_check(layers, band, right=None):
                                                 layer.x + widest.width, right))
 
 
-def event_gaps(cards, fps=FPS, limit=30):
-    """The rule: never more than 30 frames without a visible event."""
+def event_gaps(cards, fps=FPS, limit=30, covered=None):
+    """The rule: never more than 30 frames without a visible event.
+
+    `covered` holds the windows a line breathes through: a hold that is moving the
+    whole time is not a gap, however long it is between two arrivals."""
+    spans = []
+    for s0, s1 in sorted(covered or []):
+        if spans and s0 - spans[-1][1] <= 3.0 / fps:
+            spans[-1] = (spans[-1][0], max(spans[-1][1], s1))
+        else:
+            spans.append((s0, s1))
     gaps = []
     for card in cards:
         times = [card['in']]
@@ -280,6 +299,9 @@ def event_gaps(cards, fps=FPS, limit=30):
         times.append(card['out'])
         times.sort()
         for a, b in zip(times, times[1:]):
-            if (b - a) * fps > limit + 1e-6:
-                gaps.append((card['type'], round(a, 2), round(b, 2), int(round((b - a) * fps))))
+            if (b - a) * fps <= limit + 1e-6:
+                continue
+            if any(s0 - 1e-6 <= a and b <= s1 + 1e-6 for s0, s1 in spans):
+                continue
+            gaps.append((card['type'], round(a, 2), round(b, 2), int(round((b - a) * fps))))
     return gaps

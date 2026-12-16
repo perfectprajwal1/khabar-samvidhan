@@ -42,6 +42,7 @@ def apply_alignment(story, aligned):
     still lands on the cut it marks after the cut has moved.
     """
     moves = []
+    from . import align as align_mod
     for ci, card in enumerate(story['cards']):
         aligned_card = aligned.cards[ci]
         moves.append((float(card['in']), float(aligned_card['in'])))
@@ -50,12 +51,26 @@ def apply_alignment(story, aligned):
                 if unit['kind'] == 'beat' and unit['index'] == bi:
                     moves.append((float(beat['at']), float(unit['at'])))
                     beat['at'] = unit['at']
+                    times = align_mod.drawn_words(beat['text'], unit.get('words') or [])
+                    if times:
+                        beat['words'] = times
                     break
         for ri, row in enumerate(card.get('rows') or []):
             for unit in aligned_card['units']:
                 if unit['kind'] == 'row' and unit['index'] == ri:
                     moves.append((float(row['at']), float(unit['at'])))
                     row['at'] = unit['at']
+                    times = align_mod.drawn_words(row['text'], unit.get('words') or [])
+                    if times:
+                        row['words'] = times
+                    break
+        closing = card.get('closing')
+        if isinstance(closing, dict) and 'at' in closing:
+            for unit in aligned_card['units']:
+                if unit['kind'] == 'closing':
+                    times = align_mod.drawn_words(closing['text'], unit.get('words') or [])
+                    if times:
+                        closing['words'] = times
                     break
         for field in ('closing', 'number', 'amount'):
             item = card.get(field)
@@ -125,8 +140,13 @@ class Timeline:
         for i, card in enumerate(self.cards):
             for line in card.get('beats') or card.get('lines') or []:
                 words = str(line['text']).split()
-                starts = [line['at'] + k * float(line.get('gap', WORD_GAP))
-                          for k in range(len(words))]
+                if line.get('words') and len(line['words']) == len(words):
+                    # the voice gave every word its own time; the fixed spacing is only
+                    # for a story with no take, or a word list that cannot be reconciled
+                    starts = [float(w['at']) for w in line['words']]
+                else:
+                    starts = [line['at'] + k * float(line.get('gap', WORD_GAP))
+                              for k in range(len(words))]
                 self.lines.append(dict(card=i, text=line['text'], words=words,
                                        starts=starts, card_out=card['out']))
         self.hits = sorted((story.get('sound') or {}).get('hits') or [],
@@ -139,7 +159,12 @@ class Timeline:
         """Fail on the timing mistakes that would show on screen."""
         for i, card in enumerate(self.cards):
             for line in card.get('beats') or card.get('lines') or []:
-                last_word = line['at'] + (len(str(line['text']).split()) - 1) * float(line.get('gap', WORD_GAP))
+                if line.get('words') and len(line['words']) == len(str(line['text']).split()):
+                    last_word = float(line['words'][-1]['at'])
+                else:
+                    last_word = (line['at']
+                                 + (len(str(line['text']).split()) - 1)
+                                 * float(line.get('gap', WORD_GAP)))
                 if last_word > card['out']:
                     raise TimelineError(
                         'card %d (%s): the line "%s" starts its last word at %.2f, after the '

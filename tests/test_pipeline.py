@@ -203,8 +203,10 @@ def test_a_strike_after_the_card_ends_is_refused(tmp_path):
 
 
 def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path, monkeypatch):
+    """A window with nothing arriving in it and nothing breathing through it is refused
+    before a frame is drawn."""
     from pipeline import build_reel, moves
-    monkeypatch.setattr(moves, 'card_pulses', lambda card, fps: [])
+    monkeypatch.setattr(moves, 'hold_spans', lambda card, fps: [])
     path = write_story(tmp_path, [{'type': 'phrase', 'in': 0.0, 'out': 13.0,
                                    'beats': [{'text': 'एउटा', 'at': 0.1}]}])
     with pytest.raises(story_mod.StoryError) as err:
@@ -502,3 +504,101 @@ def test_a_moving_stretch_passes_the_visible_check(tmp_path):
         ImageDraw.Draw(im).rectangle([100, 100 + i * 20, 800, 300 + i * 20], fill=(240, 236, 226))
         im.save(d / ('%05d.png' % i))
     assert visible.check(str(d)) == []
+
+
+# ---- word-level entrances -------------------------------------------------
+
+def test_the_words_reassemble_into_the_line_they_were_cut_from():
+    """The line is laid out once and cut into words, so the pieces put back must be the
+    line pixel for pixel: the arrival changes, the layout does not."""
+    import numpy as np
+    text = 'संविधानको धारा ३१ ले पाउने हक'
+    size, _ = compose.fit_block(text, compose.NORMAL)
+    img, lines, box, lead = compose.layout(text, size, 'xb', compose.C.PAPER, 2)
+    pieces = compose.word_pieces(img, lines, size, 'xb', box, lead)
+    assert len(pieces) == len(text.split())
+    assert np.array_equal(np.asarray(compose.reassemble(img, pieces)), np.asarray(img))
+
+
+def test_every_piece_sits_inside_the_column():
+    size, _ = compose.fit_block('एउटा लाइन दुई लाइन', compose.NORMAL)
+    img, lines, box, lead = compose.layout('एउटा लाइन दुई लाइन', size, 'xb',
+                                           compose.C.PAPER, 2)
+    for piece in compose.word_pieces(img, lines, size, 'xb', box, lead):
+        assert compose.X + piece['x'] + piece['img'].width <= compose.COL
+
+
+def test_a_line_arrives_word_by_word_on_its_own_voice(tmp_path):
+    from pipeline import moves
+    words = [{'text': 'एउटा', 'at': 0.5}, {'text': 'लाइन', 'at': 1.1}]
+    path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0, 'beats': [
+        line('एउटा लाइन', at=0.5, words=words)]})])
+    tl = timing.build(path, align_voice=False)
+    comp, layers = compose.build(tl.story, tl)
+    arriving = [l for l in layers if l.mode == 'phrase' and l.frames == 4]
+    assert len(arriving) == 2
+    tins = sorted(l.tin for l in arriving)
+    assert tins == sorted(moves.word_entrances(words, tl.fps))
+    for tin, w in zip(tins, sorted(words, key=lambda w: w['at'])):
+        assert abs(tin - w['at']) <= 0.120
+
+
+def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):
+    path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0, 'beats': [
+        line('एउटा लाइन', at=0.5)]})])
+    tl = timing.build(path, align_voice=False)
+    comp, layers = compose.build(tl.story, tl)
+    assert not [l for l in layers if l.mode == 'phrase' and l.frames == 4]
+    landed = [l for l in layers
+              if abs(l.tin - (0.5 - 3.0 / tl.fps)) < 1e-6 and l.mode != 'breathe']
+    assert len(landed) == 1, 'the whole line lands at once when the voice gave no word times'
+
+
+def test_two_words_that_start_within_two_frames_arrive_together():
+    """A fast phrase has to read as one movement, not a flicker of separate pops."""
+    from pipeline import moves
+    words = [{'at': 1.0}, {'at': 1.05}, {'at': 1.40}]
+    t = moves.word_entrances(words, 30)
+    assert t[0] == t[1]
+    assert t[2] > t[1]
+    assert abs(t[1] - 1.05) <= moves.MAX_WORD_DRIFT
+
+
+def test_the_merge_never_pulls_a_word_past_the_gate():
+    from pipeline import moves
+    for gap in (0.0, 0.01, 0.03, 0.06, 0.1):
+        words = [{'at': 2.0}, {'at': 2.0 + gap}]
+        t = moves.word_entrances(words, 30)
+        assert abs(t[1] - (2.0 + gap)) <= moves.MAX_WORD_DRIFT, gap
+
+
+def test_the_word_gate_catches_a_word_that_does_not_sit_in_its_card():
+    from pipeline import align as align_mod
+    story = {'cards': [{'type': 'phrase', 'in': 0.5, 'out': 2.0, 'beats': [
+        {'text': 'एउटा लाइन', 'at': 0.5, 'words': [
+            {'text': 'एउटा', 'at': 0.1}, {'text': 'लाइन', 'at': 1.1}]}]}]}
+    problems = align_mod.check_words(story, 30)
+    assert problems and 'एउटा' in problems[0] and 'limit 120 ms' in problems[0]
+    story['cards'][0]['beats'][0]['words'][0]['at'] = 0.5
+    assert align_mod.check_words(story, 30) == []
+
+
+def test_a_number_token_takes_the_time_of_the_words_the_voice_says():
+    from pipeline import align as align_mod
+    spoken_words = align_mod.align_text('५०,०००').split()
+    assert len(spoken_words) > 1, 'a number is spoken as more than one word'
+    spoken = [{'text': w, 'start': 1.0 + i * 0.3, 'end': 1.3 + i * 0.3}
+              for i, w in enumerate(spoken_words)]
+    out = align_mod.drawn_words('५०,०००', spoken)
+    assert len(out) == 1
+    assert out[0]['at'] == 1.0 and out[0]['end'] == spoken[-1]['end']
+
+
+def test_a_punctuation_token_arrives_with_the_word_before_it():
+    from pipeline import align as align_mod
+    spoken = [{'text': 'पाउने', 'start': 1.0, 'end': 1.2},
+              {'text': 'हक', 'start': 1.2, 'end': 1.4},
+              {'text': 'हुनेछ', 'start': 1.4, 'end': 1.7}]
+    out = align_mod.drawn_words('पाउने हक हुनेछ ।', spoken)
+    assert len(out) == 4
+    assert out[3]['at'] == out[2]['at']
