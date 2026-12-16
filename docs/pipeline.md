@@ -197,10 +197,24 @@ puts every card and every line where the audio actually has it:
    `scripts/make_ctc_onnx.py` and run with onnxruntime. Each island is aligned on its own,
    so a mismatch in one line cannot shift the lines after it.
 
+A card cuts a **quarter of a second after its own last word** (`align.TAIL`), and the
+next card opens there rather than after the pause: the air between two lines is slack,
+and holding the previous card through it is what left the frames standing still. The
+last card keeps its 1.2 s ending. The 0.30 s rule still decides whether two lines are
+two cards at all.
+
 Without the ONNX model in `models/`, steps 1-3 still run and the line boundaries inside a
 phrase fall back to the speaking rate. Every line in `python3 -m pipeline.align <story>`
 says which of the two placed it, and the build refuses a card whose edge is more than
 120 ms from the nearest speech edge (`align.check`, tested).
+
+**The freeze gate is measured on the frames, not on the story.** `pipeline/visible.py`
+compares each rendered frame with the frame six frames (0.2 s) earlier; a run of more
+than 30 frames with nothing above 0.0012 is a freeze and fails the build. The threshold
+is calibrated on this render: a held line breathing is 0.0014-0.003, a word entrance
+0.01-0.02, a still frame 0.00005. Two output gates run on the delivered file in
+`composite.py`: no freeze over 2.5 s, and no more than 1.3 s of silence after the last
+word (KM asks for 0.8 s; this pipeline's end card holds 1.2 s by design).
 
 The model is 1.26 GB in fp32 and is not in the repo: run
 `python3 scripts/make_ctc_onnx.py` once (needs torch and transformers) and it writes

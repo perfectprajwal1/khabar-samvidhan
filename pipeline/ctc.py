@@ -95,6 +95,7 @@ def logprobs(x, model_path, chunk=3.0, overlap=0.4):
             keep = int(round(len(logits) * (n_chunk - n_over) / float(n_chunk)))
             out.append(logits[:keep])
         i += n_chunk - n_over
+    del sess
     logits = np.concatenate(out, 0).astype(np.float32)
     m = logits.max(axis=1, keepdims=True)
     return logits - m - np.log(np.exp(logits - m).sum(axis=1, keepdims=True))

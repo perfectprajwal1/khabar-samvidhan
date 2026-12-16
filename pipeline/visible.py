@@ -36,47 +36,96 @@ def _thumb(path, size=(180, 320)):
     return np.asarray(im.resize(size, Image.BILINEAR), dtype=np.float32) / 255.0
 
 
-def deltas(cards_dir, step=1):
-    """Per-frame visible change, frame i vs frame i-1, for the whole render."""
+def _thumbs(cards_dir):
     names = sorted(n for n in os.listdir(cards_dir) if n.endswith('.png'))
     if len(names) < 2:
-        return np.zeros(0), []
-    prev = _thumb(os.path.join(cards_dir, names[0]))
-    out = []
-    for name in names[1:]:
-        cur = _thumb(os.path.join(cards_dir, name))
-        out.append(float(np.abs(cur - prev).mean()))
-        prev = cur
-    return np.array(out), names
+        return np.zeros((0, 320, 180), np.float32), names
+    out = np.zeros((len(names), 320, 180), np.float32)
+    for i, name in enumerate(names):
+        im = Image.open(os.path.join(cards_dir, name)).convert('L')
+        out[i] = np.asarray(im.resize((180, 320), Image.BILINEAR), np.float32) / 255.0
+    return out, names
 
 
-def alive(delta, threshold=VISIBLE, window=WINDOW):
-    """Frame by frame: did anything visible happen in the last `window` frames?"""
-    out = np.zeros(len(delta), bool)
-    for i in range(len(delta)):
-        lo = max(0, i - window)
-        out[i] = float(delta[lo:i].max()) >= threshold if i > lo else True
-    return out
+def deltas(cards_dir, window=WINDOW):
+    """How much the picture changed over `window` frames, frame by frame.
+
+    A window rather than one frame: a breath that moves 2 px a frame changes almost
+    nothing between two consecutive frames, but a sixth of a second of it is motion a
+    viewer sees. Comparing frame i with frame i-window is what separates a breath from
+    a still frame, and it is the measurement the threshold is calibrated on.
+    """
+    th, names = _thumbs(cards_dir)
+    if len(th) <= window:
+        return np.zeros(0), names
+    d = np.abs(th[window:] - th[:-window]).mean(axis=(1, 2))
+    return d, names
 
 
 def runs(delta, threshold=VISIBLE, fps=30, window=WINDOW):
     """Every run of frames in which nothing visible happened: (start s, end s, frames,
-    biggest change in the window)."""
-    live = alive(delta, threshold, window)
+    biggest change in the run)."""
     out, start = [], None
-    for i, ok in enumerate(live):
-        if not ok and start is None:
+    for i, d in enumerate(delta):
+        quiet = d < threshold
+        if quiet and start is None:
             start = i
-        elif ok and start is not None:
-            seg = delta[max(0, start - window):i]
-            out.append(((start + 1) / float(fps), (i + 1) / float(fps), i - start,
+        elif not quiet and start is not None:
+            seg = delta[start:i]
+            out.append(((start + window + 1) / float(fps),
+                        (i + window + 1) / float(fps), i - start,
                         float(seg.max()) if len(seg) else 0.0))
             start = None
     if start is not None:
-        seg = delta[max(0, start - window):]
-        out.append(((start + 1) / float(fps), (len(delta) + 1) / float(fps),
-                    len(delta) - start, float(seg.max()) if len(seg) else 0.0))
+        seg = delta[start:]
+        out.append(((start + window + 1) / float(fps),
+                    (len(delta) + window + 1) / float(fps), len(delta) - start,
+                    float(seg.max()) if len(seg) else 0.0))
     return out
+
+
+def deltas_file(path, size=(180, 320), fps=30):
+    """The same measurement on a finished file, decoded from it rather than from the
+    card layer, so the output gate is on what is actually delivered."""
+    import subprocess
+    w, h = size
+    p = subprocess.run(['ffmpeg', '-v', 'error', '-i', path, '-vf', 'scale=%d:%d,fps=%d'
+                        % (w, h, fps), '-f', 'rawvideo', '-pix_fmt', 'gray', '-'],
+                       capture_output=True)
+    a = np.frombuffer(p.stdout, dtype=np.uint8)
+    if not len(a):
+        return np.zeros(0)
+    f = a.reshape(-1, h, w).astype(np.float32) / 255.0
+    if len(f) <= WINDOW:
+        return np.zeros(0)
+    return np.abs(f[WINDOW:] - f[:-WINDOW]).mean(axis=(1, 2))
+
+
+def check_file(path, fps=30, max_frames=MAX_FREEZE_OUTPUT, threshold=VISIBLE):
+    """KM's output gate: no freeze longer than 2.5 s in the delivered file."""
+    delta = deltas_file(path, fps=fps)
+    bad = [r for r in runs(delta, threshold, fps) if r[2] > max_frames]
+    if not bad:
+        return []
+    worst = max(bad, key=lambda r: r[2])
+    return ['the delivered file holds %.2f-%.2f s with nothing visibly changing (%d frames)'
+            % (worst[0], worst[1], worst[2])]
+
+
+def tail_after_speech(path):
+    """Seconds between the last speech in the file and the end of the file."""
+    import subprocess
+    out = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', path, '-af',
+                          'silencedetect=noise=-32dB:d=0.12', '-f', 'null', '-'],
+                         capture_output=True, text=True)
+    last = 0.0
+    for line in out.stderr.splitlines():
+        if 'silence_start:' in line:
+            last = float(line.split('silence_start:')[1].split()[0])
+    dur = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                          '-of', 'default=nw=1:nk=1', path], capture_output=True, text=True)
+    total = float(dur.stdout.strip() or 0.0)
+    return max(0.0, total - last), total
 
 
 def report(cards_dir, fps=30, threshold=VISIBLE):

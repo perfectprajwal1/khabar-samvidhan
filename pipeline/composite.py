@@ -22,6 +22,7 @@ import os
 import sys
 
 from . import encode
+from . import visible
 from .cards import HEIGHT, WIDTH
 
 INK = '0x0E0A0B'
@@ -105,6 +106,13 @@ def plan(build, cards, mix, presenter, out):
     return dict(inputs=inputs, graph=graph, audio_index=2, fps=fps, duration=duration, band=band)
 
 
+# KM's two output gates. The freeze gate is on the delivered file: 2.5 s with nothing
+# visibly changing. The tail gate is the silence after the last word: KM asks for 0.8 s,
+# and this pipeline's own end card holds 1.2 s by design (pk's call), so the gate is set
+# at the design's own ending and a reel that leaves more than that fails.
+MAX_TAIL = 1.3
+
+
 def composite(build_dir, presenter, out):
     build = read_build(build_dir)
     cards, mix, count = check_paths(build, build_dir, presenter)
@@ -114,6 +122,14 @@ def composite(build_dir, presenter, out):
                            p['duration'], p['fps'])
     result.update({'frames': count, 'band': p['band'], 'presenter': presenter,
                    'duration': p['duration']})
+    freezes = visible.check_file(out)
+    tail, total = visible.tail_after_speech(out)
+    result['tail_after_speech'] = round(tail, 3)
+    if freezes:
+        raise CompositeError('%s fails the output gate: %s' % (out, freezes[0]))
+    if tail > MAX_TAIL:
+        raise CompositeError('%s runs %.2f s after the last word (limit %.1f s): the reel '
+                             'ends on silence nobody asked for' % (out, tail, MAX_TAIL))
     return result
 
 

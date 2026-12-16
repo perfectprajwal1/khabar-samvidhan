@@ -62,6 +62,7 @@ PRIOR_S = 0.80            # ... within this many seconds of the authored start
 RATE_TOLERANCE = 0.45     # a card whose span runs this far off the rate is suspect
 RATE_WORDS = 0.09         # fallback seconds per character when the take is short
 END_TAIL = 1.2            # the end card holds this long after its line
+TAIL = 0.25               # a card cuts this long after its own last word
 LEAD = 0.0                # a card opens on its own speech, not before it
 
 DIGITS = {'०': 0, '१': 1, '२': 2, '३': 3, '४': 4, '५': 5, '६': 6, '७': 7, '८': 8, '९': 9}
@@ -402,6 +403,9 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
                     starts[idx], ends[idx] = got[0][idx], got[1][idx]
                     source[idx] = 'ctc'
                 refined += 1
+            del logp
+            import gc
+            gc.collect()          # the model's session is 1.3 GB; the sound pass needs it back
             method = 'ctc' if refined else 'rate'
             if not refined:
                 note = 'the model could not lay any card on its own audio'
@@ -567,13 +571,24 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
                 card['edge_source'] = 'ctc' if method == 'ctc' else 'rate'
             card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
         prev_end = card['speech_end'] if card['speech_end'] is not None else card['in']
+    # a card cuts a short tail after its own last word, and the next card starts there
+    # rather than after the pause: the air between two lines is slack, and holding the
+    # previous card through it is what left the frames standing still
     for ci, card in enumerate(cards):
         nxt = cards[ci + 1] if ci + 1 < len(cards) else None
-        if nxt is not None:
+        if card['speech_end'] is not None:
+            cut = card['speech_end'] + (END_TAIL if nxt is None else TAIL)
+            if nxt is not None and nxt['speech_start'] is not None:
+                cut = min(cut, nxt['speech_start'])
+            card['out'] = round(max(cut, card['in'] + 0.4), 3)
+        elif nxt is not None:
             card['out'] = nxt['in']
         else:
-            base = card['speech_end'] if card['speech_end'] is not None else card['in']
-            card['out'] = round(max(base + END_TAIL, card['in'] + 0.4), 3)
+            # a silent card with nothing after it is the end card: it holds the ending
+            card['out'] = round(card['in'] + END_TAIL, 3)
+    for ci, card in enumerate(cards):
+        if ci + 1 < len(cards):
+            cards[ci + 1]['in'] = card['out']
     for card in cards:
         for unit in card['units']:
             unit['at'] = round(unit['start'], 3)
@@ -602,7 +617,8 @@ def measure(story, aligned, voice=None):
         rate = card.get('island_time', s1 - s0) / float(q) if q else 0.0
         out.append({'card': ci + 1, 'type': card['type'], 'in': card['in'],
                     'out': card['out'], 'speech': [s0, s1],
-                    'onset_ms': min((abs(v - card['in']) for v in onsets), default=0.0) * 1000,
+                    'onset_ms': min((abs(v - s0) for v in onsets), default=0.0) * 1000,
+                    'lead_ms': (s0 - card['in']) * 1000,
                     'offset_ms': min((abs(v - s1) for v in offsets), default=0.0) * 1000,
                     'rate': rate,
                     'rate_dev': (abs(rate - aligned.rate) / aligned.rate) if aligned.rate else 0.0,
