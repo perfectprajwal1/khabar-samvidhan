@@ -213,7 +213,7 @@ class Composer:
         if source:
             self.add(C.text_img([(source, 30, 'b', (255, 244, 236, 230), 0)], width=self.L.cx_w),
                      X, KICKER_Y, card['in'], card['out'], mode='phrase', frames=10)
-        y = int(self.band * 0.26)
+        y = int(self.band * 0.36)
         for i, row in enumerate(card['rows']):
             size, lines = fit_block(row['text'], 120, 1)
             f = C.fnt(size, 'xb')
