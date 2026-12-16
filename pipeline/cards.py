@@ -96,9 +96,17 @@ def make_bg(band=DEFAULT_BAND, logo_scale=1.0, logo_alpha=255):
 
 
 def scrim(alpha=150):
-    """A full-frame veil of ink, so a full-bleed card still reads as a card and the
-    presenter is seen behind the type."""
-    return Image.new('RGBA', (WIDTH, HEIGHT), INK + (alpha,))
+    """A full-frame veil of ink for a full-bleed card: darker where the type sits,
+    lighter toward the bottom, and reaching every edge so there is no step anywhere
+    in the frame."""
+    h, w = HEIGHT, WIDTH
+    yy = np.mgrid[0:h, 0:w][0].astype(np.float32) / float(h)
+    top = float(alpha) + 40.0
+    bottom = max(0.0, float(alpha) - 30.0)
+    a = top + (bottom - top) * yy
+    img = Image.new('RGBA', (w, h), INK + (0,))
+    img.putalpha(Image.fromarray(np.clip(a, 0, 255).astype(np.uint8), 'L'))
+    return img
 
 
 def text_img(lines, align='left', width=856):

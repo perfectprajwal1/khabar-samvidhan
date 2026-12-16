@@ -147,7 +147,8 @@ def frame(bg, layers, t, band, card=None, fps=FPS, grain=True, camera=True):
     transparent for the presenter."""
     global _GRAIN
     canvas = Image.new('RGBA', (WIDTH, HEIGHT), (0, 0, 0, 0))
-    canvas.paste(bg, (0, 0))
+    if bg is not None:
+        canvas.paste(bg, (0, 0))
     for layer in layers:
         draw(canvas, layer, t, fps)
 

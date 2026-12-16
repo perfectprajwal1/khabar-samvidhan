@@ -56,8 +56,19 @@ class Composer:
         self.layers = []
         self.article = story.get('article') or {}
         self.duration = timeline.duration
+        self.bg = None
+        self.full_frame_cards = [c for c in story['cards'] if c.get('full_frame')]
 
     # ---- primitives -------------------------------------------------------
+    def ground(self, t):
+        """The ground for the frame at t: the band ground on a band card, nothing at
+        all on a full-frame card (the scrim covers the whole frame instead, so the
+        presenter is seen full-bleed with no edge at the band line)."""
+        for card in self.full_frame_cards:
+            if card['in'] - 1e-6 <= t <= card['out'] + 1e-6:
+                return None
+        return self.bg
+
     def add(self, img, x, y, tin, tout, mode='phrase', **kw):
         self.layers.append(Layer(img, x, y, tin, tout, mode=mode, **kw))
 
@@ -300,6 +311,7 @@ def build(story, timeline):
         BUILDERS[card['type']](comp, card)
         band_check([l for l in comp.layers[before:] if not l.bleed], comp.band)
     comp.band = timeline.band
+    comp.bg = background(story, timeline)
     return comp, comp.layers
 
 

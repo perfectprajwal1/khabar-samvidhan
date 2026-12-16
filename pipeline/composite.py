@@ -77,8 +77,10 @@ def plan(build, cards, mix, presenter, out):
     hold = duration + 2.0
     inputs = []
     if presenter == 'placeholder':
+        # the placeholder fills the whole frame: a rectangle ending at the band line
+        # would draw a hard edge across a full-frame card
         inputs += ['-f', 'lavfi', '-i',
-                   'color=c=%s:s=%dx%d:r=%d:d=%.3f' % (INK, WIDTH, band, fps, duration)]
+                   'color=c=%s:s=%dx%d:r=%d:d=%.3f' % (INK, WIDTH, HEIGHT, fps, duration)]
         chain = ('[0:v]setsar=1,fps=%d,'
                  'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
                  'setpts=PTS-STARTPTS[face]' % (fps, hold, duration))

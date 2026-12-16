@@ -23,8 +23,8 @@ def render_all(story, timeline, outdir, frames=None, progress=True, max_new=None
         if max_new is not None and done >= max_new:
             break
         t = i / float(timeline.fps)
-        img = motion.frame(bg, layers, t, timeline.band, card=timeline.card_at(t),
-                           fps=timeline.fps, grain=False)
+        img = motion.frame(comp.ground(t), layers, t, timeline.band,
+                           card=timeline.card_at(t), fps=timeline.fps, grain=False)
         img.save(path)
         done += 1
         if progress and done % 200 == 0:
@@ -41,7 +41,7 @@ def stills(story, timeline, outdir, times):
     written = []
     for t in times:
         path = os.path.join(outdir, 't%05.2f.png' % t)
-        motion.frame(bg, layers, t, timeline.band, card=timeline.card_at(t),
+        motion.frame(comp.ground(t), layers, t, timeline.band, card=timeline.card_at(t),
                      fps=timeline.fps).save(path)
         written.append(path)
     return written
