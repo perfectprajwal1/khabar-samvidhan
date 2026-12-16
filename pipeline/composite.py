@@ -79,9 +79,9 @@ def plan(build, cards, mix, presenter, out):
     if presenter == 'placeholder':
         inputs += ['-f', 'lavfi', '-i',
                    'color=c=%s:s=%dx%d:r=%d:d=%.3f' % (INK, WIDTH, band, fps, duration)]
-        chain = ('[0:v]drawbox=x=0:y=0:w=%d:h=3:color=%s:t=fill,setsar=1,fps=%d,'
+        chain = ('[0:v]setsar=1,fps=%d,'
                  'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
-                 'setpts=PTS-STARTPTS[face]' % (WIDTH, RULE, fps, hold, duration))
+                 'setpts=PTS-STARTPTS[face]' % (fps, hold, duration))
     else:
         inputs += ['-i', presenter]
         chain = ('[0:v]fps=%d,scale=w=%d:h=%d:force_original_aspect_ratio=decrease:'

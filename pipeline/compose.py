@@ -269,7 +269,7 @@ class Composer:
         number = self.article.get('number')
         heading = self.article.get('heading')
         top = self.article.get('citation')
-        y = int(self.band * 0.30)
+        y = int(self.band * 0.5) - 190
         if top:
             self.add(C.text_img([(top, 34, 'b', C.DIM, 0)], align='center', width=self.L.cx_w),
                      self.L.cx, y, card['in'], card['out'], mode='phrase')
