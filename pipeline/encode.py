@@ -43,8 +43,11 @@ def measure(path):
     tail = out.stderr[out.stderr.rfind('Summary:'):]
     i = re.search(r'I:\s+(-?[\d.]+) LUFS', tail)
     tp = re.search(r'Peak:\s+(-?[\d.]+) dBFS', tail)
-    return {'lufs': float(i.group(1)) if i else None,
-            'true_peak': float(tp.group(1)) if tp else None}
+    if not i or not tp:
+        raise EncodeError('could not read the loudness of %s: ffmpeg printed no usable '
+                          'ebur128 summary. Last lines:\n  %s'
+                          % (path, '\n  '.join((out.stderr or '').strip().splitlines()[-4:])))
+    return {'lufs': float(i.group(1)), 'true_peak': float(tp.group(1))}
 
 
 def master(raw, final):

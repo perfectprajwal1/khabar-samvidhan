@@ -13,11 +13,12 @@ Times are seconds from the first frame. Every `at` is when the word starts in th
 voice; `in`/`out` are the card's window on the timeline.
 """
 import json
-import os
 from pathlib import Path
 
-CARD_TYPES = ('phrase', 'law', 'fee', 'rule', 'struck', 'count', 'end',
-              'hook', 'lines', 'panel', 'bubble', 'citation', 'act', 'action')
+# The types compose.py actually builds. A type that is not here is not a story
+# error to be tolerated: it would reach compose.build() and die there.
+CARD_TYPES = ('phrase', 'law', 'fee', 'rule', 'struck', 'count', 'end')
+RETIRED_CARD_TYPES = ('hook', 'lines', 'panel', 'bubble', 'citation', 'act', 'action')
 TONES = ('paper', 'dim', 'faint', 'red')
 VOICE_SUFFIXES = ('.ogg', '.wav', '.mp3', '.m4a', '.opus', '.flac')
 
@@ -88,8 +89,12 @@ def _check_card(where, i, card):
     if not isinstance(card, dict):
         raise StoryError('%s: card %d must be an object' % (where, i + 1))
     kind = card.get('type')
+    if kind in RETIRED_CARD_TYPES:
+        raise StoryError('%s: card %d uses the retired type %r. It is not built any more; '
+                         'the types this pipeline builds are %s'
+                         % (where, i + 1, kind, ', '.join(CARD_TYPES)))
     if kind not in CARD_TYPES:
-        raise StoryError('%s: card %d has type %r; known types are %s'
+        raise StoryError('%s: card %d has type %r; the types this pipeline builds are %s'
                          % (where, i + 1, kind, ', '.join(CARD_TYPES)))
     for field in ('in', 'out'):
         if field not in card:
@@ -125,6 +130,8 @@ def _check_card(where, i, card):
                 raise StoryError('%s: card %d (%s) line %d: the red word %r is not a word '
                                  'of the line' % (where, i + 1, kind, j + 1, word))
 
+    _check_element_times(where, i, card)
+
     chip = card.get('chip')
     if chip is not None:
         if not isinstance(chip, dict) or not str(chip.get('text', '')).strip():
@@ -133,6 +140,33 @@ def _check_card(where, i, card):
         if 'at' not in chip:
             raise StoryError('%s: card %d (%s) chip needs "at"' % (where, i + 1, kind))
         _num(where, i + 1, 'chip.at', chip['at'])
+
+
+def _check_element_times(where, i, card):
+    """Every timed thing a card draws has to fall inside the card's own window.
+
+    A row, a closing line, a counting number or a strike that lands after the card
+    ends gets an empty layer window: motion never draws it, and the content vanishes
+    with no error. So they are checked exactly like beats.
+    """
+    kind = card['type']
+    timed = []
+    for field in ('rows', 'beats'):
+        for j, row in enumerate(card.get(field) or []):
+            if isinstance(row, dict) and 'at' in row:
+                timed.append(('%s %d' % (field[:-1], j + 1), row['at']))
+    for field in ('closing', 'number', 'amount', 'flash'):
+        item = card.get(field)
+        if isinstance(item, dict) and 'at' in item:
+            timed.append((field, item['at']))
+    if isinstance(card.get('strike'), (int, float)) and not isinstance(card.get('strike'), bool):
+        timed.append(('strike', card['strike']))
+    for label, at in timed:
+        _num(where, i + 1, label + '.at', at)
+        if not (card['in'] - 1e-6 <= at <= card['out'] + 1e-6):
+            raise StoryError('%s: card %d (%s) %s.at is %.2f, outside the card window '
+                             '%.2f-%.2f, so it would never be drawn'
+                             % (where, i + 1, kind, label, at, card['in'], card['out']))
 
 
 def _check_windows(where, cards):
@@ -168,11 +202,3 @@ def _check_sound(where, sound):
             raise StoryError('%s: sound lift %d must be [start, end] with end > start'
                              % (where, i + 1))
 
-
-def describe(story):
-    """One line per card, for the terminal and the run log."""
-    rows = ['%-3s %-9s %6.2f-%-6.2f %2d lines  %s' % (
-        i + 1, card['type'], card['in'], card['out'], len(card.get('lines') or []),
-        ' / '.join(str(l['text']) for l in (card.get('lines') or [])[:2]))
-        for i, card in enumerate(story['cards'])]
-    return '\n'.join(rows)

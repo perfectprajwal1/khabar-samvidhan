@@ -26,11 +26,13 @@ import json
 import os
 import sys
 
-from . import audio, compose, encode, frames, story as story_mod, timing
+from . import audio, compose, encode, frames, motion, story as story_mod, timing
+
+MAX_HOLD_FRAMES = 30
 
 
 def build(story_path, out_dir=None, presenter=None, still_times=None, limit_frames=None,
-          quiet=False):
+          quiet=False, max_hold_frames=MAX_HOLD_FRAMES):
     def say(msg):
         if not quiet:
             print(msg)
@@ -43,7 +45,19 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say(tl.table())
 
     say('\ncards')
-    bg, layers = compose.build(story, tl)
+    gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps)
+            if g[3] > max_hold_frames]
+    if gaps:
+        worst = max(gaps, key=lambda g: g[3])
+        raise story_mod.StoryError(
+            '%d hold%s longer than %d frames with no visible event:\n  %s\n'
+            'The longest is %d frames (%.2f s) on the %s card, %.2f -> %.2f s.\n'
+            'Add a beat, a row, a strike or another timed element in that window.'
+            % (len(gaps), '' if len(gaps) == 1 else 's', max_hold_frames,
+               '\n  '.join('%-9s %6.2f -> %-6.2f  %3d frames' % (g[0], g[1], g[2], g[3])
+                            for g in sorted(gaps, key=lambda g: -g[3])),
+               worst[3], worst[3] / float(tl.fps), worst[0], worst[1], worst[2]))
+    comp, layers = compose.build(story, tl)
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
 
     say('frames -> %s' % cards_dir)
@@ -94,13 +108,18 @@ def main(argv=None):
     ap.add_argument('--presenter', default=None,
                     help='a 1080-wide face clip for the bottom band, or "placeholder"')
     ap.add_argument('--stills', default=None, help='comma-separated times for review frames')
+    ap.add_argument('--max-hold-frames', type=int, default=MAX_HOLD_FRAMES,
+                    help='fail the build when a card holds this many frames with no visible '
+                         'event (default %d). Raise it only to render an existing cut.'
+                         % MAX_HOLD_FRAMES)
     ap.add_argument('--limit-frames', type=int, default=None,
                     help='render at most N new frames this run, then stop (frames already '
                          'on disk are skipped, so the next run carries on)')
     args = ap.parse_args(argv)
     stills = [float(t) for t in args.stills.split(',')] if args.stills else None
     try:
-        build(args.story, args.out, args.presenter, stills, args.limit_frames)
+        build(args.story, args.out, args.presenter, stills, args.limit_frames,
+              max_hold_frames=args.max_hold_frames)
     except story_mod.StoryError as exc:
         print('story: %s' % exc, file=sys.stderr)
         return 2

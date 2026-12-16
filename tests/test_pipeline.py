@@ -61,7 +61,7 @@ def test_an_unknown_card_type_is_named(tmp_path):
     path = write_story(tmp_path, [card('travel-postcard')])
     with pytest.raises(story_mod.StoryError) as err:
         story_mod.load(path)
-    assert 'travel-postcard' in str(err.value) and 'citation' in str(err.value)
+    assert 'travel-postcard' in str(err.value) and 'phrase' in str(err.value)
 
 
 def test_a_line_outside_its_card_window_is_refused(tmp_path):
@@ -118,7 +118,7 @@ def test_the_card_layer_leaves_the_band_under_it_transparent():
     tl = timing.build(STORY)
     comp, layers = compose.build(tl.story, tl)
     bg = compose.background(tl.story, tl)
-    img = motion.frame(bg, layers, 2.0, tl.band, card=tl.card_at(2.0), grain=False)
+    img = motion.frame(bg, layers, 2.0, card=tl.card_at(2.0))
     assert img.size == (1080, 1920)
     alpha = img.getchannel('A')
     assert alpha.getpixel((200, 1100)) == 0          # presenter band, clear of the ghost numeral
@@ -168,3 +168,76 @@ def test_the_composite_plan_lays_the_face_in_the_band(tmp_path):
     plan = composite.plan(build, str(tmp_path / 'cards'), str(tmp_path / 'mix.wav'),
                           '/tmp/face.mp4', str(tmp_path / 'reel.mp4'))
     assert 'force_original_aspect_ratio=decrease' in plan['graph']
+
+
+# ---- the audit's items ----------------------------------------------------
+
+def test_a_retired_card_type_is_rejected_at_load(tmp_path):
+    path = write_story(tmp_path, [{'type': 'hook', 'in': 0.0, 'out': 2.0,
+                                   'beats': [line()]}])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    message = str(err.value)
+    assert 'retired' in message and 'phrase' in message
+
+
+def test_every_built_type_has_a_builder():
+    import pipeline.compose as compose_mod
+    assert set(story_mod.CARD_TYPES) == set(compose_mod.BUILDERS)
+
+
+def test_an_element_after_the_card_ends_is_refused(tmp_path):
+    path = write_story(tmp_path, [{'type': 'struck', 'in': 0.0, 'out': 2.0,
+                                   'rows': [{'text': 'शुल्क', 'at': 2.4}]}])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'never be drawn' in str(err.value)
+
+
+def test_a_strike_after_the_card_ends_is_refused(tmp_path):
+    path = write_story(tmp_path, [{'type': 'rule', 'in': 0.0, 'out': 2.0, 'strike': 2.5,
+                                   'beats': [line()]}])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'strike.at' in str(err.value)
+
+
+def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path):
+    from pipeline import build_reel
+    path = write_story(tmp_path, [{'type': 'phrase', 'in': 0.0, 'out': 13.0,
+                                   'beats': [{'text': 'एउटा', 'at': 0.1}]}])
+    with pytest.raises(story_mod.StoryError) as err:
+        build_reel.build(str(path), out_dir=str(tmp_path / 'out'), quiet=True)
+    message = str(err.value)
+    assert 'longer than 30 frames' in message and 'phrase' in message
+
+
+def test_event_gaps_reports_the_window_and_the_card(tmp_path):
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0, 'beats': [{'text': 'एउटा', 'at': 0.1}]}]
+    gaps = motion.event_gaps(cards, fps=30)
+    assert gaps and gaps[0][0] == 'phrase' and gaps[0][3] > 30
+
+
+def test_a_struck_row_that_cannot_fit_is_refused(tmp_path):
+    long_row = ' '.join(['धेरैलामोशब्द'] * 12)
+    path = write_story(tmp_path, [{'type': 'struck', 'in': 0.0, 'out': 13.0,
+                                   'rows': [{'text': long_row, 'at': 0.2}]}])
+    tl = timing.build(path)
+    with pytest.raises(story_mod.StoryError) as err:
+        compose.build(tl.story, tl)
+    assert 'does not fit one line' in str(err.value)
+
+
+def test_a_layer_past_the_right_edge_is_refused():
+    from PIL import Image as _Image
+    layer = motion.Layer(_Image.new('RGBA', (400, 50)), 700, 100, 0.0, 1.0)
+    with pytest.raises(ValueError) as err:
+        motion.band_check([layer], 960, right=940)
+    assert 'card column' in str(err.value)
+
+
+def test_measure_raises_when_there_is_no_usable_loudness(tmp_path):
+    path = tmp_path / 'silence.wav'
+    path.write_bytes(b'not a wav')
+    with pytest.raises(encode.EncodeError):
+        encode.measure(str(path))

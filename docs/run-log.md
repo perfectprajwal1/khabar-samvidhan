@@ -111,5 +111,5 @@ Four things found while rebuilding:
 3. **Rendering with per-frame grain in Pillow was 171 ms a frame**, too slow to finish in one go. The
    grain moved to the encode pass (`noise=alls=4:allf=t`) and frames now render at about 100 ms, and
    a render resumes from the frames already on disk (`--limit-frames`).
-4. **crf 19 with grain made a 70 MB file.** The encode is at crf 23 now: 28 MB for 54 s, and the
+4. **crf 19 with grain made a 70 MB file.** The encode is at crf 25 now: 18 MB for 54 s, and the
    grain still reads.

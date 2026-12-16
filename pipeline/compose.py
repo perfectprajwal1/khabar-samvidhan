@@ -16,12 +16,11 @@ The rules the reel follows, in one place:
   with a scrim, so the presenter is seen full-bleed behind the type; every other
   card draws only in the top band.
 """
-import math
-
 from PIL import Image, ImageDraw
 
 from . import cards as C
 from .motion import Layer, band_check
+from .story import StoryError
 
 X, COL = 72, 868
 KICKER_Y = 250
@@ -31,11 +30,11 @@ GHOST = 760
 FPS = 30
 
 
-def wrap(text, size, weight='xb', width=COL):
+def wrap(text, size, weight='xb', width=COL - 10):
     return C.wrap(text, size, weight, width)
 
 
-def fit_block(text, tier, max_lines=2, weight='xb', width=COL):
+def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10):
     """The largest size at or under the tier that fits the column in max_lines."""
     size = int(tier)
     while size > FLOOR - 2:
@@ -227,6 +226,10 @@ class Composer:
         y = int(self.band * 0.36)
         for i, row in enumerate(card['rows']):
             size, lines = fit_block(row['text'], 120, 1)
+            if len(lines) > 1:
+                raise StoryError('the struck row "%s" does not fit one line at 44 px or more '
+                                 'in the 868 px column; shorten it or split it into two rows'
+                                 % row['text'])
             f = C.fnt(size, 'xb')
             asc, desc = f.getmetrics()
             h = asc + desc
@@ -309,7 +312,8 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
-        band_check([l for l in comp.layers[before:] if not l.bleed], comp.band)
+        band_check([l for l in comp.layers[before:] if not l.bleed], comp.band,
+                   right=comp.L.right)
     comp.band = timeline.band
     comp.bg = background(story, timeline)
     return comp, comp.layers

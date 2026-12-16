@@ -5,8 +5,9 @@ Everything is synthesised here with numpy. No samples, no music files, no licenc
 to clear. The recipe is the approved reel's:
 
   bed   64 BPM, a 55 Hz sub tick on the beat and a soft hat on the offbeat, sitting
-        19 dB under the voice RMS, ducking 3.5 dB under speech with a 250 ms release,
-        lifting 4 dB in the pauses the story marks
+        17 dB under the voice RMS, ducking 4 dB under speech with a 150 ms release,
+        lifting 4 dB over the spans the story marks in "lifts", with a pink noise
+        floor about 30 dB under the voice so a pause never reaches zero
   hits  riser, thump, tick, kick, subdrop, stamp, sweep, big, clock; each one placed
         at the time the story gives it
   gaps  the story can cut the bed and the hits for a beat of air
@@ -227,6 +228,26 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
     for hit in timeline.hits:
         gain = hit.get('gain', DEFAULT_GAIN.get(hit['kind'], 0.4))
         v.place(hits, build_hit(v, hit), hit['at'], gain)
+
+    # the story's lifts: 4 dB up over the marked span, ramped in and out
+    for a, b in timeline.lifts:
+        i, j = int(a * SR), int(b * SR)
+        if j <= i:
+            continue
+        ramp = min(int(0.35 * SR), (j - i) // 2)
+        seg = np.ones(j - i)
+        if ramp > 0:
+            seg[:ramp] = np.linspace(0, 1, ramp)
+            seg[-ramp:] = np.linspace(1, 0, ramp)
+        bed[i:j] *= 1.0 + seg * (10 ** (4 / 20) - 1)
+
+    # the story's gaps: a beat of air, bed and hits muted across the span
+    for a, b in timeline.gaps:
+        i, j = int(a * SR), int(b * SR)
+        if j <= i:
+            continue
+        bed[i:j] *= np.linspace(1, 0, j - i)
+        hits[i:j] = 0.0
 
     mix = voice + np.stack([bed + hits, bed + hits], axis=1)
     mix = mix / np.abs(mix).max() * 0.98

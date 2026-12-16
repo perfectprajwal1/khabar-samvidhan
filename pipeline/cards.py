@@ -36,9 +36,6 @@ FONTS = {
 }
 LOGO = os.path.join(ASSETS, 'logo.png')
 
-TONES = {'paper': PAPER, 'dim': DIM, 'faint': FAINT, 'red': RED}
-
-
 def fnt(size, weight='xb'):
     return ImageFont.truetype(FONTS[weight], size)
 
@@ -110,7 +107,8 @@ def scrim(alpha=150):
 
 
 def text_img(lines, align='left', width=856):
-    """lines = [(text, size, weight, colour, gap_before)] -> tightly cropped RGBA."""
+    """lines = [(text, size, weight, colour, gap_before)] -> RGBA of exactly `width`,
+    with an 8 px pad inside it, so the caller's column maths is the frame's."""
     pad = 8
     metrics = []
     for text, size, weight, colour, gap in lines:
@@ -118,13 +116,14 @@ def text_img(lines, align='left', width=856):
         asc, desc = f.getmetrics()
         metrics.append((text, size, f, colour, gap, int((asc + desc) * 1.06)))
     total = sum(m[5] + m[4] for m in metrics)
-    img = Image.new('RGBA', (width + 2 * pad, max(total, 10) + 2 * pad), (0, 0, 0, 0))
+    img = Image.new('RGBA', (width, max(total, 10) + 2 * pad), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     y = pad
+    inner = width - 2 * pad
     for text, size, f, colour, gap, lh in metrics:
         y += gap
         tw = d.textlength(text, font=f)
-        x = pad if align == 'left' else pad + (width - tw) / 2
+        x = pad if align == 'left' else pad + (inner - tw) / 2
         d.text((x, y), text, font=f, fill=colour)
         y += lh
     return img
@@ -156,109 +155,6 @@ def fit(text, sizes, weight='xb', width=856, maxlines=4):
 def para(text, size, colour, weight='xb', width=856, gap=0, align='left'):
     return [(line, size, weight, colour, gap if i == 0 else 0)
             for i, line in enumerate(wrap(text, size, weight, width))]
-
-
-def panel(w, h, r=28, fill=(255, 255, 255, 16), ring=(243, 237, 227, 46)):
-    p = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(p)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=r, fill=fill, outline=ring, width=2)
-    return p
-
-
-def pill(text, size=46, pad=(34, 20), fg=PAPER, bg=(255, 255, 255, 18),
-         ring=(243, 237, 227, 52), weight='b'):
-    f = fnt(size, weight)
-    tw = f.getlength(text)
-    asc, desc = f.getmetrics()
-    w = int(tw) + 2 * pad[0]
-    h = int(asc + desc) + 2 * pad[1]
-    p = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(p)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=h // 2, fill=bg, outline=ring, width=2)
-    d.text((pad[0], pad[1]), text, font=f, fill=fg)
-    return p
-
-
-def chip(text, size=52, pad=(30, 14), bg=RED, fg=PAPER, weight='xb'):
-    f = fnt(size, weight)
-    tw = f.getlength(text)
-    asc, desc = f.getmetrics()
-    w = int(tw) + 2 * pad[0]
-    h = int(asc + desc) + 2 * pad[1]
-    p = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(p)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=14, fill=bg, outline=(255, 120, 120, 90), width=2)
-    d.text((pad[0], pad[1]), text, font=f, fill=fg)
-    return p
-
-
-def chip_rot(text, size=78, angle=-7, pad=None, bg=RED, fg=PAPER, glow=44, glowc=(230, 20, 32)):
-    """The article chip: a red label, lit from behind, sitting at an angle."""
-    if pad is None:
-        pad = (int(size * 0.52), int(size * 0.30))
-    f = fnt(size, 'xb')
-    tw = f.getlength(text)
-    asc, desc = f.getmetrics()
-    w = int(tw) + 2 * pad[0]
-    h = int(asc + desc) + 2 * pad[1]
-    c = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-    d = ImageDraw.Draw(c)
-    d.rounded_rectangle([0, 0, w - 1, h - 1], radius=16, fill=bg)
-    d.text((pad[0], pad[1] - 6), text, font=f, fill=fg)
-    m = Image.new('L', (w + 2 * glow, h + 2 * glow), 0)
-    m.paste(c.getchannel('A'), (glow, glow))
-    m = m.filter(ImageFilter.GaussianBlur(glow * 0.55))
-    g = Image.new('RGBA', m.size, glowc + (255,))
-    g.putalpha(m.point(lambda v: int(v * 0.9)))
-    out = Image.new('RGBA', (w + 2 * glow, h + 2 * glow), (0, 0, 0, 0))
-    out.alpha_composite(g, (0, 0))
-    out.alpha_composite(c, (glow, glow))
-    return out.rotate(angle, expand=True, resample=Image.BICUBIC)
-
-
-def chip_fit(text, maxw, angle=-8, start=96, **kw):
-    for size in range(start, 40, -2):
-        c = chip_rot(text, size, angle, **kw)
-        if c.width <= maxw:
-            return c
-    return chip_rot(text, 40, angle, **kw)
-
-
-def sizefor(text, target, weight='xb'):
-    """The size at which `text` is exactly `target` wide. Every line of a card fills
-    its column this way, which is what gives the cards their edge-to-edge look."""
-    f = fnt(100, weight)
-    width = f.getlength(text)
-    size = max(10, int(100 * target / width))
-    while fnt(size, weight).getlength(text) > target and size > 10:
-        size -= 1
-    return size
-
-
-def fitimg(text, target, colour=PAPER, weight='xb', pad=10):
-    size = sizefor(text, target, weight)
-    f = fnt(size, weight)
-    asc, desc = f.getmetrics()
-    tw = f.getlength(text)
-    img = Image.new('RGBA', (int(tw) + 2 * pad, int(asc + desc) + 2 * pad), (0, 0, 0, 0))
-    ImageDraw.Draw(img).text((pad, pad), text, font=f, fill=colour)
-    return img, size
-
-
-def wash(band=DEFAULT_BAND, alpha=150):
-    """A red wash laid over the whole band, for the card where the reel turns."""
-    h, w = band, WIDTH
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    cx, cy = w * 0.5, h * 0.42
-    r = np.sqrt(((xx - cx) / (w * 1.05)) ** 2 + ((yy - cy) / (h * 0.95)) ** 2)
-    glow = np.clip(1.0 - r, 0, 1) ** 1.5
-    base = np.zeros((h, w, 3), np.float32)
-    base[:] = (96, 8, 16)
-    top = np.array((198, 20, 30), np.float32)
-    img = np.clip(base + (top - base) * glow[..., None], 0, 255).astype(np.uint8)
-    out = Image.fromarray(img, 'RGB').convert('RGBA')
-    out.putalpha(alpha)
-    return out
 
 
 def red_bg(band=DEFAULT_BAND):

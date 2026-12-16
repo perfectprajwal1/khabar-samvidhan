@@ -16,7 +16,6 @@ from pathlib import Path
 
 from . import story as story_mod
 
-WIDTH, HEIGHT = 1080, 1920
 WORD_GAP = 0.040          # the gap between the words of one line, in seconds
 
 
@@ -94,10 +93,11 @@ class Timeline:
                 '  voice %.2f s' % self.voice_seconds,
                 '  %d sound hits, %d lifts, %d gaps' % (len(self.hits), len(self.lifts), len(self.gaps)),
                 '',
-                '  #  type      window          lines']
+                '  #  type      window        beats']
         for i, card in enumerate(self.cards):
             rows.append('  %-2d %-9s %5.2f-%-5.2f  %d beats' % (
-                i + 1, card['type'], card['in'], card['out'], len(card.get('lines') or [])))
+                i + 1, card['type'], card['in'], card['out'],
+                len(card.get('beats') or card.get('lines') or [])))
         rows.append('')
         for hit in self.hits:
             rows.append('  hit %-8s at %5.2f  gain %s' % (hit['kind'], hit['at'], hit.get('gain', '')))

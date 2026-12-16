@@ -11,11 +11,10 @@ phrase replaces it, so the card is never a stack of lines.
     count   a number counting up, one image per frame
     cut     no motion at all
 
-Each card also carries a camera: the whole card scales 1.00 -> 1.07 across its life
-while its glow drifts 24 px the other way. Grain (4% at 12 fps) is laid over every
-frame so the reel does not band after a re-encode.
+Each card also carries a camera: its ground creeps 1.00 -> 1.07 across the card's life,
+and only the ground is resampled, so the type is never resized. Grain is 4% over the
+whole finished frame and is added in the encode pass (see composite.py), not here.
 """
-import numpy as np
 from PIL import Image, ImageFilter
 
 from .cards import HEIGHT, WIDTH
@@ -23,8 +22,6 @@ from .cards import HEIGHT, WIDTH
 ENTER_FRAMES = 14
 LEAVE_FRAMES = 4
 FPS = 30
-GRAIN_LEVEL = 0.04
-GRAIN_FPS = 12
 
 
 def bezier(t, x1=0.16, y1=1.0, x2=0.3, y2=1.0):
@@ -49,10 +46,10 @@ class Layer:
     """One drawn element with a window and an entrance."""
 
     __slots__ = ('img', 'x', 'y', 'tin', 'tout', 'mode', 'frames', 'grow', 'anchor',
-                 'bleed', 'images', 'ease')
+                 'bleed', 'images')
 
     def __init__(self, img, x, y, tin, tout=999.0, mode='phrase', frames=None,
-                 grow=(1.0, 1.0), anchor=None, bleed=False, images=None, ease=None):
+                 grow=(1.0, 1.0), anchor=None, bleed=False, images=None):
         self.img = img
         self.x = int(x)
         self.y = int(y)
@@ -64,7 +61,6 @@ class Layer:
         self.anchor = anchor
         self.bleed = bleed
         self.images = images
-        self.ease = ease
 
 
 def _scale_about(img, k, anchor):
@@ -132,48 +128,56 @@ def draw(canvas, layer, t, fps=FPS):
     canvas.alpha_composite(img, (layer.x + ox, layer.y + oy + int(dy)))
 
 
-def _grain():
-    """Grain tiles at 12 fps, made once. 4% of full scale, plus and minus."""
-    rng = np.random.default_rng(11)
-    return [rng.normal(0, GRAIN_LEVEL * 255, (HEIGHT, WIDTH)).astype(np.int16)
-            for _ in range(12)]
+_GROUND_CACHE = {}
 
 
-_GRAIN = None
+def _scaled_ground(bg, k):
+    """The ground at camera scale k, cached in steps of 0.005 so a 1636-frame render
+    resizes a few dozen times rather than every frame."""
+    step = round(k * 200) / 200.0
+    key = (id(bg), step)
+    hit = _GROUND_CACHE.get(key)
+    if hit is not None:
+        return hit
+    w, h = bg.size
+    nw, nh = int(round(w * step)), int(round(h * step))
+    scaled = bg.resize((nw, nh), Image.BILINEAR)
+    # keep the frame centred on the same point: crop back to the frame size
+    left = max(0, (nw - WIDTH) // 2)
+    top = max(0, (nh - h) // 2)
+    out = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    out.paste(scaled.crop((left, top, left + w, top + h)), (0, 0))
+    if len(_GROUND_CACHE) > 64:
+        _GROUND_CACHE.clear()
+    _GROUND_CACHE[key] = out
+    return out
 
 
-def frame(bg, layers, t, band, card=None, fps=FPS, grain=True, camera=True):
+def frame(bg, layers, t, card=None, fps=FPS, camera=True):
     """One card-layer frame: 1080x1920 RGBA, the band drawn, everything under it
     transparent for the presenter."""
     global _GRAIN
     canvas = Image.new('RGBA', (WIDTH, HEIGHT), (0, 0, 0, 0))
     if bg is not None:
-        canvas.paste(bg, (0, 0))
+        # the camera: the ground creeps 1.00 -> 1.07 across a card. Only the ground is
+        # resampled, so type stays crisp at its own size the whole way through.
+        if camera and card is not None:
+            span = max(1e-6, card['out'] - card['in'])
+            p = max(0.0, min(1.0, (t - card['in']) / span))
+            ground = _scaled_ground(bg, 1.0 + 0.07 * p)
+            canvas.paste(ground, (0, 0))
+        else:
+            canvas.paste(bg, (0, 0))
     for layer in layers:
         draw(canvas, layer, t, fps)
 
-    if camera and card is not None:
-        span = max(1e-6, card['out'] - card['in'])
-        p = max(0.0, min(1.0, (t - card['in']) / span))
-        s = 1.0 + 0.07 * p
-        cw, ch = int(WIDTH / s), int(HEIGHT / s)
-        left = (WIDTH - cw) // 2
-        top = (HEIGHT - ch) // 2
-        canvas = canvas.crop((left, top, left + cw, top + ch)).resize((WIDTH, HEIGHT), Image.BILINEAR)
 
-    if grain:
-        if _GRAIN is None:
-            _GRAIN = _grain()
-        tile = _GRAIN[int(t * GRAIN_FPS) % len(_GRAIN)]
-        arr = np.asarray(canvas, dtype=np.int16)
-        rgb = arr[..., :3] + tile[..., None]
-        arr[..., :3] = np.clip(rgb, 0, 255)
-        canvas = Image.fromarray(arr.astype(np.uint8), 'RGBA')
     return canvas
 
 
-def band_check(layers, band):
-    """Refuse a card that would draw past the band, i.e. under the presenter."""
+def band_check(layers, band, right=None):
+    """Refuse a card that would draw past the band (under the presenter) or past the
+    column's right edge (under the Reels rail)."""
     for layer in layers:
         if layer.bleed:
             continue
@@ -182,6 +186,11 @@ def band_check(layers, band):
             raise ValueError('a layer at y=%d is %d px tall and would reach y=%d, past the '
                              'card band (%d). Shorten the line, lower the size or start it higher.'
                              % (layer.y, layer.img.height, bottom, band))
+        if right is not None and layer.x + layer.img.width > right + 1:
+            raise ValueError('a layer at x=%d is %d px wide and would reach x=%d, past the '
+                             'card column (%d). Shorten the line, lower the size or start it '
+                             'further left.' % (layer.x, layer.img.width,
+                                                layer.x + layer.img.width, right))
 
 
 def event_gaps(cards, fps=FPS, limit=30):
@@ -189,8 +198,16 @@ def event_gaps(cards, fps=FPS, limit=30):
     gaps = []
     for card in cards:
         times = [card['in']]
-        for beat in card.get('beats') or []:
-            times.append(beat['at'])
+        for field in ('beats', 'rows'):
+            for row in card.get(field) or []:
+                if isinstance(row, dict) and 'at' in row:
+                    times.append(row['at'])
+        for field in ('closing', 'number', 'amount', 'flash'):
+            item = card.get(field)
+            if isinstance(item, dict) and 'at' in item:
+                times.append(item['at'])
+        if isinstance(card.get('strike'), (int, float)) and not isinstance(card.get('strike'), bool):
+            times.append(card['strike'])
         for extra in card.get('events') or []:
             times.append(extra)
         times.append(card['out'])

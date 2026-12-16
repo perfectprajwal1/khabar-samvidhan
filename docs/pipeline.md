@@ -154,6 +154,9 @@ about 360 px; a struck row is never shown empty (the line and its strike arrive 
 
 ## Motion
 
+Every number a card moves by comes from `docs/motion-reference.md`: the curve table, the named moves
+with their frame counts, and the Devanagari rules. Read it before changing a duration here.
+
 `motion.py` holds the whole engine: `phrase` (the 14-frame entrance), `pop` and `stamp` (number
 and stamp variants), `draw` (a rule or strike drawn left to right), `count` (one image per frame),
 `cut`. Each layer also carries `grow`, which is how the ghost numeral creeps.
