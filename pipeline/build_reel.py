@@ -26,7 +26,7 @@ import json
 import os
 import sys
 
-from . import audio, compose, encode, frames, motion, story as story_mod, timing
+from . import audio, compose, encode, frames, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
 
@@ -45,6 +45,10 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say(tl.table())
 
     say('\ncards')
+    for card in story['cards']:
+        pulses = moves.card_pulses(card, tl.fps)
+        if pulses:
+            card['events'] = sorted(set((card.get('events') or []) + pulses))
     gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps)
             if g[3] > max_hold_frames]
     if gaps:

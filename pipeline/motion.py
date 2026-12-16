@@ -24,6 +24,24 @@ LEAVE_FRAMES = 4
 FPS = 30
 
 
+CURVES = {
+    'expo-out': (0.16, 1, 0.3, 1),
+    'quint-out': (0.22, 1, 0.36, 1),
+    'back-out': (0.34, 1.56, 0.64, 1),
+    'in-out': (0.65, 0, 0.35, 1),
+    'in': (0.55, 0, 1, 0.45),
+    'linear': (0, 0, 1, 1),
+}
+
+
+def ease(name, u):
+    """A named curve from CURVES applied to u in 0..1."""
+    x1, y1, x2, y2 = CURVES.get(name or 'expo-out', CURVES['expo-out'])
+    if x1 == 0 and y1 == 0 and x2 == 1 and y2 == 1:
+        return max(0.0, min(1.0, u))
+    return bezier(u, x1, y1, x2, y2)
+
+
 def bezier(t, x1=0.16, y1=1.0, x2=0.3, y2=1.0):
     """cubic-bezier(x1, y1, x2, y2) solved for y at x = t, by bisection on x."""
     if t <= 0:
@@ -46,10 +64,13 @@ class Layer:
     """One drawn element with a window and an entrance."""
 
     __slots__ = ('img', 'x', 'y', 'tin', 'tout', 'mode', 'frames', 'grow', 'anchor',
-                 'bleed', 'images')
+                 'bleed', 'images', 'slide', 'scale_from', 'blur_from', 'clip_edge',
+                 'tint', 'curve')
 
     def __init__(self, img, x, y, tin, tout=999.0, mode='phrase', frames=None,
-                 grow=(1.0, 1.0), anchor=None, bleed=False, images=None):
+                 grow=(1.0, 1.0), anchor=None, bleed=False, images=None,
+                 slide=(0.0, 0.0), scale_from=None, blur_from=None, clip_edge=None,
+                 tint=None, curve=None):
         self.img = img
         self.x = int(x)
         self.y = int(y)
@@ -61,6 +82,12 @@ class Layer:
         self.anchor = anchor
         self.bleed = bleed
         self.images = images
+        self.slide = slide
+        self.scale_from = scale_from
+        self.blur_from = blur_from
+        self.clip_edge = clip_edge
+        self.tint = tint
+        self.curve = curve
 
 
 def _scale_about(img, k, anchor):
@@ -90,6 +117,23 @@ def draw(canvas, layer, t, fps=FPS):
 
     if layer.mode == 'cut':
         pass
+    elif layer.mode == 'clip':
+        u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
+        e = ease(layer.curve, u)
+        w, h = img.size
+        edge = layer.clip_edge or 'left'
+        if edge in ('left', 'right'):
+            take = max(1, int(round(w * e)))
+            img = img.crop((0, 0, take, h)) if edge == 'left' else img.crop((w - take, 0, w, h))
+            if edge == 'right':
+                pass
+        else:
+            take = max(1, int(round(h * e)))
+            img = img.crop((0, 0, w, take)) if edge == 'top' else img.crop((0, h - take, w, h))
+    elif layer.mode == 'pulse':
+        u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
+        k = 1.0 + 0.02 * (1.0 - ease('quint-out', u))
+        alpha = 0.85 * (1.0 - u) + 0.15
     elif layer.mode == 'count':
         idx = min(len(layer.images) - 1, max(0, int(dt * fps)))
         img = layer.images[idx]
@@ -99,14 +143,18 @@ def draw(canvas, layer, t, fps=FPS):
         img = img.crop((0, 0, w, img.height))
     elif layer.mode in ('phrase', 'pop', 'stamp'):
         u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
-        e = bezier(u) if layer.mode == 'phrase' else bezier(u, 0.2, 0.9, 0.3, 1.0)
+        e = ease(layer.curve or ('expo-out' if layer.mode == 'phrase' else 'quint-out'), u)
         alpha = min(1.0, (dt * fps) / 5.0)
-        dy = 40.0 * (1.0 - e)
-        blur = 10.0 * (1.0 - e)
-        if layer.mode == 'pop':
+        dy = (layer.slide[1] if layer.slide else 40.0) * (1.0 - e)
+        dx = (layer.slide[0] if layer.slide else 0.0) * (1.0 - e)
+        blur = (layer.blur_from if layer.blur_from is not None else 10.0) * (1.0 - e)
+        if layer.scale_from is not None:
+            k = layer.scale_from + (1.0 - layer.scale_from) * e
+        elif layer.mode == 'pop':
             k = 0.94 + 0.06 * e
         elif layer.mode == 'stamp':
             k = 1.06 - 0.06 * e
+    dx = locals().get('dx', 0.0)
     if left < frame_out / float(fps):
         out_u = max(0.0, min(1.0, 1.0 - left / (frame_out / float(fps))))
         alpha = min(alpha, 1.0 - out_u)
@@ -125,7 +173,13 @@ def draw(canvas, layer, t, fps=FPS):
     if alpha < 1.0:
         img = img.copy()
         img.putalpha(img.getchannel('A').point(lambda v: int(v * max(0.0, alpha))))
-    canvas.alpha_composite(img, (layer.x + ox, layer.y + oy + int(dy)))
+    if layer.tint is not None:
+        # a coloured copy under the text, its alpha rising as the word is spoken
+        u = max(0.0, min(1.0, dt / ((layer.frames or 8) / float(fps))))
+        under = Image.new('RGBA', img.size, layer.tint)
+        under.putalpha(img.getchannel('A').point(lambda v: int(v * u * layer.tint[3] / 255.0)))
+        canvas.alpha_composite(under, (layer.x + ox, layer.y + oy + int(dy)))
+    canvas.alpha_composite(img, (layer.x + ox + int(dx), layer.y + oy + int(dy)))
 
 
 _GROUND_CACHE = {}

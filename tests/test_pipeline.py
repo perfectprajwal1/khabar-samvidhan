@@ -202,8 +202,9 @@ def test_a_strike_after_the_card_ends_is_refused(tmp_path):
     assert 'strike.at' in str(err.value)
 
 
-def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path):
-    from pipeline import build_reel
+def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path, monkeypatch):
+    from pipeline import build_reel, moves
+    monkeypatch.setattr(moves, 'card_pulses', lambda card, fps: [])
     path = write_story(tmp_path, [{'type': 'phrase', 'in': 0.0, 'out': 13.0,
                                    'beats': [{'text': 'एउटा', 'at': 0.1}]}])
     with pytest.raises(story_mod.StoryError) as err:
@@ -241,3 +242,16 @@ def test_measure_raises_when_there_is_no_usable_loudness(tmp_path):
     path.write_bytes(b'not a wav')
     with pytest.raises(encode.EncodeError):
         encode.measure(str(path))
+
+
+def test_the_move_library_never_repeats_an_entrance():
+    from pipeline import moves
+    picks = [moves.entrance('phrase', i) for i in range(6)]
+    assert len(picks) == 6 and all(picks[i] != picks[i + 1] for i in range(5))
+
+
+def test_every_assigned_move_exists():
+    from pipeline import moves
+    for card_type, names in moves.ASSIGNMENT.items():
+        for name in names:
+            assert name in moves.MOVES, (card_type, name)

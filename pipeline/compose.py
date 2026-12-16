@@ -19,6 +19,7 @@ The rules the reel follows, in one place:
 from PIL import Image, ImageDraw
 
 from . import cards as C
+from . import moves
 from .motion import Layer, band_check
 from .story import StoryError
 
@@ -123,40 +124,43 @@ class Composer:
 
     # ---- beats ------------------------------------------------------------
     def beats(self, card):
-        beats = card.get('beats') or []
-        out = []
-        for i, beat in enumerate(beats):
-            start = max(card['in'], beat['at'] - 3.0 / self.fps)
-            if i + 1 < len(beats):
-                end = beats[i + 1]['at'] - 4.0 / self.fps
-            else:
-                end = card['out']
-            out.append((beat, start, max(start + 1.0 / self.fps, end)))
-        return out
+        return moves.beat_windows(card, self.fps)
 
     def phrase(self, card):
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
-        for beat, start, end in self.beats(card):
+        for i, (beat, start, end) in enumerate(self.beats(card)):
             tier = HERO if len(beat['text'].split()) <= 3 else NORMAL
             colour = C.RED if beat.get('tone') == 'red' else C.PAPER
             img, top, size = self.block(beat['text'], beat.get('size') or tier,
                                         y=beat.get('y'), colour=colour,
                                         bar=bool(beat.get('bar')))
-            self.add(img, X, top, start, end, mode='phrase')
+            layer = Layer(img, X, top, start, end)
+            self.layers.append(moves.apply(layer, moves.entrance(card['type'], i)))
+            for t in moves.pulse_times(start, end, self.fps):
+                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
 
     def law(self, card):
         """The article itself: verbatim, one clause per beat, its source under it."""
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
-        for beat, start, end in self.beats(card):
+        for i, (beat, start, end) in enumerate(self.beats(card)):
             img, top, size = self.block(beat['text'], beat.get('size') or CITATION,
                                         y=beat.get('y'), max_lines=2)
-            self.add(img, X, top, start, end, mode='phrase')
+            layer = Layer(img, X, top, start, end)
+            self.layers.append(moves.apply(layer, 'clip_reveal' if i == 0 else 'rise_settle'))
+            if beat.get('tone') == 'red':
+                tint = Layer(img, X, top, start, end)
+                self.layers.append(moves.apply(tint, 'red_turn'))
+            for t in moves.pulse_times(start, end, self.fps):
+                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
         source = card.get('source') or self.article.get('citation')
         if source:
-            self.add(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
-                     X, self.band - 76, card["in"], card["out"], mode="phrase", frames=10)
+            layer = Layer(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
+                          X, self.band - 76, card['in'], card['out'])
+            self.layers.append(moves.apply(layer, 'source_fade'))
 
     def fee(self, card):
         """A number counting up, nothing around it."""
@@ -175,6 +179,9 @@ class Composer:
         y = int(self.band * 0.44 - img.height / 2)
         layer = Layer(images[0], x, y, amount['at'], card['out'], mode='count', images=images)
         self.layers.append(layer)
+        for t in moves.pulse_times(amount['at'] + frames / float(self.fps), card['out'], self.fps):
+            pulse = Layer(images[-1], x, y, t, min(card['out'], t + 6.0 / self.fps))
+            self.layers.append(moves.apply(pulse, 'word_pulse'))
         note = card.get('note')
         if note:
             self.add(C.text_img([(note, 44, 'b', C.DIM, 0)], width=self.L.cx_w),
@@ -212,7 +219,8 @@ class Composer:
         top = int(self.band * 0.44 - h / 2)
         self.add(img, X, top, beat['at'] - 3.0 / self.fps, card['out'], mode='phrase')
         strike = Image.new('RGBA', (w, 8), (215, 20, 30, 255))
-        self.add(strike, X, top + h // 2 - 4, card['strike'], card['out'], mode='draw', frames=8)
+        layer = Layer(strike, X, top + h // 2 - 4, card['strike'], card['out'])
+        self.layers.append(moves.apply(layer, 'strike_slam'))
 
     def struck(self, card):
         """The law's own list, each line struck out. A row is never shown empty."""
@@ -239,29 +247,40 @@ class Composer:
             if box:
                 img = img.crop(box)
                 h = img.height
-            self.add(img, X, y, row['at'] - 3.0 / self.fps, card['out'], mode='phrase')
+            row_layer = Layer(img, X, y, row['at'] - 3.0 / self.fps, card['out'])
+            self.layers.append(moves.apply(row_layer, 'struck_stack'))
             width = int(f.getlength(lines[0]))
             strike = Image.new('RGBA', (max(8, width), 10), (243, 237, 227, 235))
-            self.add(strike, X, y + int(h * 0.52), row['at'] + 4.0 / self.fps, card['out'],
-                     mode='draw', frames=9)
+            strike_layer = Layer(strike, X, y + int(h * 0.52), row['at'] + 4.0 / self.fps,
+                                 card['out'])
+            self.layers.append(moves.apply(strike_layer, 'strike_double'))
             y += h + 30
         closing = card.get('closing')
         if closing:
             img, top, _ = self.block(closing['text'], 72, y=y + 10, max_lines=1)
-            self.add(img, X, top, closing['at'] - 3.0 / self.fps, card['out'], mode='phrase')
+            start = closing['at'] - 3.0 / self.fps
+            layer = Layer(img, X, top, start, card['out'])
+            self.layers.append(moves.apply(layer, 'struck_stack'))
+            for t in moves.pulse_times(start, card['out'], self.fps):
+                pulse = Layer(img, X, top, t, min(card['out'], t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
 
     def count(self, card):
         """The number the viewer acts on: counts up, then the line under it."""
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
-        for beat, start, end in self.beats(card):
+        for i, (beat, start, end) in enumerate(self.beats(card)):
             if beat.get('bar'):
                 img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
                                          y=beat.get('y'), colour=C.PAPER, bar=True)
             else:
                 img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
                                          y=beat.get('y'))
-            self.add(img, X, top, start, end, mode='phrase')
+            layer = Layer(img, X, top, start, end)
+            self.layers.append(moves.apply(layer, moves.entrance(card['type'], i)))
+            for t in moves.pulse_times(start, end, self.fps):
+                pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
         num = card.get('number')
         if not num:
             return
@@ -274,9 +293,10 @@ class Composer:
         self.layers.append(Layer(images[0], X, y, num['at'], card['out'], mode='count',
                                  images=images))
         if unit:
-            self.add(C.text_img([(unit, 54, 'xb', C.RED, 0)], width=400),
-                     X + img.width + 24, y + img.height - 90, num['at'] + frames / float(self.fps),
-                     card['out'], mode='phrase')
+            layer = Layer(C.text_img([(unit, 54, 'xb', C.RED, 0)], width=400),
+                          X + img.width + 24, y + img.height - 90,
+                          num['at'] + frames / float(self.fps), card['out'])
+            self.layers.append(moves.apply(layer, 'unit_slide'))
 
     def end(self, card):
         """The article, held for no more than a beat, with the mark small."""
@@ -291,8 +311,13 @@ class Composer:
             self.add(C.text_img([(number, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
                      self.L.cx, y + 70, card['in'], card['out'], mode='phrase')
         if heading:
-            self.add(C.text_img([(heading, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y + 200, card['in'], card['out'], mode='phrase')
+            layer = Layer(C.text_img([(heading, 96, 'xb', C.PAPER, 0)], align='center',
+                                     width=self.L.cx_w), self.L.cx, y + 200,
+                          card['in'], card['out'])
+            self.layers.append(moves.apply(layer, 'stamp_land'))
+            for t in moves.pulse_times(card['in'] + 12.0 / self.fps, card['out'], self.fps):
+                pulse = Layer(layer.img, self.L.cx, y + 200, t, min(card['out'], t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
 
 
 BUILDERS = {
