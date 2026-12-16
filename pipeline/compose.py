@@ -25,7 +25,10 @@ from .story import StoryError
 
 X, COL = 72, 868
 KICKER_Y = 250
+MARGIN = 88        # no line of type comes closer than this to the column's right edge
+CAP = COL - MARGIN
 HERO, NORMAL, SMALL, CITATION = 160, 105, 72, 84
+UNIT_SIZE = 84
 FLOOR = 44
 GHOST = 760
 FPS = 30
@@ -36,14 +39,26 @@ def wrap(text, size, weight='xb', width=COL - 10):
 
 
 def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10):
-    """The largest size at or under the tier that fits the column in max_lines."""
+    """The largest size at or under the tier that fits the column in max_lines and
+    leaves the right margin. A line that would run to the column's edge steps the
+    size down instead of breaking, so a phrase stays one phrase."""
     size = int(tier)
     while size > FLOOR - 2:
         lines = wrap(text, size, weight, width)
         if len(lines) <= max_lines:
-            return size, lines
+            widest = max(C.fnt(size, weight).getlength(l) for l in lines)
+            if widest <= CAP:
+                return size, lines
         size -= 2
-    return FLOOR, wrap(text, FLOOR, weight, width)
+    lines = wrap(text, FLOOR, weight, width)
+    widest = max(C.fnt(FLOOR, weight).getlength(l) for l in lines)
+    if widest > CAP or len(lines) > max_lines:
+        raise StoryError('"%s" cannot be set inside the %d px column with a %d px right '
+                         'margin: at %d px it still needs %d px over %d line%s. Shorten it '
+                         'or split it into two beats.'
+                         % (text, COL, MARGIN, FLOOR, int(round(widest)),
+                            len(lines), '' if len(lines) == 1 else 's'))
+    return FLOOR, lines
 
 
 class Composer:
@@ -73,7 +88,7 @@ class Composer:
         self.layers.append(Layer(img, x, y, tin, tout, mode=mode, **kw))
 
     def block(self, text, tier, y=None, weight='xb', colour=C.PAPER, max_lines=2,
-              bar=False, max_size=None):
+              max_size=None):
         """A phrase laid out as one block: at most two lines, centred in the band."""
         size, lines = fit_block(text, max_size or tier, max_lines, weight)
         f = C.fnt(size, weight)
@@ -90,12 +105,6 @@ class Composer:
         if box:
             img = img.crop(box)
             w, h = img.size
-        if bar:
-            barimg = Image.new('RGBA', (w + 64, h + 32), (0, 0, 0, 0))
-            ImageDraw.Draw(barimg).rounded_rectangle(
-                [0, 0, barimg.width - 1, barimg.height - 1], radius=18, fill=(8, 6, 7, 232))
-            barimg.alpha_composite(img, (32, 16))
-            img = barimg
         top = int(self.band * 0.46 - h / 2) if y is None else int(y)
         top = max(KICKER_Y + 70, min(top, self.band - h - 40))
         return img, top, size
@@ -133,8 +142,7 @@ class Composer:
             tier = HERO if len(beat['text'].split()) <= 3 else NORMAL
             colour = C.RED if beat.get('tone') == 'red' else C.PAPER
             img, top, size = self.block(beat['text'], beat.get('size') or tier,
-                                        y=beat.get('y'), colour=colour,
-                                        bar=bool(beat.get('bar')))
+                                        y=beat.get('y'), colour=colour)
             layer = Layer(img, X, top, start, end)
             self.layers.append(moves.apply(layer, beat.get('move')
                                            or moves.entrance(card['type'], i)))
@@ -147,14 +155,12 @@ class Composer:
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
         for i, (beat, start, end) in enumerate(self.beats(card)):
+            colour = C.RED if beat.get('tone') == 'red' else C.PAPER
             img, top, size = self.block(beat['text'], beat.get('size') or CITATION,
-                                        y=beat.get('y'), max_lines=2)
+                                        y=beat.get('y'), colour=colour, max_lines=2)
             layer = Layer(img, X, top, start, end)
             self.layers.append(moves.apply(layer, beat.get('move')
                                            or ('clip_reveal' if i == 0 else 'rise_settle')))
-            if beat.get('tone') == 'red':
-                tint = Layer(img, X, top, start, end)
-                self.layers.append(moves.apply(tint, 'red_turn'))
             for t in moves.pulse_times(start, end, self.fps):
                 pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
                 self.layers.append(moves.apply(pulse, 'word_pulse'))
@@ -272,12 +278,8 @@ class Composer:
         self.ghost_numeral(card['in'], card['out'])
         self.kicker(card.get('kicker'), card['in'], card['out'])
         for i, (beat, start, end) in enumerate(self.beats(card)):
-            if beat.get('bar'):
-                img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
-                                         y=beat.get('y'), colour=C.PAPER, bar=True)
-            else:
-                img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
-                                         y=beat.get('y'))
+            img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
+                                     y=beat.get('y'))
             layer = Layer(img, X, top, start, end)
             self.layers.append(moves.apply(layer, beat.get('move')
                                            or moves.entrance(card['type'], i)))
@@ -288,17 +290,33 @@ class Composer:
         if not num:
             return
         frames = int(num.get('frames', 12))
+        size = int(num.get('size', 360))
         images = [self._big_text(self._nepali(int(round(num['value'] * i / float(frames)))),
-                                 num.get('size', 360)) for i in range(frames + 1)]
-        unit = num.get('unit')
+                                 size) for i in range(frames + 1)]
         img = images[-1]
-        y = int(self.band - img.height - 70)
-        self.layers.append(Layer(images[0], X, y, num['at'], card['out'], mode='count',
-                                 images=images))
+        ink = img.getbbox() or (0, 0, img.width, img.height)
+        unit = num.get('unit')
+        unit_size = int(num.get('unit_size', UNIT_SIZE))
+        gap = max(24, int(round(size * 0.09)))
+        unit_img = None
         if unit:
-            layer = Layer(C.text_img([(unit, 54, 'xb', C.RED, 0)], width=400),
-                          X + img.width + 24, y + img.height - 90,
-                          num['at'] + frames / float(self.fps), card['out'])
+            uf = C.fnt(unit_size, 'xb')
+            unit_img = C.text_img([(unit, unit_size, 'xb', C.RED, 0)],
+                                  width=int(uf.getlength(unit)) + 16)
+        # the number and its unit are one block: the visible ink of the pair is
+        # centred on the frame, and the unit sits on the numeral's own baseline
+        uink = unit_img.getbbox() if unit_img else None
+        ink_w = ink[2] - ink[0] + (gap + uink[2] - uink[0] if unit_img else 0)
+        x_ink = (C.WIDTH - ink_w) / 2.0
+        x = int(round(x_ink - ink[0]))
+        y = int(self.band - img.height - 70)
+        self.layers.append(Layer(images[0], x, y, num['at'], card['out'], mode='count',
+                                 images=images))
+        if unit_img:
+            ux = int(round(x_ink + (ink[2] - ink[0]) + gap - uink[0]))
+            uy = y + ink[3] - uink[3]
+            layer = Layer(unit_img, ux, uy, num['at'] + frames / float(self.fps),
+                          card['out'])
             self.layers.append(moves.apply(layer, 'unit_slide'))
 
     def end(self, card):
@@ -340,6 +358,12 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
+        if not card.get('full_frame'):
+            # the mark is pinned: fixed pixels, drawn over the card, never part of the
+            # ground the camera resamples
+            mark, mx, my = C.mark()
+            comp.layers.append(Layer(mark, mx, my, card['in'], card['out'], mode='cut',
+                                     bleed=True))
         band_check([l for l in comp.layers[before:] if not l.bleed], comp.band,
                    right=comp.L.right)
     comp.band = timeline.band
@@ -351,4 +375,4 @@ def background(story, timeline):
     """The card ground for the whole reel: band-sized, or full-frame with a scrim
     when the story marks full-frame cards."""
     band = timeline.band
-    return C.make_bg(band, logo_scale=0.6, logo_alpha=140)
+    return C.make_bg(band)

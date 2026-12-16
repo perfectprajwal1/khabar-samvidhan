@@ -140,7 +140,9 @@ translateY 40 -> 0, blur 10 -> 0. The outgoing phrase rises 16 px and fades in 4
 use different easings and durations so the reel is not one move repeated.
 
 **Camera.** Every card's ground creeps 1.00 -> 1.07 linearly across its life. Only the ground is
-resampled; the type is never resized. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
+resampled; the type is never resized, and the channel mark is not part of the ground at all: it is
+its own layer pinned at 84,88 (132 px wide at 0.6 scale, 55% alpha), so it holds the same pixels on
+every card while the ground moves under it. Full-frame cards carry no mark, as before. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
 reports any that do.
 
 **Grain.** 4% over the whole finished frame, added in the encode pass (`noise=alls=4:allf=t`), so the
@@ -148,7 +150,9 @@ reel does not band after a re-encode.
 
 **Type, not widgets.** No pill buttons, no coin icons, no blockquote bars, no hairline-rule footers,
 no sticker over text, no dimming text to grey as an "already said" state, no shrinking a line
-mid-sentence to fit, and no red text on red. The article number sits behind everything as a ghost
+mid-sentence to fit, and no red text on red. No line of type runs to the column's edge either: a
+line that would end closer than 88 px to it steps its size down (`MARGIN`/`CAP` in compose.py),
+and a line that cannot fit even at the 44 px floor fails the build by name. The article number sits behind everything as a ghost
 numeral: 760 px of ink, 6% cream, bleeding off the bottom corner, creeping 1.00 -> 1.08 across the
 reel. That is the series signature.
 
@@ -168,11 +172,15 @@ the top band only. In धारा ३१ the turn (33.86 s) and the end card ar
 | `count` | the number the viewer acts on, counting up, then its unit | `kicker`, `beats`, `number` |
 | `end` | the article and its subject, held no longer than a beat | none |
 
-A beat is `{"text": "...", "at": 12.34, "move": "rise_settle"}` plus, when it helps: `tone` (`red`), `size` (px), `y`,
-`bar` (cream on a black bar, for a line that would otherwise be red on red), `gap`.
+A beat is `{"text": "...", "at": 12.34, "move": "rise_settle"}` plus, when it helps: `tone` (`red`),
+`size` (px), `y`, `gap`. A `red` tone on any card type, `law` included, is red type, so the promise in
+a director note is a thing the renderer actually draws. There is no plate or bar: a line in a box was
+a widget, and `"bar"` is now refused by name like `chip`, `reds` and `flash`.
 
-The fee card counts from zero over 20 frames; the १५ on the action card counts over 12 and sits at
-about 360 px; a struck row is never shown empty (the line and its strike arrive together).
+The fee card counts from zero over 20 frames; the १५ on the action card counts over 12 at 360 px and
+a struck row is never shown empty (the line and its strike arrive together). A counter's `unit` is
+part of the number, not a caption: it is set on the numeral's own ink baseline beside it
+(`unit_size`, 84 px by default) and the pair's ink is centred on the frame as one block.
 
 ## Motion
 
@@ -192,8 +200,12 @@ Synthesised in `audio.py`, no samples and no music files:
 - **Floor** pink noise at about -50 dBFS under everything, so a pause never reads as a dead file.
   (The first port measured -59 dBFS at 7.0 s and -53 at 22.6 s; that is what this fixes.)
 - **Hits** the eight the approved reel used (`riser`, `thump`, `tick`, `kick`, `subdrop`, `stamp`,
-  `sweep`, `big`), plus a 150 ms `whoosh` at every hard change at about -24 dBFS and a 20 ms
-  1.8 kHz `keytick` on each red keyword at about -28 dBFS.
+  `sweep`, `big`), plus a 150 ms `whoosh` on every hard change and a 20 ms 1.8 kHz `keytick` on
+  each red keyword. A whoosh has to sit on its cut: `story.py` refuses one more than 60 ms off the
+  nearest card or beat change, and the gain has to carry (0.22 in धारा ३१, where 0.06 measured
+  -37 dB in its band and could not be heard).
+- **Masks.** A stamp is a low thump, so it sits in the band the voice's fundamental uses. The three
+  stamps on the struck card were 6 dB over the voice band and are now level with it (-4.9 dB).
 - **Voice** high-passed at 90 Hz with +2.5 dB at 3.2 kHz before it is mixed (`VOICE_CHAIN`), and cut
   at `voice_end` when the story sets one, so trailing clicks do not ride under the end card.
 

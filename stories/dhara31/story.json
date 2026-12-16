@@ -138,7 +138,8 @@
         {
           "text": "शिक्षा अनिवार्य र निःशुल्क",
           "at": 21.95,
-          "move": "word_chain"
+          "move": "word_chain",
+          "tone": "red"
         },
         {
           "text": "तथा माध्यमिक तहसम्मको शिक्षा निःशुल्क",
@@ -264,7 +265,6 @@
           "text": "निवेदन दे।",
           "at": 46.35,
           "y": 300,
-          "bar": true,
           "move": "hero_slam"
         }
       ],
@@ -292,7 +292,8 @@
         {
           "text": "ऐनले नै दण्डनीय भनेको छ।",
           "at": 48.75,
-          "move": "word_chain"
+          "move": "word_chain",
+          "tone": "red"
         }
       ],
       "director": {
@@ -347,19 +348,19 @@
       {
         "kind": "stamp",
         "at": 30.2,
-        "gain": 0.42,
+        "gain": 0.24,
         "freq": 95
       },
       {
         "kind": "stamp",
         "at": 31.0,
-        "gain": 0.42,
+        "gain": 0.24,
         "freq": 80
       },
       {
         "kind": "stamp",
         "at": 31.7,
-        "gain": 0.42,
+        "gain": 0.24,
         "freq": 66
       },
       {
@@ -400,43 +401,43 @@
       },
       {
         "kind": "whoosh",
-        "at": 9.0,
-        "gain": 0.06
+        "at": 9.16,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 12.5,
-        "gain": 0.06
+        "at": 12.66,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 16.0,
-        "gain": 0.06
+        "at": 16.11,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 25.0,
-        "gain": 0.06
+        "at": 25.14,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 33.5,
-        "gain": 0.06
+        "at": 34.03,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 41.5,
-        "gain": 0.06
+        "at": 41.65,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 45.5,
-        "gain": 0.06
+        "at": 45.67,
+        "gain": 0.22
       },
       {
         "kind": "whoosh",
-        "at": 53.0,
-        "gain": 0.06
+        "at": 53.32,
+        "gain": 0.22
       },
       {
         "kind": "keytick",

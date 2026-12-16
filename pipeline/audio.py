@@ -120,7 +120,7 @@ class Voices:
 
 DEFAULT_GAIN = {'riser': 0.30, 'thump': 0.55, 'tick': 0.22, 'kick': 0.50, 'subdrop': 0.55,
                 'stamp': 0.42, 'sweep': 0.20, 'big': 0.72, 'clock': 0.18,
-                'whoosh': 0.06, 'keytick': 0.04}
+                'whoosh': 0.20, 'keytick': 0.04}
 
 
 def build_hit(v, hit):

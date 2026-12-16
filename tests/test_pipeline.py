@@ -226,7 +226,8 @@ def test_a_struck_row_that_cannot_fit_is_refused(tmp_path):
     tl = timing.build(path)
     with pytest.raises(story_mod.StoryError) as err:
         compose.build(tl.story, tl)
-    assert 'does not fit one line' in str(err.value)
+    assert 'right margin' in str(err.value)
+    assert 'Shorten it' in str(err.value)
 
 
 def test_a_layer_past_the_right_edge_is_refused():
@@ -386,3 +387,65 @@ def test_density_counts_the_things_that_make_a_cut_not_a_slideshow():
     report = director.density(story)
     assert report['cards'] == 12 and report['reds'] >= 1
     assert report['holds_over_30'] == 0 and report['full_frame'] == 2
+
+# ---- the v6 fix pass ------------------------------------------------------
+
+def test_a_whoosh_off_its_cut_is_refused(tmp_path):
+    path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0,
+                                                    'lines': [line(at=0.1)]})],
+                       sound={'hits': [{'kind': 'whoosh', 'at': 1.4, 'gain': 0.2}]})
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'off the nearest cut' in str(err.value)
+
+
+def test_a_whoosh_on_its_cut_is_accepted(tmp_path):
+    path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0,
+                                                    'lines': [line(at=0.1)]})],
+                       sound={'hits': [{'kind': 'whoosh', 'at': 0.0, 'gain': 0.2}]})
+    assert story_mod.load(path)['sound']['hits'][0]['at'] == 0.0
+
+
+def test_a_plate_is_refused_by_name(tmp_path):
+    path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0,
+                                                    'lines': [line(at=0.1, bar=True)]})])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert '"bar"' in str(err.value)
+
+
+def test_the_mark_sits_at_the_same_pixels_on_every_card():
+    tl = timing.build(STORY)
+    comp, layers = compose.build(tl.story, tl)
+    bg = compose.background(tl.story, tl)
+    boxes = []
+    for t in (0.4, 1.6, 3.2, 5.2):
+        img = motion.frame(bg, layers, t, card=tl.card_at(t)).convert('RGB')
+        crop = img.crop((0, 0, 260, 260))
+        red = [(x, y) for x in range(0, 260, 2) for y in range(0, 260, 2)
+               if (lambda p: p[0] > 90 and p[0] > p[1] + 40 and p[0] > p[2] + 40)(
+                   crop.getpixel((x, y)))]
+        boxes.append((min(p[0] for p in red), min(p[1] for p in red)))
+    assert len(set(boxes)) == 1, boxes
+
+
+def test_no_line_of_type_passes_the_right_margin():
+    size, lines = compose.fit_block('संविधानको धारा ३१ ले', compose.NORMAL)
+    widest = max(compose.C.fnt(size, 'xb').getlength(l) for l in lines)
+    assert widest <= compose.CAP
+    assert size < compose.NORMAL      # it steps the size down rather than breaking
+
+
+def test_a_red_beat_on_a_law_card_is_drawn_red(tmp_path):
+    path = write_story(tmp_path, [card('law', **{'in': 0.0, 'out': 13.0, 'beats': [
+        line('शिक्षा अनिवार्य र निःशुल्क', at=0.1, tone='red', move='cut_hard')]})])
+    tl = timing.build(path)
+    comp, layers = compose.build(tl.story, tl)
+    img = motion.frame(compose.background(tl.story, tl), layers, 1.2,
+                       card=tl.card_at(1.2)).convert('RGB')
+    red = 0
+    for x in range(0, 1080, 2):
+        for y in range(0, 960, 2):
+            r, g, b = img.getpixel((x, y))
+            red += 1 if (r > 120 and r > g + 60 and r > b + 60) else 0
+    assert red > 500

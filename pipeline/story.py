@@ -25,8 +25,9 @@ TONES = ('paper', 'dim', 'faint', 'red')
 
 # Fields a story may carry that this pipeline does not draw. They are refused rather
 # than validated and ignored, so nobody writes a knob that does nothing.
-UNDRAWN_FIELDS = ('chip', 'reds', 'flash')
+UNDRAWN_FIELDS = ('chip', 'reds', 'flash', 'bar')
 VOICE_SUFFIXES = ('.ogg', '.wav', '.mp3', '.m4a', '.opus', '.flac')
+WHOOSH_WINDOW = 0.06   # a whoosh has to sit on the cut it marks, within this
 
 
 class StoryError(Exception):
@@ -77,7 +78,7 @@ def load(path):
     for i, card in enumerate(story['cards']):
         _check_card(p, i, card)
     _check_windows(p, story['cards'])
-    _check_sound(p, story.get('sound') or {})
+    _check_sound(p, story.get('sound') or {}, story['cards'])
     story.setdefault('sound', {})
     return story
 
@@ -136,8 +137,10 @@ def _check_card(where, i, card):
             raise StoryError('%s: card %d (%s) line %d has tone %r; known tones are %s'
                              % (where, i + 1, kind, j + 1, tone, ', '.join(TONES)))
 
+    # a whoosh marks a cut: it is on the cut or it is not doing its job
     for field in UNDRAWN_FIELDS:
-        if field in card or any(field in (line or {}) for line in (card.get('beats') or [])):
+        if field in card or any(field in (line or {})
+                                for line in (card.get('beats') or card.get('lines') or [])):
             raise StoryError('%s: card %d (%s) uses "%s", which this pipeline does not draw. '
                              'Remove it, or wire it in compose.py first.'
                              % (where, i + 1, kind, field))
@@ -183,7 +186,7 @@ def _check_windows(where, cards):
         last_out = card['out']
 
 
-def _check_sound(where, sound):
+def _check_sound(where, sound, cards=()):
     hits = sound.get('hits') or []
     if not isinstance(hits, list):
         raise StoryError('%s: "sound.hits" must be a list' % where)
@@ -194,6 +197,26 @@ def _check_sound(where, sound):
         if 'gain' in hit:
             if not isinstance(hit['gain'], (int, float)) or hit['gain'] < 0:
                 raise StoryError('%s: sound hit %d has a bad "gain"' % (where, i + 1))
+    cuts = set()
+    for card in cards:
+        cuts.add(round(card['in'], 3))
+        for field in ('beats', 'lines', 'rows'):
+            for row in card.get(field) or []:
+                if isinstance(row, dict) and 'at' in row:
+                    cuts.add(round(row['at'], 3))
+        for field in ('closing', 'number', 'amount'):
+            item = card.get(field)
+            if isinstance(item, dict) and 'at' in item:
+                cuts.add(round(item['at'], 3))
+    for i, hit in enumerate(hits):
+        if hit.get('kind') != 'whoosh' or not cuts:
+            continue
+        nearest = min(cuts, key=lambda c: abs(c - hit['at']))
+        if abs(nearest - hit['at']) > WHOOSH_WINDOW + 1e-9:
+            raise StoryError(
+                '%s: the whoosh at %.2f s is %.2f s off the nearest cut (%.2f s), so it '
+                'lands in the middle of a shot instead of on the change. Move it to %.2f.'
+                % (where, hit['at'], abs(nearest - hit['at']), nearest, nearest))
     for i, gap in enumerate(sound.get('gaps') or []):
         if (not isinstance(gap, list) or len(gap) != 2
                 or not all(isinstance(v, (int, float)) for v in gap) or gap[1] <= gap[0]):

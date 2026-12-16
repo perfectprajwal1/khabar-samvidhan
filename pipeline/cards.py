@@ -67,9 +67,11 @@ class Layout:
         return self.x + self.col_w
 
 
-def make_bg(band=DEFAULT_BAND, logo_scale=1.0, logo_alpha=255):
+def make_bg(band=DEFAULT_BAND):
     """The card ground: red-black with a soft glow behind the upper text, darkening
-    toward the band's bottom edge, with the channel mark in the corner."""
+    toward the band's bottom edge. The channel mark is not part of it: the ground is
+    what the camera resamples, so anything drawn into it would creep with the push.
+    The mark is its own layer, at fixed pixels (see mark())."""
     h, w = band, WIDTH
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     cx, cy = w * 0.42, h * 0.42
@@ -81,15 +83,20 @@ def make_bg(band=DEFAULT_BAND, logo_scale=1.0, logo_alpha=255):
     img = base + (top - base) * glow[..., None]
     v = np.clip((yy - h * 0.45) / (h * 0.55), 0, 1)[..., None]
     img = img * (1 - 0.45 * v)
-    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
+
+
+def mark(scale=0.6, alpha=140):
+    """The channel mark as a layer of its own: (image, x, y) at fixed pixels, so it
+    sits in the same corner on every card instead of riding the camera push."""
+    layout = Layout()
     logo = Image.open(LOGO).convert('RGBA')
-    lw = int(132 * logo_scale)
-    lh = int(logo.height * lw / logo.width)
+    lw = max(1, int(round(layout.logo_w * scale)))
+    lh = max(1, int(round(logo.height * lw / float(logo.width))))
     logo = logo.resize((lw, lh), Image.LANCZOS)
-    if logo_alpha < 255:
-        logo.putalpha(logo.getchannel('A').point(lambda v: int(v * logo_alpha / 255.0)))
-    im.alpha_composite(logo, (84, 88))
-    return im
+    if alpha < 255:
+        logo.putalpha(logo.getchannel('A').point(lambda v: int(v * alpha / 255.0)))
+    return logo, layout.logo_x, layout.logo_y
 
 
 def scrim(alpha=150):
@@ -158,21 +165,18 @@ def para(text, size, colour, weight='xb', width=856, gap=0, align='left'):
 
 
 def red_bg(band=DEFAULT_BAND):
-    """The full-red ground for the fee card."""
+    """The full-red ground for the struck card. Deep red rather than bright: cream
+    type on the bright panel measured 4.9:1, the weakest read in the reel, and this
+    pair measures 7.5:1."""
     h, w = band, WIDTH
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     cx, cy = w * 0.5, h * 0.36
     r = np.sqrt(((xx - cx) / (w * 1.0)) ** 2 + ((yy - cy) / (h * 0.95)) ** 2)
     glow = np.clip(1.0 - r, 0, 1) ** 1.6
     base = np.zeros((h, w, 3), np.float32)
-    base[:] = (150, 10, 20)
-    top = np.array((224, 22, 32), np.float32)
+    base[:] = (84, 6, 11)
+    top = np.array((168, 13, 22), np.float32)
     img = base + (top - base) * glow[..., None]
     v = np.clip((yy - h * 0.40) / (h * 0.60), 0, 1)[..., None]
-    img = img * (1 - 0.34 * v)
-    im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
-    logo = Image.open(LOGO).convert('RGBA')
-    lw = 132
-    lh = int(logo.height * lw / logo.width)
-    im.alpha_composite(logo.resize((lw, lh), Image.LANCZOS), (84, 88))
-    return im
+    img = img * (1 - 0.30 * v)
+    return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
