@@ -26,7 +26,10 @@ Rules that come with the curves:
 - Never mix two easing families inside one card. A card is expo-out or it is quint-out.
 - Exits are short and simple: 4 frames, linear-ish, no curve of their own. An exit that draws
   attention to itself is a bug.
-- A hold longer than 30 frames with no event fails the build (`motion.event_gaps`).
+- A hold longer than 30 frames with nothing arriving in it and nothing moving through it fails
+  the build (`motion.event_gaps`). A line that is breathing through the hold covers it, so a long
+  pause between two spoken words is not a gap; the rendered frames are the real check
+  (`visible.py`, 0.2 s window, 0.0012 bar).
 
 ## The named moves
 
@@ -38,8 +41,28 @@ Rules that come with the curves:
 | **stamp** (`stamp_land`) | 14 frames, back-out. Scale 1.06 -> 1.00, opacity 0 -> 1 in 5 | a stamp that lands, a chip | rotate more than 8° (see Devanagari) |
 | **draw** | 8-9 frames, linear. Clip from 0 to full width, left to right | a strike through a line, a rule | draw right to left, or draw in more than 12 frames |
 | **count** | 20 frames for money, 12 for a number the viewer acts on. Linear | `fee`, `count` | ease the digits; ease the frame around them instead |
+| **word arrive** | 4 frames, expo-out. Opacity 0 -> 1 over the first 5, translateY 6 -> 0, no blur. Starts one frame before its own word | every spoken line | change the layout: the line is laid out once and cut, so size, breaks and position are the block's |
+| **hold breath** | 16-frame cycle, 1.00 -> 1.06 -> 1.00, continuous, shared by every word of the line about the line's centre | every hold | become a pulse: frames between pulses are literally identical, which reads as a frozen flicker |
 | **camera** | 1.00 -> 1.07 linear across the card, on the ground only | every card | touch the type: text is never resampled |
 | **full-frame veil** | static gradient, alpha 190 at the top to 120 at the bottom | `full_frame` cards | stop short of an edge, or end at the band line |
+
+## Where the assignment table still governs
+
+`moves.entrance(card_type, index)` still hands out a different entrance per beat, and that is what
+runs for everything that is not a spoken line: kickers, source lines, counters, the unit beside a
+number, the end card, and any line the voice gave no word times for (a story with no take, or a word
+list that cannot be reconciled with the drawn text).
+
+Spoken lines do not use it. Every spoken word arrives on its own voice with `word_arrive`, the same
+move every time, because the words are the variation: a line that built itself with a different
+curve on every beat would read as decoration. The rule this replaces was "the reel never plays the
+same entrance twice in a row", and it now holds only for the non-spoken elements above.
+
+`moves.word_entrances(words, fps)` decides when each word starts arriving. A word arrives one frame
+before its own spoken start; a word whose entrance would fall within two frames of the one before it
+is pulled onto that earlier entrance, so a fast phrase reads as one movement rather than two pops.
+The pull is capped at 120 ms ahead of the word's own voice, and `align.check_words` fails the build
+if any drawn word ends up further from its own spoken start than that.
 
 ## Devanagari rules
 

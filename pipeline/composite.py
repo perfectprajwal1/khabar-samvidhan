@@ -19,6 +19,7 @@ shows where the face goes. The real path is a clip.
 import argparse
 import json
 import os
+import subprocess
 import sys
 
 from . import encode
@@ -26,6 +27,7 @@ from . import visible
 from .cards import HEIGHT, WIDTH
 
 INK = '0x0E0A0B'
+SEGMENT_FRAMES = 150      # 5 s at 30 fps: one ffmpeg call per slice, so a build resumes
 RULE = '0xD7141E@0.30'
 
 
@@ -70,11 +72,18 @@ def check_paths(build, build_dir, presenter):
     return cards, mix, count
 
 
-def plan(build, cards, mix, presenter, out):
-    """The ffmpeg inputs and filter graph, as data, so it can be printed and checked."""
+def plan(build, cards, mix, presenter, out, start=0, n=None, audio=True):
+    """The ffmpeg inputs and filter graph, as data, so it can be printed and checked.
+
+    `start` and `n` cut one slice out of the reel: frames start..start+n-1 of the card
+    layer, and the same stretch of the presenter clip. A slice carries no audio; the
+    mastered mix is joined on once, at the end.
+    """
     fps = int(build.get('fps', 30))
     duration = float(build['duration'])
     band = int(build.get('band', 960))
+    if n is not None:
+        duration = n / float(fps)
     hold = duration + 2.0
     inputs = []
     if presenter == 'placeholder':
@@ -86,14 +95,20 @@ def plan(build, cards, mix, presenter, out):
                  'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
                  'setpts=PTS-STARTPTS[face]' % (fps, hold, duration))
     else:
+        if start:
+            # the face clip is read from the slice's own moment, so the band under a
+            # slice shows the frame that belongs to it
+            inputs += ['-ss', '%.3f' % (start / float(fps))]
         inputs += ['-i', presenter]
         chain = ('[0:v]fps=%d,scale=w=%d:h=%d:force_original_aspect_ratio=decrease:'
                  'force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=%s,setsar=1,'
                  'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
                  'setpts=PTS-STARTPTS[face]'
                  % (fps, WIDTH, band, WIDTH, band, INK, hold, duration))
-    inputs += ['-framerate', str(fps), '-i', os.path.join(cards, '%05d.png')]
-    inputs += ['-i', mix]
+    inputs += ['-framerate', str(fps), '-start_number', str(int(start)),
+               '-i', os.path.join(cards, '%05d.png')]
+    if audio:
+        inputs += ['-i', mix]
     graph = ';'.join([
         chain,
         '[face]pad=%d:%d:0:%d:color=%s[stage]' % (WIDTH, HEIGHT, band, INK),
@@ -103,7 +118,8 @@ def plan(build, cards, mix, presenter, out):
         # a re-encode. Done here, in one pass, rather than per card-layer frame.
         '[laid]noise=alls=4:allf=t[v]',
     ])
-    return dict(inputs=inputs, graph=graph, audio_index=2, fps=fps, duration=duration, band=band)
+    return dict(inputs=inputs, graph=graph, audio_index=2 if audio else None,
+                fps=fps, duration=duration, band=band, start=start, n=n)
 
 
 # KM's two output gates. The freeze gate is on the delivered file: 2.5 s with nothing
@@ -113,15 +129,57 @@ def plan(build, cards, mix, presenter, out):
 MAX_TAIL = 1.3
 
 
-def composite(build_dir, presenter, out):
+def segment_dir(build_dir):
+    return os.path.join(build_dir, 'segments')
+
+
+def frames_in(path):
+    """How many frames a file actually holds, from ffprobe."""
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                          '-count_frames', '-show_entries', 'stream=nb_read_frames',
+                          '-of', 'json', path], capture_output=True, text=True)
+    try:
+        return int(json.loads(out.stdout)['streams'][0]['nb_read_frames'])
+    except (ValueError, KeyError, IndexError):
+        return -1
+
+
+def render_segments(build, cards, presenter, build_dir, count, seg_frames=SEGMENT_FRAMES):
+    """Encode the reel in slices, each its own ffmpeg call that finishes in seconds.
+
+    A build is one command, and it resumes: a slice already on disk holding the right
+    number of frames is skipped, so an interrupted build carries on where it stopped
+    instead of starting the whole reel again. Returns the slice paths in order and how
+    many were encoded this run.
+    """
+    d = segment_dir(build_dir)
+    os.makedirs(d, exist_ok=True)
+    paths, made = [], 0
+    for start in range(0, count, seg_frames):
+        n = min(seg_frames, count - start)
+        path = os.path.join(d, 'seg_%05d.mp4' % start)
+        paths.append(path)
+        if os.path.isfile(path) and frames_in(path) == n:
+            continue
+        p = plan(build, cards, None, presenter, path, start=start, n=n, audio=False)
+        cmd = (['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error'] + p['inputs']
+               + ['-filter_complex', p['graph'], '-map', '[v]', '-an',
+                  '-frames:v', str(n), '-r', str(p['fps'])] + encode.VIDEO_FLAGS + [path])
+        encode.run(cmd, 'encoding frames %d-%d' % (start, start + n - 1))
+        made += 1
+    return paths, made
+
+
+def composite(build_dir, presenter, out, seg_frames=SEGMENT_FRAMES):
     build = read_build(build_dir)
     cards, mix, count = check_paths(build, build_dir, presenter)
-    p = plan(build, cards, mix, presenter, out)
+    fps = int(build.get('fps', 30))
     os.makedirs(os.path.dirname(os.path.abspath(out)) or '.', exist_ok=True)
-    result = encode.finish(p['inputs'], p['graph'], p['audio_index'], out,
-                           p['duration'], p['fps'])
-    result.update({'frames': count, 'band': p['band'], 'presenter': presenter,
-                   'duration': p['duration']})
+    segments, made = render_segments(build, cards, presenter, build_dir, count, seg_frames)
+    result = encode.mux_segments(segments, mix, out, float(build['duration']))
+    result.update({'frames': count, 'band': int(build.get('band', 960)),
+                   'presenter': presenter, 'duration': float(build['duration']),
+                   'segments': len(segments), 'segments_encoded': made})
     freezes = visible.check_file(out)
     tail, total = visible.tail_after_speech(out)
     result['tail_after_speech'] = round(tail, 3)

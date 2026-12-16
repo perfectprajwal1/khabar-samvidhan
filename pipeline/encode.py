@@ -69,6 +69,24 @@ def master(raw, final):
     return {'measured_in': measured, 'target': {'lufs': -14.0, 'true_peak': -1.5}}
 
 
+def mux_segments(segments, mix, out, duration):
+    """Join the encoded slices and lay the mastered mix under them, without re-encoding."""
+    lst = out + '.slices.txt'
+    with open(lst, 'w', encoding='utf-8') as fh:
+        for path in segments:
+            fh.write("file '%s'\n" % os.path.abspath(path).replace("'", "'\\''"))
+    cmd = (['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error',
+            '-f', 'concat', '-safe', '0', '-i', lst, '-i', mix,
+            '-map', '0:v', '-map', '1:a', '-c:v', 'copy', '-t', '%.3f' % duration]
+           + AUDIO_FLAGS + CLEAN + [out])
+    run(cmd, 'joining the slices into %s' % os.path.basename(out))
+    os.remove(lst)
+    result = measure(out)
+    result['path'] = out
+    result['mb'] = round(os.path.getsize(out) / 1e6, 2)
+    return result
+
+
 def finish(inputs, filter_complex, audio_index, out, duration, fps=30):
     """The last step of every path: encode, strip metadata, measure what came out."""
     cmd = (['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error'] + inputs

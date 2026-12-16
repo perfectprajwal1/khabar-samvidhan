@@ -135,15 +135,26 @@ The line breaks in the script are the beats.
 about 105 px, and nothing goes under 44 px; only the quoted article may be smaller. A phrase wraps
 to at most two lines.
 
-**Entrance.** 14 frames, cubic-bezier(0.16, 1, 0.3, 1): opacity 0 -> 1 over the first 5 frames,
-translateY 40 -> 0, blur 10 -> 0. The outgoing phrase rises 16 px and fades in 4 frames. Card types
-use different easings and durations so the reel is not one move repeated.
+**Entrance, word by word.** A line is laid out once, as one block, and then cut into its words down
+columns that hold no ink; the pieces put back together rebuild the block pixel for pixel, so the
+type, size, colour, breaks and position are the block's and only the arrival changes. Each word
+starts arriving one frame before its own spoken start, on a 4-frame fade with a 6 px lift; a word
+within two frames of the one before it is pulled onto that earlier entrance so a fast phrase reads
+as one movement, never more than 120 ms ahead of its own voice. The line then holds with a
+continuous 16-frame breath (1.00 -> 1.06 -> 1.00) and leaves 16 px high in 4 frames.
+
+Lines the voice gave no word times for, and everything that is not spoken (kickers, source lines,
+counters, the end card), still use the move library's per-beat assignment: 14 frames,
+cubic-bezier(0.16, 1, 0.3, 1), opacity 0 -> 1 over the first 5 frames, translateY 40 -> 0, blur
+10 -> 0. See `docs/motion-reference.md` for where that table still governs.
 
 **Camera.** Every card's ground creeps 1.00 -> 1.07 linearly across its life. Only the ground is
 resampled; the type is never resized, and the channel mark is not part of the ground at all: it is
 its own layer pinned at 84,88 (132 px wide at 0.6 scale, 55% alpha), so it holds the same pixels on
-every card while the ground moves under it. Full-frame cards carry no mark, as before. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
-reports any that do.
+every card while the ground moves under it. Full-frame cards carry no mark, as before. No card
+holds still for more than 30 frames without an event; `motion.event_gaps()` reports any that do,
+counting the words as they arrive and treating a line that is breathing through a hold as covering
+it.
 
 **Grain.** 4% over the whole finished frame, added in the encode pass (`noise=alls=4:allf=t`), so the
 reel does not band after a re-encode.
@@ -266,3 +277,10 @@ made travels with the file.
 
 `build.json` is what `composite.py` reads; it is why the two commands can be run hours apart, and
 on different machines.
+
+A build is one command: `python3 -m pipeline.build_reel stories/<id>/story.json --presenter <clip>`
+runs the composite step itself. That step encodes in slices of 150 frames (5 s), each its own ffmpeg
+call, into `out/<id>/segments/`, and then joins them with the mastered mix in one stream-copy pass.
+A slice already on disk holding the right frame count is skipped, so an interrupted build resumes
+where it stopped rather than re-encoding the whole reel; the gates still run on the joined file at
+the end.
