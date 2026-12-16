@@ -10,3 +10,4 @@ __pycache__/
 .env
 .vault/
 .DS_Store
+models/

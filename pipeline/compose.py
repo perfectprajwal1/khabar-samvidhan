@@ -240,6 +240,7 @@ class Composer:
             self.add(C.text_img([(source, 30, 'b', (255, 244, 236, 230), 0)], width=self.L.cx_w),
                      X, KICKER_Y, card['in'], card['out'], mode='phrase', frames=10)
         y = int(self.band * 0.36)
+        closing = card.get('closing')
         for i, row in enumerate(card['rows']):
             size, lines = fit_block(row['text'], 120, 1)
             if len(lines) > 1:
@@ -262,8 +263,15 @@ class Composer:
             strike_layer = Layer(strike, X, y + int(h * 0.52), row['at'] + 4.0 / self.fps,
                                  card['out'])
             self.layers.append(moves.apply(strike_layer, 'strike_double'))
+            # a row that is still on screen when the voice has not reached the next one
+            # breathes, so the card is never a still frame
+            row_end = (card['rows'][i + 1]['at'] - 4.0 / self.fps if i + 1 < len(card['rows'])
+                       else (card['closing']['at'] - 3.0 / self.fps if closing
+                             else card['out']))
+            for t in moves.pulse_times(row_layer.tin, row_end, self.fps):
+                pulse = Layer(img, X, y, t, min(row_end, t + 6.0 / self.fps))
+                self.layers.append(moves.apply(pulse, 'word_pulse'))
             y += h + 30
-        closing = card.get('closing')
         if closing:
             img, top, _ = self.block(closing['text'], 72, y=y + 10, max_lines=1)
             start = closing['at'] - 3.0 / self.fps
@@ -312,6 +320,9 @@ class Composer:
         y = int(self.band - img.height - 70)
         self.layers.append(Layer(images[0], x, y, num['at'], card['out'], mode='count',
                                  images=images))
+        for t in moves.pulse_times(num['at'] + frames / float(self.fps), card['out'], self.fps):
+            pulse = Layer(images[-1], x, y, t, min(card['out'], t + 6.0 / self.fps))
+            self.layers.append(moves.apply(pulse, 'word_pulse'))
         if unit_img:
             ux = int(round(x_ink + (ink[2] - ink[0]) + gap - uink[0]))
             uy = y + ink[3] - uink[3]

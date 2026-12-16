@@ -33,11 +33,83 @@ def voice_seconds(path):
     return float(json.loads(out.stdout)['format']['duration'])
 
 
+def apply_alignment(story, aligned):
+    """Put the times the voice gave us into the story, in place.
+
+    A card's window and every line's start come from the audio; the story's own
+    numbers are only a hint the aligner uses to pick between two silence valleys.
+    The sound cues are re-attached to the events they were written on, so a whoosh
+    still lands on the cut it marks after the cut has moved.
+    """
+    moves = []
+    for ci, card in enumerate(story['cards']):
+        aligned_card = aligned.cards[ci]
+        moves.append((float(card['in']), float(aligned_card['in'])))
+        for bi, beat in enumerate(card.get('beats') or []):
+            for unit in aligned_card['units']:
+                if unit['kind'] == 'beat' and unit['index'] == bi:
+                    moves.append((float(beat['at']), float(unit['at'])))
+                    beat['at'] = unit['at']
+                    break
+        for ri, row in enumerate(card.get('rows') or []):
+            for unit in aligned_card['units']:
+                if unit['kind'] == 'row' and unit['index'] == ri:
+                    moves.append((float(row['at']), float(unit['at'])))
+                    row['at'] = unit['at']
+                    break
+        for field in ('closing', 'number', 'amount'):
+            item = card.get(field)
+            if not isinstance(item, dict) or 'at' not in item:
+                continue
+            for unit in aligned_card['units']:
+                if unit['kind'] == field:
+                    moves.append((float(item['at']), float(unit['at'])))
+                    item['at'] = unit['at']
+                    break
+        card['in'] = aligned_card['in']
+        card['out'] = aligned_card['out']
+    sound = story.get('sound') or {}
+    hits = sorted(sound.get('hits') or [], key=lambda h: h['at'])
+    # a hit keeps its place relative to the event it was written against. Hits written
+    # close together are one gesture (the clock ticks under a number), so they move by
+    # the same amount and keep their spacing.
+    shift, group = None, []
+
+    def flush(group, shift):
+        for hit in group:
+            hit['at'] = round(max(0.0, hit['at'] + shift), 3)
+
+    for hit in hits:
+        if group and hit['at'] - group[-1]['at'] > 0.35:
+            flush(group, shift)
+            group, shift = [], None
+        group.append(hit)
+        if shift is not None:
+            continue
+        best = None
+        for was, now in moves:
+            d = abs(was - float(hit['at']))
+            if d <= 1.5 and (best is None or d < best[0]):
+                best = (d, was, now)
+        if best:
+            shift = best[2] - best[1] if best[0] > 0.15 else best[2] - float(hit['at'])
+        else:
+            shift = 0.0
+    if group:
+        flush(group, shift if shift is not None else 0.0)
+    return story
+
+
 class Timeline:
     """Everything the renderer needs, in seconds and frames."""
 
-    def __init__(self, story):
+    def __init__(self, story, align_voice=True):
         self.story = story
+        self.aligned = None
+        if align_voice:
+            from . import align as align_mod
+            self.aligned = align_mod.align(story)
+            apply_alignment(story, self.aligned)
         self.fps = story['fps']
         self.band = story['band']
         self.voice = story['voice']
@@ -104,8 +176,8 @@ class Timeline:
         return '\n'.join(rows)
 
 
-def build(path):
-    return Timeline(story_mod.load(path))
+def build(path, align_voice=True):
+    return Timeline(story_mod.load(path), align_voice)
 
 
 def main(argv=None):

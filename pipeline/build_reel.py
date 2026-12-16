@@ -26,16 +26,26 @@ import json
 import os
 import sys
 
+from . import align as align_mod
 from . import audio, compose, encode, frames, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
 
 
-def check(story_path, max_hold_frames=MAX_HOLD_FRAMES):
+def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True):
     """The gate every story has to pass before a frame is drawn: the story loads, its
-    timing holds together, and no card sits longer than max_hold_frames with no event."""
+    timing holds together, every card is cut on the voice it belongs to, and no card
+    sits longer than max_hold_frames with no event."""
     story = story_mod.load(story_path)
-    tl = timing.Timeline(story)
+    tl = timing.Timeline(story, align_voice)
+    if tl.aligned is not None:
+        problems = align_mod.check(story, tl.aligned)
+        if problems:
+            raise story_mod.StoryError(
+                'the reel is out of sync with its voice:\n  %s\n'
+                'The card times come from the audio, so this is either a take that does '
+                'not say the story, or a line that is not where the words are.'
+                % '\n  '.join(problems))
     for card in story['cards']:
         pulses = moves.card_pulses(card, tl.fps)
         if pulses:
@@ -56,12 +66,12 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES):
 
 
 def build(story_path, out_dir=None, presenter=None, still_times=None, limit_frames=None,
-          quiet=False, max_hold_frames=MAX_HOLD_FRAMES):
+          quiet=False, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True):
     def say(msg):
         if not quiet:
             print(msg)
 
-    story, tl = check(story_path, max_hold_frames)
+    story, tl = check(story_path, max_hold_frames, align_voice)
     out_dir = out_dir or os.path.join('out', story['id'])
     cards_dir = os.path.join(out_dir, 'cards')
     os.makedirs(cards_dir, exist_ok=True)
@@ -123,6 +133,9 @@ def main(argv=None):
                     help='fail the build when a card holds this many frames with no visible '
                          'event (default %d). Raise it only to render an existing cut.'
                          % MAX_HOLD_FRAMES)
+    ap.add_argument('--no-align', action='store_true',
+                    help='use the story\'s own times instead of the voice (for tests and '
+                         'for a story with no take yet)')
     ap.add_argument('--limit-frames', type=int, default=None,
                     help='render at most N new frames this run, then stop (frames already '
                          'on disk are skipped, so the next run carries on)')
@@ -130,7 +143,7 @@ def main(argv=None):
     stills = [float(t) for t in args.stills.split(',')] if args.stills else None
     try:
         build(args.story, args.out, args.presenter, stills, args.limit_frames,
-              max_hold_frames=args.max_hold_frames)
+              max_hold_frames=args.max_hold_frames, align_voice=not args.no_align)
     except story_mod.StoryError as exc:
         print('story: %s' % exc, file=sys.stderr)
         return 2

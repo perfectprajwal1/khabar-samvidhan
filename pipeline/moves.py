@@ -116,12 +116,36 @@ def tail_start(card, fps):
 
 
 def card_pulses(card, fps):
-    """Every ambient pulse a card will actually draw, for the hold check."""
+    """Every ambient pulse a card will actually draw, for the hold check.
+
+    The same windows compose.py draws in: a beat holds until the next beat, a struck
+    row until the next row or its closing line, and a counter holds from the moment
+    it stops counting.
+    """
     times = []
     for beat, start, end in beat_windows(card, fps):
         times.extend(pulse_times(start, end, fps))
+    rows = card.get('rows') or []
+    closing = card.get('closing') if isinstance(card.get('closing'), dict) else None
+    for i, row in enumerate(rows):
+        if i + 1 < len(rows):
+            end = rows[i + 1]['at'] - 4.0 / fps
+        elif closing:
+            end = closing['at'] - 3.0 / fps
+        else:
+            end = card['out']
+        times.extend(pulse_times(row['at'] - 3.0 / fps, end, fps))
+    if closing:
+        times.extend(pulse_times(closing['at'] - 3.0 / fps, card['out'], fps))
+    for field in ('number', 'amount'):
+        item = card.get(field)
+        if isinstance(item, dict) and 'at' in item:
+            start = item['at'] + int(item.get('frames', 0)) / float(fps)
+            times.extend(pulse_times(start, card['out'], fps))
+    # the tail of a card still breathes until it cuts, which is what end() and the
+    # counters draw
     times.extend(pulse_times(tail_start(card, fps), card['out'], fps))
-    return times
+    return sorted(set(times))
 
 
 def pulse_times(start, end, fps):

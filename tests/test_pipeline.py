@@ -93,19 +93,19 @@ def test_a_last_word_after_the_card_ends_is_refused(tmp_path):
     path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 1.0,
                                           'lines': [line('एक दुई तीन चार पाँच', at=0.9)]})])
     with pytest.raises(story_mod.StoryError) as err:
-        timing.build(path)
+        timing.build(path, align_voice=False)
     assert 'after the card ends' in str(err.value)
 
 
 def test_a_voice_longer_than_the_timeline_is_refused(tmp_path):
     path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 0.4})])
     with pytest.raises(story_mod.StoryError) as err:
-        timing.build(path)
+        timing.build(path, align_voice=False)
     assert 'narration would be cut off' in str(err.value)
 
 
 def test_the_test_story_times_out_to_its_voice():
-    tl = timing.build(STORY)
+    tl = timing.build(STORY, align_voice=False)
     assert round(tl.duration, 2) == 15.43
     assert tl.frames == 463
     assert tl.band == 960
@@ -128,7 +128,7 @@ def test_the_card_layer_leaves_the_band_under_it_transparent():
 def test_a_card_that_would_draw_under_the_presenter_is_refused(tmp_path):
     path = write_story(tmp_path, [card('law', **{'in': 0.0, 'out': 13.0, 'beats': [
         line('धेरै लामो लाइन जुन ब्यान्ड भन्दा तल जान्छ', at=0.1, size=200)]})], band=200)
-    tl = timing.build(path)
+    tl = timing.build(path, align_voice=False)
     with pytest.raises(ValueError) as err:
         compose.build(tl.story, tl)
     assert 'past the card band' in str(err.value)
@@ -208,7 +208,8 @@ def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path, monkeypatch):
     path = write_story(tmp_path, [{'type': 'phrase', 'in': 0.0, 'out': 13.0,
                                    'beats': [{'text': 'एउटा', 'at': 0.1}]}])
     with pytest.raises(story_mod.StoryError) as err:
-        build_reel.build(str(path), out_dir=str(tmp_path / 'out'), quiet=True)
+        build_reel.build(str(path), out_dir=str(tmp_path / 'out'), quiet=True,
+                         align_voice=False)
     message = str(err.value)
     assert 'longer than 30 frames' in message and 'phrase' in message
 
@@ -223,7 +224,7 @@ def test_a_struck_row_that_cannot_fit_is_refused(tmp_path):
     long_row = ' '.join(['धेरैलामोशब्द'] * 12)
     path = write_story(tmp_path, [{'type': 'struck', 'in': 0.0, 'out': 13.0,
                                    'rows': [{'text': long_row, 'at': 0.2}]}])
-    tl = timing.build(path)
+    tl = timing.build(path, align_voice=False)
     with pytest.raises(story_mod.StoryError) as err:
         compose.build(tl.story, tl)
     assert 'right margin' in str(err.value)
@@ -273,7 +274,7 @@ def test_a_gap_fades_the_bed_but_keeps_the_floor(tmp_path):
     path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 13.0,
                                           'beats': [line('एउटा', at=0.1)]})],
                        sound={'gaps': [[2.0, 2.5]]})
-    tl = timing.build(path)
+    tl = timing.build(path, align_voice=False)
     out = str(tmp_path / 'mix.wav')
     audio.build(tl, out)
     import wave
@@ -439,7 +440,7 @@ def test_no_line_of_type_passes_the_right_margin():
 def test_a_red_beat_on_a_law_card_is_drawn_red(tmp_path):
     path = write_story(tmp_path, [card('law', **{'in': 0.0, 'out': 13.0, 'beats': [
         line('शिक्षा अनिवार्य र निःशुल्क', at=0.1, tone='red', move='cut_hard')]})])
-    tl = timing.build(path)
+    tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
     img = motion.frame(compose.background(tl.story, tl), layers, 1.2,
                        card=tl.card_at(1.2)).convert('RGB')
@@ -449,3 +450,28 @@ def test_a_red_beat_on_a_law_card_is_drawn_red(tmp_path):
             r, g, b = img.getpixel((x, y))
             red += 1 if (r > 120 and r > g + 60 and r > b + 60) else 0
     assert red > 500
+
+
+# ---- the retiming ---------------------------------------------------------
+
+def test_a_card_edge_off_the_voice_fails_the_sync_gate():
+    """A card whose window does not start on its own speech is refused by name."""
+    from pipeline import align as align_mod
+    tl = timing.build(ROOT / 'stories' / 'test-citation' / 'story.json')
+    aligned = tl.aligned
+    assert aligned is not None, 'the test story should align against its own voice'
+    assert align_mod.check(tl.story, aligned) == []       # it is in sync as shipped
+    aligned.cards[0]['in'] += 0.5                          # move one card off its speech
+    problems = align_mod.check(tl.story, aligned)
+    assert problems and 'card 1' in problems[0] and 'off the voice' not in problems[0]
+    assert 'not cut on the voice' in problems[0]
+
+
+def test_the_aligner_cuts_on_real_silence():
+    from pipeline import align as align_mod
+    tl = timing.build(ROOT / 'stories' / 'test-citation' / 'story.json')
+    rows = align_mod.measure(tl.story, tl.aligned)
+    for r in rows:
+        if r.get('silent'):
+            continue
+        assert r['onset_ms'] <= 120, r

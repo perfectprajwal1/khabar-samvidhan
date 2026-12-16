@@ -182,6 +182,32 @@ a struck row is never shown empty (the line and its strike arrive together). A c
 part of the number, not a caption: it is set on the numeral's own ink baseline beside it
 (`unit_size`, 84 px by default) and the pair's ink is centred on the frame as one block.
 
+## Timing comes from the voice
+
+A story says what is said; it does not say when. `pipeline/align.py` reads the voice and
+puts every card and every line where the audio actually has it:
+
+1. **Speechiness** per 10 ms frame, normalised to the take's own floor and peak.
+2. **Islands**: runs of speech split at a silence valley (60 ms or longer). A card opens on
+   an island edge, which is the tie-break Khabar Minute cuts on.
+3. **Words to islands** by a dynamic program on duration, so a card's own span of speech is
+   the speech its words take.
+4. **Inside a phrase** the CTC model says where each character is: gagan3012's Nepali
+   wav2vec2 (Apache-2.0), the model Khabar Minute uses, exported to ONNX by
+   `scripts/make_ctc_onnx.py` and run with onnxruntime. Each island is aligned on its own,
+   so a mismatch in one line cannot shift the lines after it.
+
+Without the ONNX model in `models/`, steps 1-3 still run and the line boundaries inside a
+phrase fall back to the speaking rate. Every line in `python3 -m pipeline.align <story>`
+says which of the two placed it, and the build refuses a card whose edge is more than
+120 ms from the nearest speech edge (`align.check`, tested).
+
+The model is 1.26 GB in fp32 and is not in the repo: run
+`python3 scripts/make_ctc_onnx.py` once (needs torch and transformers) and it writes
+`models/ctc-ne.onnx`. Inference runs in 3 s windows because a 300M encoder over a whole
+take does not fit in a small machine's memory; the encoder is local enough in time that
+the windowing does not change the frames.
+
 ## Motion
 
 Every number a card moves by comes from `docs/motion-reference.md`: the curve table, the named moves
