@@ -70,7 +70,7 @@ class Layout:
         return self.x + self.col_w
 
 
-def make_bg(band=DEFAULT_BAND):
+def make_bg(band=DEFAULT_BAND, logo_scale=1.0, logo_alpha=255):
     """The card ground: red-black with a soft glow behind the upper text, darkening
     toward the band's bottom edge, with the channel mark in the corner."""
     h, w = band, WIDTH
@@ -86,10 +86,19 @@ def make_bg(band=DEFAULT_BAND):
     img = img * (1 - 0.45 * v)
     im = Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
     logo = Image.open(LOGO).convert('RGBA')
-    lw = 132
+    lw = int(132 * logo_scale)
     lh = int(logo.height * lw / logo.width)
-    im.alpha_composite(logo.resize((lw, lh), Image.LANCZOS), (84, 88))
+    logo = logo.resize((lw, lh), Image.LANCZOS)
+    if logo_alpha < 255:
+        logo.putalpha(logo.getchannel('A').point(lambda v: int(v * logo_alpha / 255.0)))
+    im.alpha_composite(logo, (84, 88))
     return im
+
+
+def scrim(alpha=150):
+    """A full-frame veil of ink, so a full-bleed card still reads as a card and the
+    presenter is seen behind the type."""
+    return Image.new('RGBA', (WIDTH, HEIGHT), INK + (alpha,))
 
 
 def text_img(lines, align='left', width=856):

@@ -16,7 +16,8 @@ import json
 import os
 from pathlib import Path
 
-CARD_TYPES = ('hook', 'lines', 'panel', 'bubble', 'citation', 'act', 'action', 'end')
+CARD_TYPES = ('phrase', 'law', 'fee', 'rule', 'struck', 'count', 'end',
+              'hook', 'lines', 'panel', 'bubble', 'citation', 'act', 'action')
 TONES = ('paper', 'dim', 'faint', 'red')
 VOICE_SUFFIXES = ('.ogg', '.wav', '.mp3', '.m4a', '.opus', '.flac')
 
@@ -99,7 +100,7 @@ def _check_card(where, i, card):
         raise StoryError('%s: card %d (%s) ends at %.2f before it starts at %.2f'
                          % (where, i + 1, kind, card['out'], card['in']))
 
-    lines = card.get('lines') or []
+    lines = card.get('beats') or card.get('lines') or []
     if not isinstance(lines, list):
         raise StoryError('%s: card %d (%s) "lines" must be a list'
                          % (where, i + 1, kind))

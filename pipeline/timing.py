@@ -50,7 +50,7 @@ class Timeline:
         self.voice_seconds = voice_seconds(self.voice)
         self.lines = []
         for i, card in enumerate(self.cards):
-            for line in card.get('lines') or []:
+            for line in card.get('beats') or card.get('lines') or []:
                 words = str(line['text']).split()
                 starts = [line['at'] + k * float(line.get('gap', WORD_GAP))
                           for k in range(len(words))]
@@ -65,7 +65,7 @@ class Timeline:
     def check(self):
         """Fail on the timing mistakes that would show on screen."""
         for i, card in enumerate(self.cards):
-            for line in card.get('lines') or []:
+            for line in card.get('beats') or card.get('lines') or []:
                 last_word = line['at'] + (len(str(line['text']).split()) - 1) * float(line.get('gap', WORD_GAP))
                 if last_word > card['out']:
                     raise TimelineError(
@@ -96,7 +96,7 @@ class Timeline:
                 '',
                 '  #  type      window          lines']
         for i, card in enumerate(self.cards):
-            rows.append('  %-2d %-9s %5.2f-%-5.2f  %d' % (
+            rows.append('  %-2d %-9s %5.2f-%-5.2f  %d beats' % (
                 i + 1, card['type'], card['in'], card['out'], len(card.get('lines') or [])))
         rows.append('')
         for hit in self.hits:

@@ -94,3 +94,22 @@ reported instead, with what the failure is and what was tried.
 5. **The sound build matches the approved reel byte for byte.** `mix_raw.wav` and `mix_final.wav`
    from `stories/dhara31` are identical (md5) to the packaged reel's, so the port did not move the
    bed, the hits, the duck or the loudness.
+
+## 2026-12-16 (later) - the house rules
+
+The first port read as a slideshow: 63% of the top half was frozen holds of 0.8 s or more, every
+move was the same 0.2-0.4 s, and there was no hierarchy. Rebuilt to the approved rules (see
+`docs/pipeline.md`): one phrase per beat, hero/normal sizing, a 14-frame entrance with a blur, a
+camera push on every card, a ghost numeral behind everything, no widgets, a continuous bed with a
+pink floor, whooshes at the hard changes and a tick on red keywords.
+
+Four things found while rebuilding:
+
+1. **The loudness pass lost its filter name.** `-af 'I=-14:...'` without `loudnorm=`; fixed.
+2. **`equalizer=f=3200:type=q` is not valid ffmpeg.** The option is `t=q`; with `type=` ffmpeg exits
+   8 and the voice step dies. Fixed in `VOICE_CHAIN`.
+3. **Rendering with per-frame grain in Pillow was 171 ms a frame**, too slow to finish in one go. The
+   grain moved to the encode pass (`noise=alls=4:allf=t`) and frames now render at about 100 ms, and
+   a render resumes from the frames already on disk (`--limit-frames`).
+4. **crf 19 with grain made a 70 MB file.** The encode is at crf 23 now: 28 MB for 54 s, and the
+   grain still reads.

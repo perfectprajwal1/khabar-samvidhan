@@ -1,30 +1,49 @@
 # -*- coding: utf-8 -*-
 """The card set: a story card in, a list of layers out.
 
-Eight card types cover a Constitution reel. They are the shapes the approved reel
-used, laid out for the top band instead of the whole frame:
+The rules the reel follows, in one place:
 
-    hook      the question, one word-group per line, the article chip stamped on
-    lines     plain lines of story
-    panel     a box that acts out a moment (a counter, a fee, a button)
-    bubble    one short quoted line, in a dark speech box
-    citation  the article itself, verbatim, with the source under it
-    act       the law's own words, then a full-red frame of struck fee heads
-    action    what the viewer can do, with the number they need
-    end       the article and its subject, and the channel mark line
-
-Each builder returns layers; `build()` collects them for the whole story and
-refuses anything that would draw under the presenter.
+- **One phrase per beat.** A beat replaces the one before it; phrases never stack.
+  Each beat starts 3 frames before its voice and leaves in 4 frames when the next
+  one arrives.
+- **Hierarchy by size.** A hero beat (three words or fewer) is set at about 160 px,
+  a normal beat at about 105 px and never under 44 px; only the quoted article may
+  go smaller.
+- **Type, not widgets.** No pill buttons, no coin icons, no blockquote bars, no
+  hairline footers, no sticker over text. The article number sits behind everything
+  as a ghost numeral, which is the series signature.
+- **Full-frame cards.** A card marked `full_frame` draws over the whole 1080x1920
+  with a scrim, so the presenter is seen full-bleed behind the type; every other
+  card draws only in the top band.
 """
+import math
+
 from PIL import Image, ImageDraw
 
 from . import cards as C
 from .motion import Layer, band_check
 
-X, COL = 72, 868          # text column inside the band
-KICKER_Y = 254
-BODY_TOP = 318
-FOOTER_Y = 884
+X, COL = 72, 868
+KICKER_Y = 250
+HERO, NORMAL, SMALL, CITATION = 160, 105, 72, 84
+FLOOR = 44
+GHOST = 760
+FPS = 30
+
+
+def wrap(text, size, weight='xb', width=COL):
+    return C.wrap(text, size, weight, width)
+
+
+def fit_block(text, tier, max_lines=2, weight='xb', width=COL):
+    """The largest size at or under the tier that fits the column in max_lines."""
+    size = int(tier)
+    while size > FLOOR - 2:
+        lines = wrap(text, size, weight, width)
+        if len(lines) <= max_lines:
+            return size, lines
+        size -= 2
+    return FLOOR, wrap(text, FLOOR, weight, width)
 
 
 class Composer:
@@ -33,283 +52,259 @@ class Composer:
         self.tl = timeline
         self.L = C.Layout(timeline.band)
         self.band = timeline.band
+        self.fps = timeline.fps
         self.layers = []
         self.article = story.get('article') or {}
+        self.duration = timeline.duration
 
     # ---- primitives -------------------------------------------------------
-    def add(self, img, x, y, tin, tout, mode='fade', fade=7 / 30.0, anchor=None, bleed=False,
-            punch=1.0, pdur=0.0, slide=(0, 0)):
-        self.layers.append(Layer(img, x, y, tin, tout, mode=mode, fade=fade, anchor=anchor,
-                                 bleed=bleed, punch=punch, pdur=pdur, slide=slide))
+    def add(self, img, x, y, tin, tout, mode='phrase', **kw):
+        self.layers.append(Layer(img, x, y, tin, tout, mode=mode, **kw))
 
-    def line(self, text, x, y, width, colour=C.PAPER, weight='xb', tin=0.0, tout=999.0,
-             gap=0.040, size=None, reds=(), lead=None):
-        """One line, laid out word by word, each word cropped to its own ink so the
-        band check measures what is drawn rather than the font's empty box.
-
-        With `size` the line is set at that size and only shrunk if it would run past
-        `width`; without it the line is stretched to fill `width`, which is the look
-        the full-frame reel used."""
-        target = int(round(width))
-        if size:
-            size = int(size)
-            while C.fnt(size, weight).getlength(text) > target and size > 10:
-                size -= 1
-        else:
-            size = C.sizefor(text, target, weight)
+    def block(self, text, tier, y=None, weight='xb', colour=C.PAPER, max_lines=2,
+              bar=False, max_size=None):
+        """A phrase laid out as one block: at most two lines, centred in the band."""
+        size, lines = fit_block(text, max_size or tier, max_lines, weight)
         f = C.fnt(size, weight)
         asc, desc = f.getmetrics()
-        space = f.getlength(' ')
-        words = str(text).split()
-        widths = [f.getlength(w) for w in words]
-        total = sum(widths) + space * (len(words) - 1)
-        cx = x + max(0, (target - total) / 2.0)
-        for i, (word, w) in enumerate(zip(words, widths)):
-            img = Image.new('RGBA', (int(w) + 30, asc + desc + 20), (0, 0, 0, 0))
-            colour_here = C.RED if word in reds else colour
-            ImageDraw.Draw(img).text((10, 10), word, font=f, fill=colour_here, anchor='la')
+        lead = int(size * 1.06)
+        widths = [f.getlength(l) for l in lines]
+        w = int(max(widths)) + 8
+        h = lead * len(lines) + 8
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for i, line in enumerate(lines):
+            d.text((4, 4 + i * lead), line, font=f, fill=colour)
+        box = img.getbbox()
+        if box:
+            img = img.crop(box)
+            w, h = img.size
+        if bar:
+            barimg = Image.new('RGBA', (w + 64, h + 32), (0, 0, 0, 0))
+            ImageDraw.Draw(barimg).rounded_rectangle(
+                [0, 0, barimg.width - 1, barimg.height - 1], radius=18, fill=(8, 6, 7, 232))
+            barimg.alpha_composite(img, (32, 16))
+            img = barimg
+        top = int(self.band * 0.46 - h / 2) if y is None else int(y)
+        top = max(KICKER_Y + 70, min(top, self.band - h - 40))
+        return img, top, size
+
+    def kicker(self, text, tin, tout, size=38, colour=C.DIM):
+        if not text:
+            return
+        self.add(C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w),
+                 X, KICKER_Y, tin, tout, mode='phrase', frames=10)
+
+    def ghost_numeral(self, tin, tout):
+        """The article number, 760 px of ink, 6% cream, bleeding off the corner and
+        creeping 1.00 -> 1.08 across the reel."""
+        text = self.article.get('ghost') or self.article.get('number')
+        if not text:
+            return
+        f = C.fnt(GHOST, 'xb')
+        asc, desc = f.getmetrics()
+        img = Image.new('RGBA', (int(f.getlength(text)) + 40, asc + desc + 40), (0, 0, 0, 0))
+        ImageDraw.Draw(img).text((20, 20), text, font=f, fill=(243, 237, 227, 15))
+        start = max(0.0, (tin / max(self.duration, 1e-6))) * 0.08
+        end = max(0.0, (tout / max(self.duration, 1e-6))) * 0.08
+        x = C.WIDTH - img.width + int(img.width * 0.18)
+        y = self.band - int(img.height * 0.62)
+        self.add(img, x, y, tin, tout, mode='cut', grow=(1.0 + start, 1.0 + end), bleed=True)
+
+    # ---- beats ------------------------------------------------------------
+    def beats(self, card):
+        beats = card.get('beats') or []
+        out = []
+        for i, beat in enumerate(beats):
+            start = max(card['in'], beat['at'] - 3.0 / self.fps)
+            if i + 1 < len(beats):
+                end = beats[i + 1]['at'] - 4.0 / self.fps
+            else:
+                end = card['out']
+            out.append((beat, start, max(start + 1.0 / self.fps, end)))
+        return out
+
+    def phrase(self, card):
+        self.ghost_numeral(card['in'], card['out'])
+        self.kicker(card.get('kicker'), card['in'], card['out'])
+        for beat, start, end in self.beats(card):
+            tier = HERO if len(beat['text'].split()) <= 3 else NORMAL
+            colour = C.RED if beat.get('tone') == 'red' else C.PAPER
+            img, top, size = self.block(beat['text'], beat.get('size') or tier,
+                                        y=beat.get('y'), colour=colour,
+                                        bar=bool(beat.get('bar')))
+            self.add(img, X, top, start, end, mode='phrase')
+
+    def law(self, card):
+        """The article itself: verbatim, one clause per beat, its source under it."""
+        self.ghost_numeral(card['in'], card['out'])
+        self.kicker(card.get('kicker'), card['in'], card['out'])
+        for beat, start, end in self.beats(card):
+            img, top, size = self.block(beat['text'], beat.get('size') or CITATION,
+                                        y=beat.get('y'), max_lines=2)
+            self.add(img, X, top, start, end, mode='phrase')
+        source = card.get('source') or self.article.get('citation')
+        if source:
+            self.add(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
+                     X, self.band - 76, card["in"], card["out"], mode="phrase", frames=10)
+
+    def fee(self, card):
+        """A number counting up, nothing around it."""
+        self.ghost_numeral(card['in'], card['out'])
+        self.kicker(card.get('kicker'), card['in'], card['out'])
+        amount = card['amount']
+        target = amount['value']
+        frames = int(amount.get('frames', 20))
+        images = []
+        for i in range(frames + 1):
+            value = int(round(target * i / float(frames)))
+            text = amount.get('prefix', '') + self._nepali(value)
+            images.append(self._big_text(text, 220))
+        img = images[-1]
+        x = X
+        y = int(self.band * 0.44 - img.height / 2)
+        layer = Layer(images[0], x, y, amount['at'], card['out'], mode='count', images=images)
+        self.layers.append(layer)
+        note = card.get('note')
+        if note:
+            self.add(C.text_img([(note, 44, 'b', C.DIM, 0)], width=self.L.cx_w),
+                     X, y + img.height + 24, amount['at'] + frames / float(self.fps),
+                     card['out'], mode='phrase')
+
+    @staticmethod
+    def _nepali(n):
+        digits = '०१२३४५६७८९'
+        return ''.join(digits[int(c)] for c in str(int(n)))
+
+    def _big_text(self, text, size):
+        f = C.fnt(size, 'xb')
+        asc, desc = f.getmetrics()
+        img = Image.new('RGBA', (int(f.getlength(text)) + 20, asc + desc + 20), (0, 0, 0, 0))
+        ImageDraw.Draw(img).text((10, 10), text, font=f, fill=C.PAPER)
+        return img
+
+    def rule(self, card):
+        """A line said plainly, then struck through in red as it lands."""
+        self.ghost_numeral(card['in'], card['out'])
+        self.kicker(card.get('kicker'), card['in'], card['out'])
+        beat = (card.get('beats') or [{}])[0]
+        text = beat.get('text', '')
+        size, lines = fit_block(text, card.get('size') or 80, 2, weight='sb')
+        f = C.fnt(size, 'sb')
+        asc, desc = f.getmetrics()
+        lead = int(size * 1.08)
+        w = int(max(f.getlength(l) for l in lines)) + 8
+        h = lead * len(lines) + 8
+        img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        for i, line in enumerate(lines):
+            d.text((4, 4 + i * lead), line, font=f, fill=(243, 237, 227, 153))
+        top = int(self.band * 0.44 - h / 2)
+        self.add(img, X, top, beat['at'] - 3.0 / self.fps, card['out'], mode='phrase')
+        strike = Image.new('RGBA', (w, 8), (215, 20, 30, 255))
+        self.add(strike, X, top + h // 2 - 4, card['strike'], card['out'], mode='draw', frames=8)
+
+    def struck(self, card):
+        """The law's own list, each line struck out. A row is never shown empty."""
+        self.ghost_numeral(card['in'], card['out'])
+        red = C.red_bg(self.band)
+        self.add(red, 0, 0, card['in'], card['out'], mode='cut', bleed=True)
+        source = card.get('source')
+        if source:
+            self.add(C.text_img([(source, 30, 'b', (255, 244, 236, 230), 0)], width=self.L.cx_w),
+                     X, KICKER_Y, card['in'], card['out'], mode='phrase', frames=10)
+        y = int(self.band * 0.26)
+        for i, row in enumerate(card['rows']):
+            size, lines = fit_block(row['text'], 120, 1)
+            f = C.fnt(size, 'xb')
+            asc, desc = f.getmetrics()
+            h = asc + desc
+            img = Image.new('RGBA', (COL, h + 12), (0, 0, 0, 0))
+            ImageDraw.Draw(img).text((4, 6), lines[0], font=f, fill=C.PAPER)
             box = img.getbbox()
             if box:
                 img = img.crop(box)
-                self.add(img, cx + box[0] - 0, y + box[1] - 0, tin + i * gap, tout, mode='word')
-            cx += w + space
-        return size, asc + desc
-
-    def kicker(self, text, ts, tout, y=None, size=44):
-        if not text:
-            return
-        self.add(C.text_img([(text, size, 'b', C.DIM, 0)], width=self.L.cx_w),
-                 X, y if y is not None else KICKER_Y, ts, tout, fade=6 / 30.0)
-
-    def footer(self, text, ts, tout, y=None, size=32, colour=C.FAINT, rule=True):
-        """The source line under a citation, with a hair rule above it."""
-        if not text:
-            return
-        y = FOOTER_Y if y is None else y
-        if rule:
-            rule_img = Image.new('RGBA', (self.L.cx_w, 3), (243, 237, 227, 40))
-            self.add(rule_img, X, y - 16, ts, tout, fade=6 / 30.0)
-        self.add(C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w),
-                 X, y, ts, tout, fade=8 / 30.0)
-
-    def struck_row(self, text, y, h, ts, tout, width=None, box_at=None):
-        """A fee head with a red X through it."""
-        width = width or (self.L.panel_w - 8)
-        row = Image.new('RGBA', (width, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(row)
-        d.rounded_rectangle([0, 0, width - 1, h - 1], radius=24, fill=(26, 4, 8, 236))
-        for a, b in [((56, h // 2 - 24), (96, h // 2 + 14)), ((56, h // 2 + 14), (96, h // 2 - 24))]:
-            d.line([a, b], fill=C.PAPER, width=10)
-        self.add(row, 80, y, box_at if box_at is not None else ts, tout, mode='pop')
-        size = 66
-        while C.fnt(size, 'xb').getlength(text) > width - 140 and size > 30:
-            size -= 2
-        txt = Image.new('RGBA', (width, h), (0, 0, 0, 0))
-        ImageDraw.Draw(txt).text((136, h // 2), text, font=C.fnt(size, 'xb'), fill=C.PAPER, anchor='lm')
-        self.add(txt, 80, y, ts, tout, mode='pop')
-
-    # ---- card types -------------------------------------------------------
-    def hook(self, card):
-        y = int(card.get('y', BODY_TOP))
-        size = 0
-        last_y = y
-        for line in card['lines']:
-            size, height = self.line(
-                line['text'], X, y, line.get('width', 1.0) * COL,
-                colour=C.TONES[line.get('tone', 'paper')], tin=line['at'], tout=card['out'],
-                gap=float(line.get('gap', 0.045)), reds=tuple(line.get('reds') or ()),
-                size=line.get('size'))
-            last_y = y
-            y += int(size * float(line.get('lead', 1.10)))
-        chip = card.get('chip')
-        if chip:
-            img = C.chip_fit(chip['text'], C.WIDTH - (X + COL * 0.64) - 10, angle=-8,
-                             start=int(chip.get('size', 96)), glow=int(chip.get('glow', 44)))
-            chip_x = chip.get('x')
-            chip_x = (C.WIDTH - img.width - 14) if chip_x is None else int(chip_x)
-            chip_y = chip.get('y')
-            chip_y = (last_y + int(size * 0.62)) if chip_y is None else int(chip_y)
-            self.add(img, chip_x, chip_y, chip['at'], card['out'], mode='stamp')
-
-    def lines(self, card):
-        y = int(card.get('y', BODY_TOP))
-        for line in card['lines']:
-            y_here = int(line.get('y', y))
-            size, height = self.line(
-                line['text'], X, y_here, line.get('width', 1.0) * COL,
-                colour=C.TONES[line.get('tone', 'paper')], tin=line['at'], tout=card['out'],
-                gap=float(line.get('gap', 0.045)), reds=tuple(line.get('reds') or ()),
-                size=line.get('size'))
-            y = y_here + int(size * float(line.get('lead', 1.10)))
-        chip = card.get('chip')
-        if chip:
-            style = chip.get('style', 'red')
-            glow = int(chip.get('glow', 34 if style == 'dark' else 44))
-            kw = ({'bg': (26, 4, 8, 238), 'glow': glow, 'glowc': (0, 0, 0)} if style == 'dark'
-                  else {'glow': glow})
-            img = C.chip_rot(chip['text'], int(chip.get('size', 58)), float(chip.get('angle', -6)), **kw)
-            self.add(img, int(chip.get('x', X)), int(chip.get('y', y + 24)), chip['at'],
-                     card['out'], mode='stamp')
-
-    def panel(self, card):
-        self.kicker(card.get('kicker'), card['in'] + 0.05, card['out'])
-        w = self.L.panel_w
-        h = int(card.get('height', 420))
-        y = int(card.get('y', self.L.panel_y))
-        box = C.panel(w, h, r=34, fill=(255, 255, 255, 18), ring=(243, 237, 227, 54))
-        d = ImageDraw.Draw(box)
-        unit = card.get('unit') or ''
-        title = card.get('title') or ''
-        amount = card.get('amount') or ''
-        button = card.get('button') or ''
-        d.ellipse([46, 40, 154, 148], fill=C.RED)
-        if unit:
-            d.text((100, 94), unit, font=C.fnt(52, 'xb'), fill=C.PAPER, anchor='mm')
-        tx = 182 if unit else 46
-        d.text((tx, 40), title, font=C.fnt(66, 'xb'), fill=C.PAPER)
-        if amount:
-            d.text((tx, 132), amount, font=C.fnt(50, 'b'), fill=C.DIM)
-        d.line([46, 200, w - 46, 200], fill=(243, 237, 227, 46), width=2)
-        if button:
-            d.rounded_rectangle([46, h - 132, w - 46, h - 40], radius=46, fill=C.RED)
-            d.text((w / 2, h - 86), button, font=C.fnt(52, 'xb'), fill=C.PAPER, anchor='mm')
-        self.add(box, self.L.panel_x, y, card.get('at', card['in'] + 0.4), card['out'], mode='pop')
-
-    def bubble(self, card):
-        self.kicker(card.get('kicker'), card['in'] + 0.2, card['out'])
-        text = (card.get('lines') or [{}])[0].get('text', '')
-        w = self.L.panel_w
-        h = 150
-        box = Image.new('RGBA', (w, h), (0, 0, 0, 0))
-        d = ImageDraw.Draw(box)
-        d.rounded_rectangle([0, 0, w - 1, h - 1], radius=30, fill=(26, 4, 8, 225),
-                            outline=(243, 237, 227, 60), width=2)
-        d.rounded_rectangle([26, 34, 40, 116], radius=7, fill=C.RED)
-        size = 74
-        while C.fnt(size, 'xb').getlength(text) > w - 120 and size > 30:
-            size -= 2
-        d.text((76, h // 2), text, font=C.fnt(size, 'xb'), fill=C.PAPER, anchor='lm')
-        self.add(box, self.L.panel_x, int(card.get('y', 420)), card['in'] + 0.1, card['out'], mode='pop')
-
-    def citation(self, card):
-        self.kicker(card.get('kicker'), card['in'], card['out'])
-        y = int(card.get('y', BODY_TOP))
-        for line in card['lines']:
-            y_here = int(line.get('y', y))
-            size, height = self.line(
-                line['text'], X, y_here, line.get('width', 1.0) * COL,
-                colour=C.TONES[line.get('tone', 'paper')], tin=line['at'], tout=card['out'],
-                gap=float(line.get('gap', 0.045)), reds=tuple(line.get('reds') or ()),
-                size=line.get('size'))
-            y = y_here + int(size * float(line.get('lead', 1.05)))
-        self.footer(card.get('source') or self.article.get('citation'), card['in'], card['out'])
-
-    def act(self, card):
-        self.kicker(card.get('kicker'), card['in'], card['out'])
-        y = int(card.get('y', BODY_TOP))
-        for line in card['lines']:
-            y_here = int(line.get('y', y))
-            size, height = self.line(
-                line['text'], X, y_here, line.get('width', 1.0) * COL,
-                colour=C.TONES[line.get('tone', 'paper')], tin=line['at'], tout=card['out'],
-                gap=float(line.get('gap', 0.045)), reds=tuple(line.get('reds') or ()),
-                size=line.get('size'))
-            y = y_here + int(size * float(line.get('lead', 1.05)))
-
-        flash = card.get('flash')
-        if flash is None:
-            return
-        red = C.red_bg(self.band)
-        self.add(red, 0, 0, flash['at'], card['out'], mode='hard', bleed=True)
-        source = flash.get('source') or card.get('kicker')
-        if source:
-            self.add(C.text_img([(source, 32, 'b', (255, 244, 236, 230), 0)], width=self.L.cx_w),
-                     X, 300, flash['at'], card['out'], mode='hard')
-        heading = flash.get('heading')
-        if heading:
-            self.add(C.text_img([(heading, 58, 'xb', C.PAPER, 0)], width=self.L.cx_w),
-                     X, 356, flash['at'], card['out'], fade=5 / 30.0)
-        rows = flash.get('rows') or []
-        y = int(flash.get('rows_y', 462))
-        h = int(flash.get('row_height', 96))
-        gap = int(flash.get('row_gap', 12))
-        for row in rows:
-            self.struck_row(row['text'], y, h, row['at'], card['out'],
-                            box_at=flash.get('rows_at'))
-            y += h + gap
-        closing = flash.get('closing')
+                h = img.height
+            self.add(img, X, y, row['at'] - 3.0 / self.fps, card['out'], mode='phrase')
+            width = int(f.getlength(lines[0]))
+            strike = Image.new('RGBA', (max(8, width), 10), (243, 237, 227, 235))
+            self.add(strike, X, y + int(h * 0.52), row['at'] + 4.0 / self.fps, card['out'],
+                     mode='draw', frames=9)
+            y += h + 30
+        closing = card.get('closing')
         if closing:
-            self.add(C.text_img([(closing['text'], 42, 'xb', C.PAPER, 0)], width=self.L.cx_w),
-                     X, y + 18, closing['at'], card['out'], mode='word')
+            img, top, _ = self.block(closing['text'], 72, y=y + 10, max_lines=1)
+            self.add(img, X, top, closing['at'] - 3.0 / self.fps, card['out'], mode='phrase')
 
-    def action(self, card):
-        wash_at = card.get('wash')
-        if wash_at is not None:
-            self.add(C.wash(self.band), 0, 0, wash_at, card['out'], fade=4 / 30.0, bleed=True)
-        self.kicker(card.get('kicker'), card['in'] + 0.4, card['out'])
-        y = int(card.get('y', BODY_TOP))
-        for line in card['lines']:
-            y_here = int(line.get('y', y))
-            size, height = self.line(
-                line['text'], X, y_here, line.get('width', 1.0) * COL,
-                colour=C.TONES[line.get('tone', 'paper')], tin=line['at'], tout=card['out'],
-                gap=float(line.get('gap', 0.045)), reds=tuple(line.get('reds') or ()),
-                size=line.get('size'))
-            y = y_here + int(size * float(line.get('lead', 1.05)))
-
+    def count(self, card):
+        """The number the viewer acts on: counts up, then the line under it."""
+        self.ghost_numeral(card['in'], card['out'])
+        self.kicker(card.get('kicker'), card['in'], card['out'])
+        for beat, start, end in self.beats(card):
+            if beat.get('bar'):
+                img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
+                                         y=beat.get('y'), colour=C.PAPER, bar=True)
+            else:
+                img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
+                                         y=beat.get('y'))
+            self.add(img, X, top, start, end, mode='phrase')
         num = card.get('number')
-        if num:
-            f = C.fnt(int(num.get('size', 180)), 'xb')
-            asc, desc = f.getmetrics()
-            unit = num.get('unit') or ''
-            uf = C.fnt(int(num.get('unit_size', 54)), 'xb')
-            digits_w = f.getlength(num['text'])
-            img = Image.new('RGBA', (int(digits_w + uf.getlength(unit) + 90), asc + desc + 20),
-                            (0, 0, 0, 0))
-            d = ImageDraw.Draw(img)
-            baseline = asc + 10
-            d.text((10, baseline), num['text'], font=f, fill=C.PAPER, anchor='ls')
-            d.text((10 + digits_w + 28, baseline), unit, font=uf, fill=C.RED, anchor='ls')
-            self.add(img, X, int(num.get('y', 620)), num['at'], card['out'], mode='pop',
-                     anchor=(10, baseline))
-        for i, cap in enumerate(card.get('captions') or []):
-            self.add(C.text_img([(cap['text'], int(cap.get('size', 30)), 'b', C.FAINT, 0)],
-                                width=int(cap.get('width', self.L.cx_w))),
-                     int(cap.get('x', X)), int(cap.get('y', 872 + i * 40)), cap['at'],
-                     card['out'], fade=6 / 30.0)
+        if not num:
+            return
+        frames = int(num.get('frames', 12))
+        images = [self._big_text(self._nepali(int(round(num['value'] * i / float(frames)))),
+                                 num.get('size', 360)) for i in range(frames + 1)]
+        unit = num.get('unit')
+        img = images[-1]
+        y = int(self.band - img.height - 70)
+        self.layers.append(Layer(images[0], X, y, num['at'], card['out'], mode='count',
+                                 images=images))
+        if unit:
+            self.add(C.text_img([(unit, 54, 'xb', C.RED, 0)], width=400),
+                     X + img.width + 24, y + img.height - 90, num['at'] + frames / float(self.fps),
+                     card['out'], mode='phrase')
 
     def end(self, card):
-        y = int(card.get('y', 356))
-        top = self.article.get('citation')
-        if top:
-            self.add(C.text_img([(top, 40, 'b', C.DIM, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y, card['in'], card['out'], fade=8 / 30.0)
+        """The article, held for no more than a beat, with the mark small."""
         number = self.article.get('number')
-        if number:
-            self.add(C.text_img([(number, 92, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y + 64, card['in'], card['out'], fade=8 / 30.0)
         heading = self.article.get('heading')
+        top = self.article.get('citation')
+        y = int(self.band * 0.30)
+        if top:
+            self.add(C.text_img([(top, 34, 'b', C.DIM, 0)], align='center', width=self.L.cx_w),
+                     self.L.cx, y, card['in'], card['out'], mode='phrase')
+        if number:
+            self.add(C.text_img([(number, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
+                     self.L.cx, y + 70, card['in'], card['out'], mode='phrase')
         if heading:
-            self.add(C.text_img([(heading, 92, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y + 190, card['in'], card['out'], fade=8 / 30.0)
-        label = card.get('label')
-        if label:
-            pill = C.pill(label, 46, bg=C.RED, fg=C.PAPER, ring=(255, 120, 120, 90))
-            self.add(pill, int((C.WIDTH - pill.width) / 2), y + 330, card['in'], card['out'],
-                     fade=8 / 30.0)
+            self.add(C.text_img([(heading, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
+                     self.L.cx, y + 200, card['in'], card['out'], mode='phrase')
 
 
 BUILDERS = {
-    'hook': Composer.hook, 'lines': Composer.lines, 'panel': Composer.panel,
-    'bubble': Composer.bubble, 'citation': Composer.citation, 'act': Composer.act,
-    'action': Composer.action, 'end': Composer.end,
+    'phrase': Composer.phrase, 'law': Composer.law, 'fee': Composer.fee,
+    'rule': Composer.rule, 'struck': Composer.struck, 'count': Composer.count,
+    'end': Composer.end,
 }
 
 
 def build(story, timeline):
-    """The whole reel as (background, layers)."""
+    """The whole reel as (background, layers, composer)."""
     comp = Composer(story, timeline)
     for card in story['cards']:
+        comp.band = 1920 if card.get('full_frame') else timeline.band
+        if card.get('full_frame'):
+            comp.layers.append(Layer(C.scrim(card.get('scrim', 150)), 0, 0,
+                                     card['in'], card['out'], mode='cut', bleed=True))
+        before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
-    band_check(comp.layers, timeline.band)
-    return C.make_bg(timeline.band), comp.layers
+        band_check([l for l in comp.layers[before:] if not l.bleed], comp.band)
+    comp.band = timeline.band
+    return comp, comp.layers
+
+
+def background(story, timeline):
+    """The card ground for the whole reel: band-sized, or full-frame with a scrim
+    when the story marks full-frame cards."""
+    band = timeline.band
+    return C.make_bg(band, logo_scale=0.6, logo_alpha=140)

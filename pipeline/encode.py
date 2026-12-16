@@ -16,7 +16,7 @@ import subprocess
 LOUDNESS = 'I=-14:TP=-1.5:LRA=11'
 LIMITER = 'alimiter=limit=0.73:level=disabled:attack=5:release=60,aresample=48000'
 
-VIDEO_FLAGS = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-pix_fmt', 'yuv420p',
+VIDEO_FLAGS = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '23', '-pix_fmt', 'yuv420p',
                '-profile:v', 'high', '-level', '4.1']
 AUDIO_FLAGS = ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000']
 CLEAN = ['-map_metadata', '-1', '-fflags', '+bitexact', '-flags:v', '+bitexact',

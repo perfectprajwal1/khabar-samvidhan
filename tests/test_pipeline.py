@@ -33,7 +33,7 @@ def line(text='एउटा लाइन', at=0.1, **kw):
     return out
 
 
-def card(kind='lines', **kw):
+def card(kind='phrase', **kw):
     out = {'type': kind, 'in': 0.0, 'out': 2.0, 'lines': [line()]}
     out.update(kw)
     return out
@@ -116,17 +116,18 @@ def test_the_test_story_times_out_to_its_voice():
 
 def test_the_card_layer_leaves_the_band_under_it_transparent():
     tl = timing.build(STORY)
-    bg, layers = compose.build(tl.story, tl)
-    img = motion.frame(bg, layers, 2.0, tl.band)
+    comp, layers = compose.build(tl.story, tl)
+    bg = compose.background(tl.story, tl)
+    img = motion.frame(bg, layers, 2.0, tl.band, card=tl.card_at(2.0), grain=False)
     assert img.size == (1080, 1920)
     alpha = img.getchannel('A')
-    assert alpha.getpixel((500, 1000)) == 0          # presenter band, empty
+    assert alpha.getpixel((200, 1100)) == 0          # presenter band, clear of the ghost numeral
     assert alpha.getpixel((500, 500)) == 255         # card band, drawn
 
 
 def test_a_card_that_would_draw_under_the_presenter_is_refused(tmp_path):
-    path = write_story(tmp_path, [card('citation', **{'in': 0.0, 'out': 13.0, 'lines': [
-        line('धेरै लामो लाइन जुन ब्यान्ड भन्दा तल जान्छ', at=0.1, size=200)]})], band=300)
+    path = write_story(tmp_path, [card('law', **{'in': 0.0, 'out': 13.0, 'beats': [
+        line('धेरै लामो लाइन जुन ब्यान्ड भन्दा तल जान्छ', at=0.1, size=200)]})], band=200)
     tl = timing.build(path)
     with pytest.raises(ValueError) as err:
         compose.build(tl.story, tl)

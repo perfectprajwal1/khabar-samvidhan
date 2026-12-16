@@ -98,13 +98,28 @@ class Voices:
         tt = np.arange(n) / SR
         return _fade(_hp(self.rng.normal(0, 1, n), 2500.0) * np.sin(np.pi * tt / dur) ** 1.5, 2)
 
+    def whoosh(self, dur=0.15):
+        """150 ms of noise swept upward, for a hard change of card."""
+        n = int(dur * SR)
+        tt = np.arange(n) / SR
+        noise = self.rng.normal(0, 1, n)
+        shape = np.sin(np.pi * tt / dur) ** 1.6
+        return _fade(_hp(noise, 1200.0) * shape, 6)
+
+    def keytick(self, dur=0.020, fc=1800.0):
+        """20 ms tick on a red keyword."""
+        n = int(dur * SR)
+        tt = np.arange(n) / SR
+        return _fade(np.sin(2 * np.pi * fc * tt) * np.exp(-tt / 0.006), 2)
+
     def burst(self, dur=0.09, dec=0.02, amp=0.5):
         n = int(dur * SR)
         return self.rng.normal(0, 1, n) * np.exp(-np.arange(n) / SR / dec) * amp
 
 
 DEFAULT_GAIN = {'riser': 0.30, 'thump': 0.55, 'tick': 0.22, 'kick': 0.50, 'subdrop': 0.55,
-                'stamp': 0.42, 'sweep': 0.20, 'big': 0.72, 'clock': 0.18}
+                'stamp': 0.42, 'sweep': 0.20, 'big': 0.72, 'clock': 0.18,
+                'whoosh': 0.06, 'keytick': 0.04}
 
 
 def build_hit(v, hit):
@@ -130,13 +145,23 @@ def build_hit(v, hit):
         return v.tick(freq or 1200, 0.02)
     if kind == 'burst':
         return v.burst()
+    if kind == 'whoosh':
+        return v.whoosh()
+    if kind == 'keytick':
+        return v.keytick()
     raise ValueError('unknown sound hit %r' % kind)
 
 
-def voice_wav(voice_path, out_wav, duration):
-    """The voice as 48 kHz stereo, padded or cut to the timeline."""
-    subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', voice_path,
-                    '-ac', '2', '-ar', str(SR), '-c:a', 'pcm_s16le', out_wav], check=True)
+VOICE_CHAIN = 'highpass=f=90,equalizer=f=3200:t=q:w=1:g=2.5'
+
+
+def voice_wav(voice_path, out_wav, duration, voice_end=None):
+    """The voice as 48 kHz stereo, cleaned up, padded or cut to the timeline."""
+    args = ['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', voice_path]
+    if voice_end:
+        args += ['-t', '%.3f' % float(voice_end)]
+    args += ['-af', VOICE_CHAIN, '-ac', '2', '-ar', str(SR), '-c:a', 'pcm_s16le', out_wav]
+    subprocess.run(args, check=True)
     w = wave.open(out_wav, 'rb')
     n = w.getnframes()
     v = np.frombuffer(w.readframes(n), dtype=np.int16).astype(np.float32).reshape(-1, 2) / 32768.0
@@ -147,15 +172,29 @@ def voice_wav(voice_path, out_wav, duration):
     return out
 
 
+def pink_floor(n, level_db, seed=5):
+    """A continuous pink-noise floor, so a pause never reads as a dead file."""
+    rng = np.random.default_rng(seed)
+    white = rng.normal(0, 1, n)
+    spec = np.fft.rfft(white)
+    freqs = np.fft.rfftfreq(n, 1.0 / SR)
+    freqs[0] = freqs[1] if len(freqs) > 1 else 1.0
+    spec = spec / np.sqrt(freqs)
+    pink = np.fft.irfft(spec, n)
+    pink = pink / (np.abs(pink).max() + 1e-9)
+    return (pink * (10 ** (level_db / 20.0))).astype(np.float32)
+
+
 def build(timeline, out_wav, voice_wav_path=None, seed=7):
-    """Write mix_raw.wav: voice + bed + hits. Returns the path."""
+    """Write mix_raw.wav: voice + bed + hits, continuous under the whole reel."""
     duration = timeline.duration
     N = int(duration * SR)
     v = Voices(seed)
-    voice = voice_wav(timeline.voice, voice_wav_path or (out_wav + '.voice.wav'), duration)
+    voice = voice_wav(timeline.voice, voice_wav_path or (out_wav + '.voice.wav'), duration,
+                      timeline.story.get('voice_end'))
     vrms = 20 * np.log10(np.sqrt((voice ** 2).mean()) + 1e-9)
 
-    # bed
+    # bed: 64 BPM, 55 Hz sub tick on the beat, soft hat offbeat, 17 dB under the voice
     bed = np.zeros(N, np.float32)
     beat = 60 / 64.0
     t = 0.0
@@ -168,37 +207,26 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
         v.place(bed, _fade(hat, 2) * 0.16, t + beat / 2)
         t += beat
     brms = 20 * np.log10(np.sqrt((bed ** 2).mean()) + 1e-9)
-    bed *= 10 ** (((vrms - 19.0) - brms) / 20.0)
+    bed *= 10 ** (((vrms - 17.0) - brms) / 20.0)
+    floor = pink_floor(N, vrms - 30.0)
+    bed = bed + floor
 
-    for a, b in timeline.lifts:
-        i, j = int(a * SR), int(b * SR)
-        ramp = int(0.35 * SR)
-        seg = np.ones(j - i)
-        seg[:ramp] = np.linspace(0, 1, ramp)
-        seg[-ramp:] = np.linspace(1, 0, ramp)
-        bed[i:j] *= 1.0 + seg * (10 ** (4 / 20) - 1)
-
+    # duck 4 dB under speech, 150 ms release, never to zero
     e = _env_db(voice)
     speech = (e > vrms - 8).astype(np.float32)
-    rel = np.exp(-1.0 / (SR * 0.25))
+    rel = np.exp(-1.0 / (SR * 0.15))
     g = np.ones(N, np.float32)
     cur = 1.0
     for i in range(N):
         target = 0.0 if speech[i] > 0.5 else 1.0
         cur = target if target < cur else cur + (target - cur) * (1 - rel)
         g[i] = cur
-    bed *= 10 ** (-(3.5 * g) / 20.0)
+    bed *= 10 ** (-(4.0 * g) / 20.0)
 
-    # hits
     hits = np.zeros(N, np.float32)
     for hit in timeline.hits:
         gain = hit.get('gain', DEFAULT_GAIN.get(hit['kind'], 0.4))
         v.place(hits, build_hit(v, hit), hit['at'], gain)
-
-    for a, b in timeline.gaps:
-        i, j = int(a * SR), int(b * SR)
-        bed[i:j] *= np.linspace(1, 0, j - i)
-        hits[i:j] = 0.0
 
     mix = voice + np.stack([bed + hits, bed + hits], axis=1)
     mix = mix / np.abs(mix).max() * 0.98
@@ -208,5 +236,5 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
     w.setframerate(SR)
     w.writeframes((mix * 32767).astype(np.int16).tobytes())
     w.close()
-    return dict(path=out_wav, bed_under_voice_db=round(
-        20 * np.log10(np.sqrt((bed ** 2).mean()) + 1e-9) - vrms, 1))
+    quiet = float(20 * np.log10(np.sqrt((bed ** 2).mean()) + 1e-9))
+    return dict(path=out_wav, bed_under_voice_db=round(quiet - vrms, 1))

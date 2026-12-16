@@ -95,7 +95,10 @@ def plan(build, cards, mix, presenter, out):
         chain,
         '[face]pad=%d:%d:0:%d:color=%s[stage]' % (WIDTH, HEIGHT, band, INK),
         '[1:v]format=rgba[cards]',
-        '[stage][cards]overlay=0:0:format=auto:shortest=0[v]',
+        '[stage][cards]overlay=0:0:format=auto:shortest=0[laid]',
+        # 4% grain over the whole finished frame, so the reel does not band after
+        # a re-encode. Done here, in one pass, rather than per card-layer frame.
+        '[laid]noise=alls=4:allf=t[v]',
     ])
     return dict(inputs=inputs, graph=graph, audio_index=2, fps=fps, duration=duration, band=band)
 

@@ -47,8 +47,11 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
 
     say('frames -> %s' % cards_dir)
-    n, secs = frames.render_all(story, tl, cards_dir, frames=limit_frames)
-    say('  %d frames in %.1fs' % (n, secs))
+    n, secs = frames.render_all(story, tl, cards_dir, max_new=limit_frames)
+    say('  %d/%d frames on disk (%.1fs this run)' % (n, tl.frames, secs))
+    if n < tl.frames:
+        say('  run the same command again to finish the frames')
+        return {'frames_pending': tl.frames - n}
 
     say('sound')
     raw = os.path.join(out_dir, 'mix_raw.wav')
@@ -91,7 +94,9 @@ def main(argv=None):
     ap.add_argument('--presenter', default=None,
                     help='a 1080-wide face clip for the bottom band, or "placeholder"')
     ap.add_argument('--stills', default=None, help='comma-separated times for review frames')
-    ap.add_argument('--limit-frames', type=int, default=None, help='render only the first N frames')
+    ap.add_argument('--limit-frames', type=int, default=None,
+                    help='render at most N new frames this run, then stop (frames already '
+                         'on disk are skipped, so the next run carries on)')
     args = ap.parse_args(argv)
     stills = [float(t) for t in args.stills.split(',')] if args.stills else None
     try:

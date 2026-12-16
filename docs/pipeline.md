@@ -100,54 +100,77 @@ A line takes `text`, `at`, `size` (px), `tone` (`paper`, `dim`, `faint`, `red`),
 next line starts, as a multiple of this line's size), `width` (a fraction of the column, a maximum
 when `size` is given), `reds` (words drawn red), `y` (jump to this height) and `gap`.
 
+## House rules (2026-12-16, approved)
+
+These are the defaults every story inherits. They replaced the first port's look, which read as a
+slideshow: frozen holds, one 0.2-0.4 s move everywhere, no hierarchy.
+
+**One phrase per beat.** A card is a list of `beats`; each beat replaces the one before it and they
+never stack. A beat starts 3 frames before its voice and leaves in 4 frames when the next arrives.
+The line breaks in the script are the beats.
+
+**Hierarchy by size.** A hero beat (three words or fewer) is set at about 160 px, a normal beat at
+about 105 px, and nothing goes under 44 px; only the quoted article may be smaller. A phrase wraps
+to at most two lines.
+
+**Entrance.** 14 frames, cubic-bezier(0.16, 1, 0.3, 1): opacity 0 -> 1 over the first 5 frames,
+translateY 40 -> 0, blur 10 -> 0. The outgoing phrase rises 16 px and fades in 4 frames. Card types
+use different easings and durations so the reel is not one move repeated.
+
+**Camera.** Every card scales 1.00 -> 1.07 linearly across its life, and its glow drifts 24 px the
+other way. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
+reports any that do.
+
+**Grain.** 4% over the whole finished frame, added in the encode pass (`noise=alls=4:allf=t`), so the
+reel does not band after a re-encode.
+
+**Type, not widgets.** No pill buttons, no coin icons, no blockquote bars, no hairline-rule footers,
+no sticker over text, no dimming text to grey as an "already said" state, no shrinking a line
+mid-sentence to fit, and no red text on red. The article number sits behind everything as a ghost
+numeral: 760 px of ink, 6% cream, bleeding off the bottom corner, creeping 1.00 -> 1.08 across the
+reel. That is the series signature.
+
+**Full-frame cards.** A card marked `"full_frame": true` draws over the whole 1080x1920 with a scrim
+(`"scrim"`: 0-255), so the presenter is seen full-bleed behind the type. Every other card draws in
+the top band only. In धारा ३१ the turn (33.86 s) and the end card are full-frame.
+
 ## The card set
 
 | Type | What it is | Fields |
 | --- | --- | --- |
-| `hook` | the question, and the article chip stamped on | `lines`, `chip` |
-| `lines` | plain lines of story | `lines`, optional `chip` |
-| `panel` | a box that acts out a moment (a counter, a fee, a button) | `kicker`, `unit`, `title`, `amount`, `button`, `y`, `height` |
-| `bubble` | one short quoted line in a dark speech box | `kicker`, `lines[0]`, `y` |
-| `citation` | the article verbatim, with its source under a rule | `kicker`, `source`, `lines` |
-| `act` | the law's own words, then a full-red frame of struck rows | `lines`, `flash` |
-| `action` | what the viewer can do, with the number they need | `lines`, `number`, `captions`, `wash` |
-| `end` | the article and its subject, and the channel line | `label`, `y` |
+| `phrase` | the default: one phrase per beat | `beats`, optional `kicker` |
+| `law` | the article verbatim, one clause per beat, source under it | `kicker`, `source`, `beats` |
+| `fee` | a number counting up from zero, nothing around it | `kicker`, `amount`, `note` |
+| `rule` | one line said plainly, then struck through in red | `kicker`, `beats`, `strike` |
+| `struck` | the law's own list, each line struck out as it lands | `source`, `rows`, `closing` |
+| `count` | the number the viewer acts on, counting up, then its unit | `kicker`, `beats`, `number` |
+| `end` | the article and its subject, held no longer than a beat | none |
 
-The article chip is the red label that drops in at an angle with a glow behind it (`chip` on a
-`hook`, `x`/`y`/`size`/`glow` place it). The kicker is the small line above the body. The citation
-card is the one card that always carries its source line at the bottom of the band.
+A beat is `{"text": "...", "at": 12.34}` plus, when it helps: `tone` (`red`), `size` (px), `y`,
+`bar` (cream on a black bar, for a line that would otherwise be red on red), `gap`.
 
-`act.flash` is the turn of the reel: a red ground over the band at `at`, the source line, the
-heading, then one struck row per fee head (`rows`, `rows_at`, `rows_y`, `row_height`, `row_gap`)
-and an optional `closing` line.
+The fee card counts from zero over 20 frames; the १५ on the action card counts over 12 and sits at
+about 360 px; a struck row is never shown empty (the line and its strike arrive together).
 
 ## Motion
 
-Five entrances, all from the approved reel's card spec (`motion.py`):
-
-| Mode | Motion |
-| --- | --- |
-| `word` | 24 px rise and fade over 200 ms; words 40 ms apart |
-| `pop` | scale .78 -> 1.06 -> 1 over 260 ms |
-| `stamp` | drops 140 px from above at -14°, scale 1.3, overshoots to .97, settles |
-| `hard` | no motion (a cut) |
-| `fade` | opacity only, eased |
-
-Cards cut hard into each other. Nothing scales except a pop or a stamp.
+`motion.py` holds the whole engine: `phrase` (the 14-frame entrance), `pop` and `stamp` (number
+and stamp variants), `draw` (a rule or strike drawn left to right), `count` (one image per frame),
+`cut`. Each layer also carries `grow`, which is how the ghost numeral creeps.
 
 ## Sound
 
 Synthesised in `audio.py`, no samples and no music files:
 
-- **Bed** 64 BPM, a 55 Hz sub tick on the beat and a soft hat on the offbeat, sitting 19 dB under
-  the voice RMS, ducking 3.5 dB under speech with a 250 ms release, lifting 4 dB in the pauses the
-  story marks (`lifts`).
-- **Hits** `riser`, `thump`, `tick`, `kick`, `subdrop`, `stamp`, `sweep`, `big`, `burst`, `clock`,
-  each placed at the time the story gives it. Noise comes from a fixed seed, so a story always
-  builds the same mix.
-- **Gaps** cut the bed and the hits for a beat of air (`gaps`).
-
-The धारा ३१ story builds a `mix_raw.wav` that is byte-identical to the approved reel's.
+- **Bed** 64 BPM, a 55 Hz sub tick on the beat and a soft hat on the offbeat, 17 dB under the voice
+  RMS, ducking 4 dB under speech with a 150 ms release, and **continuous for the whole reel**.
+- **Floor** pink noise at about -50 dBFS under everything, so a pause never reads as a dead file.
+  (The first port measured -59 dBFS at 7.0 s and -53 at 22.6 s; that is what this fixes.)
+- **Hits** the eight the approved reel used (`riser`, `thump`, `tick`, `kick`, `subdrop`, `stamp`,
+  `sweep`, `big`), plus a 150 ms `whoosh` at every hard change at about -24 dBFS and a 20 ms
+  1.8 kHz `keytick` on each red keyword at about -28 dBFS.
+- **Voice** high-passed at 90 Hz with +2.5 dB at 3.2 kHz before it is mixed (`VOICE_CHAIN`), and cut
+  at `voice_end` when the story sets one, so trailing clicks do not ride under the end card.
 
 ## Loudness and encode
 
