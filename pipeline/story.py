@@ -20,6 +20,10 @@ from pathlib import Path
 CARD_TYPES = ('phrase', 'law', 'fee', 'rule', 'struck', 'count', 'end')
 RETIRED_CARD_TYPES = ('hook', 'lines', 'panel', 'bubble', 'citation', 'act', 'action')
 TONES = ('paper', 'dim', 'faint', 'red')
+
+# Fields a story may carry that this pipeline does not draw. They are refused rather
+# than validated and ignored, so nobody writes a knob that does nothing.
+UNDRAWN_FIELDS = ('chip', 'reds', 'flash')
 VOICE_SUFFIXES = ('.ogg', '.wav', '.mp3', '.m4a', '.opus', '.flac')
 
 
@@ -125,21 +129,14 @@ def _check_card(where, i, card):
         if tone not in TONES:
             raise StoryError('%s: card %d (%s) line %d has tone %r; known tones are %s'
                              % (where, i + 1, kind, j + 1, tone, ', '.join(TONES)))
-        for word in line.get('reds') or []:
-            if word not in str(line['text']).split():
-                raise StoryError('%s: card %d (%s) line %d: the red word %r is not a word '
-                                 'of the line' % (where, i + 1, kind, j + 1, word))
 
+    for field in UNDRAWN_FIELDS:
+        if field in card or any(field in (line or {}) for line in (card.get('beats') or [])):
+            raise StoryError('%s: card %d (%s) uses "%s", which this pipeline does not draw. '
+                             'Remove it, or wire it in compose.py first.'
+                             % (where, i + 1, kind, field))
     _check_element_times(where, i, card)
 
-    chip = card.get('chip')
-    if chip is not None:
-        if not isinstance(chip, dict) or not str(chip.get('text', '')).strip():
-            raise StoryError('%s: card %d (%s) "chip" needs "text"'
-                             % (where, i + 1, kind))
-        if 'at' not in chip:
-            raise StoryError('%s: card %d (%s) chip needs "at"' % (where, i + 1, kind))
-        _num(where, i + 1, 'chip.at', chip['at'])
 
 
 def _check_element_times(where, i, card):
@@ -155,7 +152,7 @@ def _check_element_times(where, i, card):
         for j, row in enumerate(card.get(field) or []):
             if isinstance(row, dict) and 'at' in row:
                 timed.append(('%s %d' % (field[:-1], j + 1), row['at']))
-    for field in ('closing', 'number', 'amount', 'flash'):
+    for field in ('closing', 'number', 'amount'):
         item = card.get(field)
         if isinstance(item, dict) and 'at' in item:
             timed.append((field, item['at']))

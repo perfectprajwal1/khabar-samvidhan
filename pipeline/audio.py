@@ -210,7 +210,22 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
     brms = 20 * np.log10(np.sqrt((bed ** 2).mean()) + 1e-9)
     bed *= 10 ** (((vrms - 17.0) - brms) / 20.0)
     floor = pink_floor(N, vrms - 30.0)
-    bed = bed + floor
+
+    # the story's lifts: 4 dB up over the marked span, ramped in and out. Applied to the
+    # bed level BEFORE the duck, and the duck is lifted out of the same window, so the
+    # lift is heard as the bed rising rather than as the duck being cancelled.
+    lift_mask = np.zeros(N, np.float32)
+    for a, b in timeline.lifts:
+        i, j = int(a * SR), int(b * SR)
+        if j <= i:
+            continue
+        ramp = min(int(0.35 * SR), (j - i) // 2)
+        seg = np.ones(j - i)
+        if ramp > 0:
+            seg[:ramp] = np.linspace(0, 1, ramp)
+            seg[-ramp:] = np.linspace(1, 0, ramp)
+        lift_mask[i:j] = np.maximum(lift_mask[i:j], seg)
+    bed *= 1.0 + lift_mask * (10 ** (4 / 20) - 1)
 
     # duck 4 dB under speech, 150 ms release, never to zero
     e = _env_db(voice)
@@ -222,34 +237,30 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
         target = 0.0 if speech[i] > 0.5 else 1.0
         cur = target if target < cur else cur + (target - cur) * (1 - rel)
         g[i] = cur
-    bed *= 10 ** (-(4.0 * g) / 20.0)
+    duck = 4.0 * (1.0 - lift_mask)          # no duck inside a lift
+    bed *= 10 ** (-(duck * g) / 20.0)
 
     hits = np.zeros(N, np.float32)
     for hit in timeline.hits:
         gain = hit.get('gain', DEFAULT_GAIN.get(hit['kind'], 0.4))
         v.place(hits, build_hit(v, hit), hit['at'], gain)
 
-    # the story's lifts: 4 dB up over the marked span, ramped in and out
-    for a, b in timeline.lifts:
-        i, j = int(a * SR), int(b * SR)
-        if j <= i:
-            continue
-        ramp = min(int(0.35 * SR), (j - i) // 2)
-        seg = np.ones(j - i)
-        if ramp > 0:
-            seg[:ramp] = np.linspace(0, 1, ramp)
-            seg[-ramp:] = np.linspace(1, 0, ramp)
-        bed[i:j] *= 1.0 + seg * (10 ** (4 / 20) - 1)
-
-    # the story's gaps: a beat of air, bed and hits muted across the span
+    # the story's gaps: a beat of air. The bed and the hits go quiet, 50 ms down, held,
+    # 50 ms back up; the pink floor keeps running, because the floor is what stops a
+    # pause reading as a dead file. No discontinuity at either edge.
     for a, b in timeline.gaps:
         i, j = int(a * SR), int(b * SR)
         if j <= i:
             continue
-        bed[i:j] *= np.linspace(1, 0, j - i)
-        hits[i:j] = 0.0
+        ramp = min(int(0.05 * SR), (j - i) // 3)
+        shape = np.zeros(j - i, np.float32)
+        if ramp > 0:
+            shape[:ramp] = np.linspace(1, 0, ramp)
+            shape[-ramp:] = np.linspace(0, 1, ramp)
+        bed[i:j] *= shape
+        hits[i:j] *= shape
 
-    mix = voice + np.stack([bed + hits, bed + hits], axis=1)
+    mix = voice + np.stack([bed + floor + hits, bed + floor + hits], axis=1)
     mix = mix / np.abs(mix).max() * 0.98
     w = wave.open(out_wav, 'wb')
     w.setnchannels(2)

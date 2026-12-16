@@ -189,7 +189,10 @@ def _scaled_ground(bg, k):
     """The ground at camera scale k, cached in steps of 0.005 so a 1636-frame render
     resizes a few dozen times rather than every frame."""
     step = round(k * 200) / 200.0
-    key = (id(bg), step)
+    if not hasattr(bg, '_cache_key'):
+        import hashlib
+        bg._cache_key = hashlib.md5(bg.tobytes()).hexdigest()
+    key = (bg._cache_key, step)
     hit = _GROUND_CACHE.get(key)
     if hit is not None:
         return hit
@@ -235,16 +238,18 @@ def band_check(layers, band, right=None):
     for layer in layers:
         if layer.bleed:
             continue
-        bottom = layer.y + layer.img.height
+        widest = max((layer.images or [layer.img]), key=lambda im: im.width)
+        tallest = max((layer.images or [layer.img]), key=lambda im: im.height)
+        bottom = layer.y + tallest.height
         if bottom > band + 1:
             raise ValueError('a layer at y=%d is %d px tall and would reach y=%d, past the '
                              'card band (%d). Shorten the line, lower the size or start it higher.'
-                             % (layer.y, layer.img.height, bottom, band))
-        if right is not None and layer.x + layer.img.width > right + 1:
+                             % (layer.y, tallest.height, bottom, band))
+        if right is not None and layer.x + widest.width > right + 1:
             raise ValueError('a layer at x=%d is %d px wide and would reach x=%d, past the '
                              'card column (%d). Shorten the line, lower the size or start it '
-                             'further left.' % (layer.x, layer.img.width,
-                                                layer.x + layer.img.width, right))
+                             'further left.' % (layer.x, widest.width,
+                                                layer.x + widest.width, right))
 
 
 def event_gaps(cards, fps=FPS, limit=30):

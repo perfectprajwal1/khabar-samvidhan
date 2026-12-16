@@ -31,20 +31,11 @@ from . import audio, compose, encode, frames, motion, moves, story as story_mod,
 MAX_HOLD_FRAMES = 30
 
 
-def build(story_path, out_dir=None, presenter=None, still_times=None, limit_frames=None,
-          quiet=False, max_hold_frames=MAX_HOLD_FRAMES):
-    def say(msg):
-        if not quiet:
-            print(msg)
-
+def check(story_path, max_hold_frames=MAX_HOLD_FRAMES):
+    """The gate every story has to pass before a frame is drawn: the story loads, its
+    timing holds together, and no card sits longer than max_hold_frames with no event."""
     story = story_mod.load(story_path)
     tl = timing.Timeline(story)
-    out_dir = out_dir or os.path.join('out', story['id'])
-    cards_dir = os.path.join(out_dir, 'cards')
-    os.makedirs(cards_dir, exist_ok=True)
-    say(tl.table())
-
-    say('\ncards')
     for card in story['cards']:
         pulses = moves.card_pulses(card, tl.fps)
         if pulses:
@@ -61,6 +52,22 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
                '\n  '.join('%-9s %6.2f -> %-6.2f  %3d frames' % (g[0], g[1], g[2], g[3])
                             for g in sorted(gaps, key=lambda g: -g[3])),
                worst[3], worst[3] / float(tl.fps), worst[0], worst[1], worst[2]))
+    return story, tl
+
+
+def build(story_path, out_dir=None, presenter=None, still_times=None, limit_frames=None,
+          quiet=False, max_hold_frames=MAX_HOLD_FRAMES):
+    def say(msg):
+        if not quiet:
+            print(msg)
+
+    story, tl = check(story_path, max_hold_frames)
+    out_dir = out_dir or os.path.join('out', story['id'])
+    cards_dir = os.path.join(out_dir, 'cards')
+    os.makedirs(cards_dir, exist_ok=True)
+    say(tl.table())
+
+    say('\ncards')
     comp, layers = compose.build(story, tl)
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
 

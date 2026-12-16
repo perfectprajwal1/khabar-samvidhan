@@ -4,9 +4,8 @@ One story file in, one 1080 x 1920 reel out. The pipeline is Python: it draws ev
 Pillow, synthesises the sound with numpy, and masters and encodes with ffmpeg. No footage, no stock,
 no music library, no key, no network.
 
-This is the path the approved धारा ३१ reel was built with. The Remotion renderer in `src/` is the
-older design surface from this repo's travel past; it is kept and unchanged, and nothing in the
-build path goes through it.
+This is the only build path in the repository: Pillow frames, numpy sound, ffmpeg encode. There is
+no second renderer here.
 
 ## The frame is split in two
 
@@ -98,7 +97,8 @@ card ends.
 
 A line takes `text`, `at`, `size` (px), `tone` (`paper`, `dim`, `faint`, `red`), `lead` (how far the
 next line starts, as a multiple of this line's size), `width` (a fraction of the column, a maximum
-when `size` is given), `reds` (words drawn red), `y` (jump to this height) and `gap`.
+when `size` is given), `y` (jump to this height) and `gap`. A field this pipeline does not draw
+(`chip`, `reds`, `flash`) is refused at load rather than accepted and ignored.
 
 ## House rules (2026-12-16, approved)
 
@@ -117,8 +117,8 @@ to at most two lines.
 translateY 40 -> 0, blur 10 -> 0. The outgoing phrase rises 16 px and fades in 4 frames. Card types
 use different easings and durations so the reel is not one move repeated.
 
-**Camera.** Every card scales 1.00 -> 1.07 linearly across its life, and its glow drifts 24 px the
-other way. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
+**Camera.** Every card's ground creeps 1.00 -> 1.07 linearly across its life. Only the ground is
+resampled; the type is never resized. No card holds still for more than 30 frames without an event; `motion.event_gaps()`
 reports any that do.
 
 **Grain.** 4% over the whole finished frame, added in the encode pass (`noise=alls=4:allf=t`), so the

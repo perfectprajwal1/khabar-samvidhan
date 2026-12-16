@@ -34,8 +34,8 @@ Rules that come with the curves:
 | --- | --- | --- | --- |
 | **phrase in** | 14 frames, expo-out. Opacity 0 -> 1 over the first 5. translateY 40 -> 0. Blur 10 -> 0 | `phrase`, `law` beats, `rule` | stack with the phrase before it; be longer than 16 frames |
 | **phrase out** | 4 frames: translateY -16, opacity -> 0 | every beat leaving | start before its last word has been spoken |
-| **pop** | 18 frames, quint-out. Scale 0.94 -> 1.00, opacity 0 -> 1 in 6 frames | numbers, a counting total | be used for text |
-| **stamp** | 20 frames, back-out. Scale 1.06 -> 1.00, opacity in 5 | a chip or a stamp that lands | rotate more than 8° (see Devanagari) |
+| **pop** (`hero_slam`, `scale_step`, `number_echo`) | 10-12 frames, back-out. Scale 0.94 -> 1.00 (0.97 for `scale_step`), opacity 0 -> 1 in 5 frames | a hero phrase, a number, a counting total | be used for a body line |
+| **stamp** (`stamp_land`) | 14 frames, back-out. Scale 1.06 -> 1.00, opacity 0 -> 1 in 5 | a stamp that lands, a chip | rotate more than 8° (see Devanagari) |
 | **draw** | 8-9 frames, linear. Clip from 0 to full width, left to right | a strike through a line, a rule | draw right to left, or draw in more than 12 frames |
 | **count** | 20 frames for money, 12 for a number the viewer acts on. Linear | `fee`, `count` | ease the digits; ease the frame around them instead |
 | **camera** | 1.00 -> 1.07 linear across the card, on the ground only | every card | touch the type: text is never resampled |

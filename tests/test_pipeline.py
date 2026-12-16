@@ -71,11 +71,11 @@ def test_a_line_outside_its_card_window_is_refused(tmp_path):
     assert 'outside the card window' in str(err.value)
 
 
-def test_a_red_word_that_is_not_in_the_line_is_refused(tmp_path):
-    path = write_story(tmp_path, [card(lines=[line('दुई शब्द', reds=['तीन'])])])
+def test_a_field_nothing_draws_is_refused_on_a_beat(tmp_path):
+    path = write_story(tmp_path, [card(beats=[line('दुई शब्द', reds=['तीन'])])])
     with pytest.raises(story_mod.StoryError) as err:
         story_mod.load(path)
-    assert 'not a word of the line' in str(err.value)
+    assert 'does not draw' in str(err.value)
 
 
 def test_cards_must_be_in_play_order(tmp_path):
@@ -255,3 +255,41 @@ def test_every_assigned_move_exists():
     for card_type, names in moves.ASSIGNMENT.items():
         for name in names:
             assert name in moves.MOVES, (card_type, name)
+
+
+# ---- the second audit ------------------------------------------------------
+
+def test_both_shipped_stories_pass_the_build_gate():
+    from pipeline import build_reel
+    for name in ('dhara31', 'test-citation'):
+        story, tl = build_reel.check(ROOT / 'stories' / name / 'story.json')
+        assert tl.duration > 0
+        assert story['id'] == name
+
+
+def test_a_gap_fades_the_bed_but_keeps_the_floor(tmp_path):
+    from pipeline import audio
+    path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 13.0,
+                                          'beats': [line('एउटा', at=0.1)]})],
+                       sound={'gaps': [[2.0, 2.5]]})
+    tl = timing.build(path)
+    out = str(tmp_path / 'mix.wav')
+    audio.build(tl, out)
+    import wave
+    import numpy as np
+    w = wave.open(out, 'rb')
+    x = np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16).astype(np.float32).reshape(-1, 2) / 32768.0
+    sr = 48000
+    inside = x[int(2.20 * sr):int(2.30 * sr)]
+    # the floor runs through the gap: not digital silence, and no step at the edges
+    assert np.abs(inside).max() > 0.0
+    edge = x[int(1.98 * sr):int(2.06 * sr), 0]
+    assert np.abs(np.diff(edge)).max() < 0.2
+
+
+def test_a_story_that_uses_a_field_nothing_draws_is_refused(tmp_path):
+    path = write_story(tmp_path, [card('phrase', lines=None,
+                                       beats=[dict(line('एउटा'), reds=['एउटा'])])])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'does not draw' in str(err.value)
