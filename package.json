@@ -1,5 +1,5 @@
 {
-  "name": "khabar-travel-renderer",
+  "name": "khabar-samvidhan-renderer",
   "version": "0.1.0",
   "private": true,
   "description": "Travel reel renderer: story.json in, mp4 out (-14 LUFS)",

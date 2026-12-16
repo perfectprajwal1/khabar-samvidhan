@@ -1,4 +1,4 @@
-# khabar-travel
+# khabar-samvidhan
 
 The production pieces for a travel reel system, plus a footage scanner that searches for clips by
 place and writes down the licence and the credit for every one it keeps.
