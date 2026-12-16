@@ -136,7 +136,8 @@ class Composer:
                                         y=beat.get('y'), colour=colour,
                                         bar=bool(beat.get('bar')))
             layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, moves.entrance(card['type'], i)))
+            self.layers.append(moves.apply(layer, beat.get('move')
+                                           or moves.entrance(card['type'], i)))
             for t in moves.pulse_times(start, end, self.fps):
                 pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
                 self.layers.append(moves.apply(pulse, 'word_pulse'))
@@ -149,7 +150,8 @@ class Composer:
             img, top, size = self.block(beat['text'], beat.get('size') or CITATION,
                                         y=beat.get('y'), max_lines=2)
             layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, 'clip_reveal' if i == 0 else 'rise_settle'))
+            self.layers.append(moves.apply(layer, beat.get('move')
+                                           or ('clip_reveal' if i == 0 else 'rise_settle')))
             if beat.get('tone') == 'red':
                 tint = Layer(img, X, top, start, end)
                 self.layers.append(moves.apply(tint, 'red_turn'))
@@ -277,7 +279,8 @@ class Composer:
                 img, top, _ = self.block(beat['text'], beat.get('size') or NORMAL,
                                          y=beat.get('y'))
             layer = Layer(img, X, top, start, end)
-            self.layers.append(moves.apply(layer, moves.entrance(card['type'], i)))
+            self.layers.append(moves.apply(layer, beat.get('move')
+                                           or moves.entrance(card['type'], i)))
             for t in moves.pulse_times(start, end, self.fps):
                 pulse = Layer(img, X, top, t, min(end, t + 6.0 / self.fps))
                 self.layers.append(moves.apply(pulse, 'word_pulse'))

@@ -67,6 +67,28 @@ Look at a few frames before committing to the whole render:
 python3 -m pipeline.build_reel stories/test-citation/story.json --stills 1.0,7.5,13.5
 ```
 
+## The director
+
+`pipeline/director.py` decides how a story is told and writes it into the story file, so a human can
+overrule any of it by editing JSON:
+
+    python3 -m pipeline.director stories/dhara31/story.json --dry        # the field-level diff
+    python3 -m pipeline.director stories/dhara31/story.json --density    # how dense the cut is
+    python3 -m pipeline.director stories/dhara31/story.json --calibrate  # the rules against the author
+    python3 -m pipeline.director stories/dhara31/story.json --write      # write the decisions in
+
+Rules carry it: card type from what the card is (an `amount` is a fee, `rows` are struck, a `number`
+is a count, a beat-less last card is the end, an article kicker with more than one beat is the law),
+one red word per card from a closed lexicon and never on two cards in a row, full frame on a card
+that opens on तर or तैपनि plus the end card capped at two, sound hits derived from that structure,
+one lift at the longest quiet pause per card, gaps before a big hit and before a full-frame turn,
+and the moves assigned by card type and beat position with no move twice in a row.
+
+A model is optional and may only break four ties (the red word, a full-frame turn, a signature move,
+a type override). It never returns times. `director.gate()` refuses any answer that rewrites a word,
+moves a time, writes outside its whitelist, or breaks a cap, and the story's own gates run again on
+the merged file. With no model the director still ships: the rules alone produce a buildable story.
+
 ## The story file
 
 One folder per reel, `stories/<id>/`, holding `story.json` and its voice file:
@@ -146,7 +168,7 @@ the top band only. In धारा ३१ the turn (33.86 s) and the end card ar
 | `count` | the number the viewer acts on, counting up, then its unit | `kicker`, `beats`, `number` |
 | `end` | the article and its subject, held no longer than a beat | none |
 
-A beat is `{"text": "...", "at": 12.34}` plus, when it helps: `tone` (`red`), `size` (px), `y`,
+A beat is `{"text": "...", "at": 12.34, "move": "rise_settle"}` plus, when it helps: `tone` (`red`), `size` (px), `y`,
 `bar` (cream on a black bar, for a line that would otherwise be red on red), `gap`.
 
 The fee card counts from zero over 20 frames; the १५ on the action card counts over 12 and sits at

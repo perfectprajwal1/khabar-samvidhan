@@ -293,3 +293,96 @@ def test_a_story_that_uses_a_field_nothing_draws_is_refused(tmp_path):
     with pytest.raises(story_mod.StoryError) as err:
         story_mod.load(path)
     assert 'does not draw' in str(err.value)
+
+
+# ---- the director ---------------------------------------------------------
+
+def _directed(tmp_path, cards, **extra):
+    from pipeline import director
+    path = write_story(tmp_path, cards, **extra)
+    story = story_mod.load(path)
+    out = director.decide(story)
+    director.gate(story, out)
+    return story, out
+
+
+def test_the_rules_read_the_card_type_from_what_the_card_is(tmp_path):
+    cards = [
+        {'type': 'phrase', 'in': 0.0, 'out': 4.0, 'amount': {'value': 1500, 'at': 1.0}},
+        {'type': 'phrase', 'in': 4.0, 'out': 8.0,
+         'rows': [{'text': 'शुल्क', 'at': 4.5}, {'text': 'महसुल', 'at': 5.5}]},
+        {'type': 'phrase', 'in': 8.0, 'out': 12.0, 'number': {'value': 15, 'at': 9.0}},
+        {'type': 'phrase', 'in': 12.0, 'out': 13.0},
+    ]
+    _, out = _directed(tmp_path, cards)
+    assert [c['type'] for c in out['cards']] == ['fee', 'struck', 'count', 'end']
+
+
+def test_a_red_word_never_lands_on_two_cards_in_a_row(tmp_path):
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0, 'beats': [{'text': 'शुल्क', 'at': 0.1}]},
+             {'type': 'phrase', 'in': 2.0, 'out': 4.0, 'beats': [{'text': 'हक', 'at': 2.1}]}]
+    _, out = _directed(tmp_path, cards)
+    reds = [any(b.get('tone') == 'red' for b in (c.get('beats') or [])) for c in out['cards']]
+    assert reds == [True, False]
+
+
+def test_full_frame_is_capped_at_two(tmp_path):
+    cards = [{'type': 'phrase', 'in': float(i), 'out': float(i + 1),
+              'beats': [{'text': 'तर यो %d' % i, 'at': i + 0.1}]} for i in range(4)]
+    cards.append({'type': 'end', 'in': 4.0, 'out': 5.0})
+    _, out = _directed(tmp_path, cards)
+    assert sum(1 for c in out['cards'] if c.get('full_frame')) == 2
+
+
+def test_the_gate_refuses_a_rewritten_script(tmp_path):
+    from pipeline import director
+    path = write_story(tmp_path, [card(beats=[line('मूल पाठ', at=0.1)])])
+    story = story_mod.load(path)
+    out = director.decide(story)
+    out['cards'][0]['beats'][0]['text'] = 'अरू पाठ'
+    with pytest.raises(director.GateError) as err:
+        director.gate(story, out)
+    assert 'may not rewrite' in str(err.value)
+
+
+def test_the_gate_refuses_a_move_that_is_not_in_the_library(tmp_path):
+    from pipeline import director
+    path = write_story(tmp_path, [card(beats=[line(at=0.1)])])
+    story = story_mod.load(path)
+    out = director.decide(story)
+    out['cards'][0]['beats'][0]['move'] = 'teleport'
+    with pytest.raises(director.GateError) as err:
+        director.gate(story, out)
+    assert 'not a move' in str(err.value)
+
+
+def test_the_director_ships_with_no_model(tmp_path):
+    from pipeline import director
+    path = write_story(tmp_path, [card(beats=[line(at=0.1)])])
+    story = story_mod.load(path)
+    out = director.decide(story, model=None)
+    assert out['cards'][0]['type'] in story_mod.CARD_TYPES
+    assert director.gate(story, out)
+
+
+def test_a_model_that_keeps_failing_falls_back_to_the_rules(tmp_path):
+    from pipeline import director
+    path = write_story(tmp_path, [card(beats=[line(at=0.1)])])
+    story = story_mod.load(path)
+    calls = []
+
+    def broken(prompt):
+        calls.append(prompt)
+        return 'not json at all'
+
+    assert director.ask_model(story, broken) is None
+    assert len(calls) == 2          # one retry, then the rules
+    assert director.decide(story)['cards'][0]['type'] in story_mod.CARD_TYPES
+
+
+def test_density_counts_the_things_that_make_a_cut_not_a_slideshow():
+    from pipeline import director
+    story = story_mod.load(ROOT / 'stories' / 'dhara31' / 'story.json')
+    report = director.density(story)
+    assert report['cards'] == 12 and report['reds'] >= 1
+    assert report['holds_over_30'] == 0 and report['full_frame'] == 2

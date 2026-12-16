@@ -19,22 +19,29 @@
       "beats": [
         {
           "text": "तिमीलाई हाम्रो",
-          "at": 0.15
+          "at": 0.15,
+          "move": "hero_slam"
         },
         {
           "text": "संविधानको धारा ३१ ले",
-          "at": 2.35
+          "at": 2.35,
+          "move": "rise_settle"
         },
         {
           "text": "के भन्छ,",
-          "at": 4.26
+          "at": 4.26,
+          "move": "word_chain"
         },
         {
           "text": "थाहा छ?",
           "at": 5.0,
-          "tone": "red"
+          "tone": "red",
+          "move": "cut_hard"
         }
-      ]
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle, word_chain, cut_hard"
+      }
     },
     {
       "type": "phrase",
@@ -43,13 +50,18 @@
       "beats": [
         {
           "text": "तिमी बच्चालाई",
-          "at": 5.98
+          "at": 5.98,
+          "move": "hero_slam"
         },
         {
           "text": "भर्ना गर्न गयौ।",
-          "at": 7.69
+          "at": 7.69,
+          "move": "rise_settle"
         }
-      ]
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle"
+      }
     },
     {
       "type": "fee",
@@ -62,7 +74,10 @@
         "at": 9.6,
         "frames": 20
       },
-      "note": "भर्ना शुल्क"
+      "note": "भर्ना शुल्क",
+      "director": {
+        "why": "type fee from the text"
+      }
     },
     {
       "type": "phrase",
@@ -71,14 +86,19 @@
       "beats": [
         {
           "text": "तिमीले सोध्यौ,",
-          "at": 12.84
+          "at": 12.84,
+          "move": "hero_slam"
         },
         {
           "text": "निःशुल्क होइन र?",
           "at": 14.73,
-          "tone": "red"
+          "tone": "red",
+          "move": "stamp_land"
         }
-      ]
+      ],
+      "director": {
+        "why": "type phrase from the text; red on \"निःशुल्क होइन र?\" (closed lexicon); moves: hero_slam, stamp_land"
+      }
     },
     {
       "type": "rule",
@@ -89,9 +109,13 @@
       "beats": [
         {
           "text": "हाम्रो नियम हो।",
-          "at": 16.61
+          "at": 16.61,
+          "move": "rise_settle"
         }
-      ]
+      ],
+      "director": {
+        "why": "type rule from the text; moves: rise_settle"
+      }
     },
     {
       "type": "law",
@@ -103,25 +127,33 @@
         {
           "text": "धारा ३१ भन्छ,",
           "at": 18.29,
-          "size": 105
+          "size": 105,
+          "move": "clip_reveal"
         },
         {
           "text": "राज्यबाट आधारभूत तहसम्मको",
-          "at": 21.17
+          "at": 21.17,
+          "move": "rise_settle"
         },
         {
           "text": "शिक्षा अनिवार्य र निःशुल्क",
-          "at": 21.95
+          "at": 21.95,
+          "move": "word_chain"
         },
         {
           "text": "तथा माध्यमिक तहसम्मको शिक्षा निःशुल्क",
-          "at": 23.21
+          "at": 23.21,
+          "move": "rise_settle"
         },
         {
           "text": "पाउने हक हुनेछ ।",
-          "at": 23.62
+          "at": 23.62,
+          "move": "word_chain"
         }
-      ]
+      ],
+      "director": {
+        "why": "type law from the text; red on \"शिक्षा अनिवार्य र निःशुल्क\" (closed lexicon); moves: clip_reveal, rise_settle, word_chain, rise_settle, word_chain"
+      }
     },
     {
       "type": "phrase",
@@ -131,18 +163,24 @@
       "beats": [
         {
           "text": "ऐनले झन् स्पष्ट भन्छ।",
-          "at": 25.52
+          "at": 25.52,
+          "move": "clip_reveal"
         },
         {
           "text": "कुनै पनि शीर्षकमा",
-          "at": 27.09
+          "at": 27.09,
+          "move": "rise_settle"
         },
         {
           "text": "कुनै पनि शुल्क",
           "at": 28.4,
-          "tone": "red"
+          "tone": "red",
+          "move": "word_chain"
         }
-      ]
+      ],
+      "director": {
+        "why": "type law from the text; moves: clip_reveal, rise_settle, word_chain"
+      }
     },
     {
       "type": "struck",
@@ -166,6 +204,9 @@
       "closing": {
         "text": "नाम जे राखे पनि।",
         "at": 32.4
+      },
+      "director": {
+        "why": "type struck from the text"
       }
     },
     {
@@ -177,22 +218,29 @@
       "beats": [
         {
           "text": "तर तिमी निजी स्कुलमा",
-          "at": 34.13
+          "at": 34.13,
+          "move": "struck_stack"
         },
         {
           "text": "भर्ना गर्यौ भने",
-          "at": 35.15
+          "at": 35.15,
+          "move": "rise_settle"
         },
         {
           "text": "त्यहाँको शुल्क",
-          "at": 38.53
+          "at": 38.53,
+          "move": "struck_stack"
         },
         {
           "text": "तिर्नुपर्छ है।",
           "at": 39.25,
-          "tone": "red"
+          "tone": "red",
+          "move": "rise_settle"
         }
-      ]
+      ],
+      "director": {
+        "why": "type struck from the text; full frame: opens on the turn or is the end card; moves: struck_stack, rise_settle, struck_stack, rise_settle"
+      }
     },
     {
       "type": "count",
@@ -203,18 +251,21 @@
         {
           "text": "भर्ना नदिए, बस",
           "at": 42.07,
-          "y": 300
+          "y": 300,
+          "move": "word_chain"
         },
         {
           "text": "स्थानीय तहको न्यायिक समितिमा",
           "at": 45.67,
-          "y": 300
+          "y": 300,
+          "move": "rise_settle"
         },
         {
           "text": "निवेदन दे।",
           "at": 46.35,
           "y": 300,
-          "bar": true
+          "bar": true,
+          "move": "hero_slam"
         }
       ],
       "number": {
@@ -223,6 +274,9 @@
         "size": 360,
         "frames": 12,
         "unit": "दिनभित्र"
+      },
+      "director": {
+        "why": "type count from the text; moves: word_chain, rise_settle, hero_slam"
       }
     },
     {
@@ -232,20 +286,28 @@
       "beats": [
         {
           "text": "पैसा तिरेन भनेर भर्ना नदिने काम",
-          "at": 48.17
+          "at": 48.17,
+          "move": "rise_settle"
         },
         {
           "text": "ऐनले नै दण्डनीय भनेको छ।",
-          "at": 48.75
+          "at": 48.75,
+          "move": "word_chain"
         }
-      ]
+      ],
+      "director": {
+        "why": "type phrase from the text; red on \"ऐनले नै दण्डनीय भनेको छ।\" (closed lexicon); moves: rise_settle, word_chain"
+      }
     },
     {
       "type": "end",
       "in": 53.32,
       "out": 54.52,
       "full_frame": true,
-      "scrim": 120
+      "scrim": 120,
+      "director": {
+        "why": "type end from the text; full frame: opens on the turn or is the end card"
+      }
     }
   ],
   "sound": {
@@ -397,5 +459,7 @@
         "gain": 0.04
       }
     ]
-  }
+  },
+  "path": "stories/dhara31/story.json",
+  "dir": "stories/dhara31"
 }

@@ -15,6 +15,8 @@ voice; `in`/`out` are the card's window on the timeline.
 import json
 from pathlib import Path
 
+from . import moves
+
 # The types compose.py actually builds. A type that is not here is not a story
 # error to be tolerated: it would reach compose.build() and die there.
 CARD_TYPES = ('phrase', 'law', 'fee', 'rule', 'struck', 'count', 'end')
@@ -125,6 +127,10 @@ def _check_card(where, i, card):
             raise StoryError('%s: card %d (%s) line %d starts at %.2f, outside the card '
                              'window %.2f-%.2f'
                              % (where, i + 1, kind, j + 1, line['at'], card['in'], card['out']))
+        if 'move' in line and line['move'] not in moves.MOVES:
+            raise StoryError('%s: card %d (%s) line %d has move %r; the moves are %s'
+                             % (where, i + 1, kind, j + 1, line['move'],
+                                ', '.join(sorted(moves.MOVES))))
         tone = line.get('tone', 'paper')
         if tone not in TONES:
             raise StoryError('%s: card %d (%s) line %d has tone %r; known tones are %s'
