@@ -2,7 +2,7 @@
   "name": "khabar-samvidhan-renderer",
   "version": "0.1.0",
   "private": true,
-  "description": "Travel reel renderer: story.json in, mp4 out (-14 LUFS)",
+  "description": "Remotion renderer, kept from the travel past: the older card and strip design surface, not the build path",
   "scripts": {
     "studio": "remotion studio src/index.ts",
     "render": "remotion render src/index.ts Reel out/reel.raw.mkv --props=out/props.json",

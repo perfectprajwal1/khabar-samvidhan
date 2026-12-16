@@ -69,3 +69,28 @@ reported instead, with what the failure is and what was tried.
    licence and licence URL go in the ledger. Tests: `test_source_order_has_no_youtube`,
    `test_wikimedia_licence_rules`, `test_wikimedia_takes_over_when_the_stock_libraries_have_nothing`,
    `test_a_wikimedia_file_with_an_unreadable_licence_is_unusable`.
+
+## 2026-12-16 - the reel pipeline lands here
+
+1. **The card layer needed a band, not a frame.** The approved reel drew cards over the whole
+   1080x1920. The shape now is cards on top, presenter face under. The card layer is a full
+   1080x1920 frame whose bottom band is transparent (one frame size everywhere, a straight overlay
+   at 0,0, and the band edge cannot drift between steps). `compose.py` refuses a card that would
+   draw past the band, so the failure is a build error naming the layer, not a line under the face.
+
+2. **Width-fitted lines made some cards 370 px tall.** Sizing every line to fill the column gives
+   wildly different sizes for lines of different length (59 px next to 210 px), which a 960 px band
+   cannot hold. Lines now take an explicit `size` from the story and shrink only if they would run
+   past the column, so the vertical rhythm is chosen, not computed.
+
+3. **The first loudness pass failed on a filter name.** `encode.master` sent `-af
+   'I=-14:TP=-1.5:LRA=11:print_format=json'` without the `loudnorm=` prefix. Fixed; the measure
+   pass now reports `-20.0 LUFS` on the धारा ३१ mix, the same number the approved reel measured.
+
+4. **Two overlaps found by looking at frames.** The dark chip on the "त्यो बेग्लै हो।" card sat on
+   the tail of the red line, and the १५ numeral ran into "निवेदन दे।". Both moved; the numeral's
+   card is laid out with the number at `y = 665` and the two caption lines at 850 and 894.
+
+5. **The sound build matches the approved reel byte for byte.** `mix_raw.wav` and `mix_final.wav`
+   from `stories/dhara31` are identical (md5) to the packaged reel's, so the port did not move the
+   bed, the hits, the duck or the loudness.

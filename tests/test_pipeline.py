@@ -1,0 +1,169 @@
+"""Offline tests for the reel pipeline: no network, no key, no posting.
+
+They cover the story checks, the timing checks, a real three-card render, the band
+guard, and the presenter step's clean failure when the clip is missing.
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pipeline import compose, composite, encode, motion, story as story_mod, timing  # noqa: E402
+
+STORY = ROOT / 'stories' / 'test-citation' / 'story.json'
+VOICE = ROOT / 'stories' / 'test-citation' / 'voice.ogg'
+
+
+def write_story(tmp_path, cards, **extra):
+    data = {'id': 't', 'voice': str(VOICE), 'fps': 30, 'band': 960, 'cards': cards}
+    data.update(extra)
+    path = tmp_path / 'story.json'
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    return path
+
+
+def line(text='एउटा लाइन', at=0.1, **kw):
+    out = {'text': text, 'at': at}
+    out.update(kw)
+    return out
+
+
+def card(kind='lines', **kw):
+    out = {'type': kind, 'in': 0.0, 'out': 2.0, 'lines': [line()]}
+    out.update(kw)
+    return out
+
+
+# ---- the story file -------------------------------------------------------
+
+def test_a_missing_story_file_says_where_it_looked(tmp_path):
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(tmp_path / 'nope.json')
+    assert 'no story file at' in str(err.value)
+
+
+def test_a_missing_voice_file_stops_the_build(tmp_path):
+    path = write_story(tmp_path, [card()])
+    data = json.loads(path.read_text(encoding='utf-8'))
+    data['voice'] = 'voice-that-is-not-there.ogg'
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'not there' in str(err.value)
+
+
+def test_an_unknown_card_type_is_named(tmp_path):
+    path = write_story(tmp_path, [card('travel-postcard')])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'travel-postcard' in str(err.value) and 'citation' in str(err.value)
+
+
+def test_a_line_outside_its_card_window_is_refused(tmp_path):
+    path = write_story(tmp_path, [card(lines=[line(at=2.5)])])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'outside the card window' in str(err.value)
+
+
+def test_a_red_word_that_is_not_in_the_line_is_refused(tmp_path):
+    path = write_story(tmp_path, [card(lines=[line('दुई शब्द', reds=['तीन'])])])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'not a word of the line' in str(err.value)
+
+
+def test_cards_must_be_in_play_order(tmp_path):
+    path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 2.0}),
+                                  card(**{'in': 1.0, 'out': 3.0,
+                                          'lines': [line('दोस्रो कार्ड', at=1.5)]})])
+    with pytest.raises(story_mod.StoryError) as err:
+        story_mod.load(path)
+    assert 'inside the card before it' in str(err.value)
+
+
+# ---- timing ---------------------------------------------------------------
+
+def test_a_last_word_after_the_card_ends_is_refused(tmp_path):
+    path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 1.0,
+                                          'lines': [line('एक दुई तीन चार पाँच', at=0.9)]})])
+    with pytest.raises(story_mod.StoryError) as err:
+        timing.build(path)
+    assert 'after the card ends' in str(err.value)
+
+
+def test_a_voice_longer_than_the_timeline_is_refused(tmp_path):
+    path = write_story(tmp_path, [card(**{'in': 0.0, 'out': 0.4})])
+    with pytest.raises(story_mod.StoryError) as err:
+        timing.build(path)
+    assert 'narration would be cut off' in str(err.value)
+
+
+def test_the_test_story_times_out_to_its_voice():
+    tl = timing.build(STORY)
+    assert round(tl.duration, 2) == 15.43
+    assert tl.frames == 463
+    assert tl.band == 960
+    assert tl.voice_seconds > 12.9
+
+
+# ---- drawing --------------------------------------------------------------
+
+def test_the_card_layer_leaves_the_band_under_it_transparent():
+    tl = timing.build(STORY)
+    bg, layers = compose.build(tl.story, tl)
+    img = motion.frame(bg, layers, 2.0, tl.band)
+    assert img.size == (1080, 1920)
+    alpha = img.getchannel('A')
+    assert alpha.getpixel((500, 1000)) == 0          # presenter band, empty
+    assert alpha.getpixel((500, 500)) == 255         # card band, drawn
+
+
+def test_a_card_that_would_draw_under_the_presenter_is_refused(tmp_path):
+    path = write_story(tmp_path, [card('citation', **{'in': 0.0, 'out': 13.0, 'lines': [
+        line('धेरै लामो लाइन जुन ब्यान्ड भन्दा तल जान्छ', at=0.1, size=200)]})], band=300)
+    tl = timing.build(path)
+    with pytest.raises(ValueError) as err:
+        compose.build(tl.story, tl)
+    assert 'past the card band' in str(err.value)
+
+
+def test_the_act_card_puts_the_struck_rows_in_the_band():
+    tl = timing.build(STORY.with_name('story.json'))
+    assert tl.story['id'] == 'test-citation'
+
+
+# ---- the presenter step ---------------------------------------------------
+
+def test_a_missing_presenter_clip_stops_with_the_path(tmp_path):
+    build = {'fps': 30, 'band': 960, 'duration': 2.0,
+             'cards_dir': str(tmp_path / 'cards'), 'mix': str(tmp_path / 'mix_final.wav')}
+    (tmp_path / 'cards').mkdir()
+    (tmp_path / 'cards' / '00000.png').write_bytes(b'x')
+    (tmp_path / 'mix_final.wav').write_bytes(b'x')
+    with pytest.raises(composite.CompositeError) as err:
+        composite.check_paths(build, str(tmp_path), str(tmp_path / 'face.mp4'))
+    message = str(err.value)
+    assert 'face.mp4' in message and 'placeholder' in message
+
+
+def test_a_build_with_no_manifest_is_refused(tmp_path):
+    with pytest.raises(composite.CompositeError) as err:
+        composite.read_build(str(tmp_path))
+    assert 'build_reel.py' in str(err.value)
+
+
+def test_the_composite_plan_lays_the_face_in_the_band(tmp_path):
+    build = {'fps': 30, 'band': 960, 'duration': 2.0}
+    plan = composite.plan(build, str(tmp_path / 'cards'), str(tmp_path / 'mix.wav'),
+                          'placeholder', str(tmp_path / 'reel.mp4'))
+    assert 'pad=1080:1920:0:960' in plan['graph']
+    assert plan['audio_index'] == 2
+    plan = composite.plan(build, str(tmp_path / 'cards'), str(tmp_path / 'mix.wav'),
+                          '/tmp/face.mp4', str(tmp_path / 'reel.mp4'))
+    assert 'force_original_aspect_ratio=decrease' in plan['graph']

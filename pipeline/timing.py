@@ -1,0 +1,126 @@
+# -*- coding: utf-8 -*-
+"""Timing: the story's numbers turned into a timeline the renderer can use.
+
+The story gives the card windows and the moment each line starts. This module
+works out the rest: every word's start (words inside a line are spaced 40 ms
+apart, as in the approved reel), the frame count, the sound cues, and whether the
+voice fits the timeline. It also checks the timeline before anything is rendered,
+so a mistyped time fails here instead of showing up as a late word on screen.
+
+    python3 -m pipeline.timing stories/dhara31/story.json      # print the timeline
+"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+from . import story as story_mod
+
+WIDTH, HEIGHT = 1080, 1920
+WORD_GAP = 0.040          # the gap between the words of one line, in seconds
+
+
+class TimelineError(story_mod.StoryError):
+    pass
+
+
+def voice_seconds(path):
+    """Length of the voice file, from ffprobe."""
+    out = subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+                          '-of', 'json', path], capture_output=True, text=True)
+    if out.returncode != 0:
+        raise TimelineError('could not read the voice file %s: %s'
+                            % (path, out.stderr.strip().splitlines()[-1:] or 'ffprobe failed'))
+    return float(json.loads(out.stdout)['format']['duration'])
+
+
+class Timeline:
+    """Everything the renderer needs, in seconds and frames."""
+
+    def __init__(self, story):
+        self.story = story
+        self.fps = story['fps']
+        self.band = story['band']
+        self.voice = story['voice']
+        self.cards = story['cards']
+        self.duration = round(max(c['out'] for c in self.cards) + float(story.get('pad', 0.0)), 3)
+        if self.duration <= 0:
+            raise TimelineError('the timeline is %.2f s long' % self.duration)
+        self.frames = int(round(self.duration * self.fps))
+        self.voice_seconds = voice_seconds(self.voice)
+        self.lines = []
+        for i, card in enumerate(self.cards):
+            for line in card.get('lines') or []:
+                words = str(line['text']).split()
+                starts = [line['at'] + k * float(line.get('gap', WORD_GAP))
+                          for k in range(len(words))]
+                self.lines.append(dict(card=i, text=line['text'], words=words,
+                                       starts=starts, card_out=card['out']))
+        self.hits = sorted((story.get('sound') or {}).get('hits') or [],
+                           key=lambda h: h['at'])
+        self.gaps = (story.get('sound') or {}).get('gaps') or []
+        self.lifts = (story.get('sound') or {}).get('lifts') or []
+        self.check()
+
+    def check(self):
+        """Fail on the timing mistakes that would show on screen."""
+        for i, card in enumerate(self.cards):
+            for line in card.get('lines') or []:
+                last_word = line['at'] + (len(str(line['text']).split()) - 1) * float(line.get('gap', WORD_GAP))
+                if last_word > card['out']:
+                    raise TimelineError(
+                        'card %d (%s): the line "%s" starts its last word at %.2f, after the '
+                        'card ends at %.2f. Either the line starts earlier or the card runs longer.'
+                        % (i + 1, card['type'], line['text'], last_word, card['out']))
+        late = [h for h in self.hits if h['at'] > self.duration]
+        if late:
+            raise TimelineError('a sound hit at %.2f s is after the end of the reel (%.2f s)'
+                                % (late[0]['at'], self.duration))
+        if self.voice_seconds > self.duration + 0.05:
+            raise TimelineError('the voice runs %.2f s but the timeline ends at %.2f s; the '
+                                'narration would be cut off. Move the last card out or add "pad".'
+                                % (self.voice_seconds, self.duration))
+
+    def card_at(self, t):
+        for card in self.cards:
+            if card['in'] <= t <= card['out']:
+                return card
+        return None
+
+    def table(self):
+        rows = ['reel %s' % self.story['id'],
+                '  %.2f s, %d frames at %d fps, card band 1080x%d of 1080x1920'
+                % (self.duration, self.frames, self.fps, self.band),
+                '  voice %.2f s' % self.voice_seconds,
+                '  %d sound hits, %d lifts, %d gaps' % (len(self.hits), len(self.lifts), len(self.gaps)),
+                '',
+                '  #  type      window          lines']
+        for i, card in enumerate(self.cards):
+            rows.append('  %-2d %-9s %5.2f-%-5.2f  %d' % (
+                i + 1, card['type'], card['in'], card['out'], len(card.get('lines') or [])))
+        rows.append('')
+        for hit in self.hits:
+            rows.append('  hit %-8s at %5.2f  gain %s' % (hit['kind'], hit['at'], hit.get('gain', '')))
+        return '\n'.join(rows)
+
+
+def build(path):
+    return Timeline(story_mod.load(path))
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if not argv:
+        print('usage: python3 -m pipeline.timing <story.json>')
+        return 2
+    try:
+        tl = build(argv[0])
+    except story_mod.StoryError as exc:
+        print('story error: %s' % exc)
+        return 2
+    print(tl.table())
+    return 0
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
