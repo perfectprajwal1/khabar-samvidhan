@@ -461,7 +461,7 @@ def test_a_card_edge_off_the_voice_fails_the_sync_gate():
     aligned = tl.aligned
     assert aligned is not None, 'the test story should align against its own voice'
     assert align_mod.check(tl.story, aligned) == []       # it is in sync as shipped
-    aligned.cards[0]['in'] += 0.5                          # move one card off its speech
+    aligned.cards[0]['speech_start'] += 0.5                # move one card off its speech
     problems = align_mod.check(tl.story, aligned)
     assert problems and 'card 1' in problems[0] and 'off the voice' not in problems[0]
     assert 'not cut on the voice' in problems[0]
