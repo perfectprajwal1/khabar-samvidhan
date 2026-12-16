@@ -475,3 +475,30 @@ def test_the_aligner_cuts_on_real_silence():
         if r.get('silent'):
             continue
         assert r['onset_ms'] <= 120, r
+
+
+# ---- the freeze gate ------------------------------------------------------
+
+def test_a_static_stretch_fails_the_visible_check(tmp_path):
+    """The gate reads the frames: 40 identical ones in a row is a freeze."""
+    from PIL import Image
+    from pipeline import visible
+    d = tmp_path / 'cards'
+    d.mkdir()
+    Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / '00000.png')
+    for i in range(1, 41):
+        Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / ('%05d.png' % i))
+    problems = visible.check(str(d))
+    assert problems and 'no visible change' in problems[0]
+
+
+def test_a_moving_stretch_passes_the_visible_check(tmp_path):
+    from PIL import Image, ImageDraw
+    from pipeline import visible
+    d = tmp_path / 'cards'
+    d.mkdir()
+    for i in range(0, 40):
+        im = Image.new('RGB', (1080, 1920), (20, 10, 12))
+        ImageDraw.Draw(im).rectangle([100, 100 + i * 20, 800, 300 + i * 20], fill=(240, 236, 226))
+        im.save(d / ('%05d.png' % i))
+    assert visible.check(str(d)) == []

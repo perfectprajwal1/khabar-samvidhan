@@ -29,7 +29,7 @@ MOVES = {
     # emphasis
     'red_turn':       ('phrase', 8, 'linear', {'tint': (215, 20, 30, 255)}),
     'underline_draw': ('draw', 8, 'linear', {}),
-    'word_pulse':     ('pulse', 6, 'quint-out', {}),
+    'word_pulse':     ('pulse', 12, 'linear', {}),
     'ghost_double':   ('phrase', 12, 'expo-out', {'slide': (0.0, 30.0), 'blur_from': 6.0}),
     # stamps
     'stamp_land':     ('stamp', 14, 'back-out', {'scale_from': 1.06}),
@@ -65,7 +65,7 @@ ASSIGNMENT = {
     'end': ['stamp_land'],
 }
 
-PULSE_EVERY = 15     # frames between ambient pulses inside a long hold
+PULSE_EVERY = 12     # frames between ambient pulses inside a long hold
 
 
 def apply(layer, name):

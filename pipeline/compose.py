@@ -229,6 +229,11 @@ class Composer:
         strike = Image.new('RGBA', (w, 8), (215, 20, 30, 255))
         layer = Layer(strike, X, top + h // 2 - 4, card['strike'], card['out'])
         self.layers.append(moves.apply(layer, 'strike_slam'))
+        # the line holds from the moment it lands to the end of the card: it breathes
+        # like every other line, before the strike and after it
+        for t in moves.pulse_times(beat['at'] - 3.0 / self.fps, card['out'], self.fps):
+            pulse = Layer(img, X, top, t, min(card['out'], t + 10.0 / self.fps))
+            self.layers.append(moves.apply(pulse, 'word_pulse'))
 
     def struck(self, card):
         """The law's own list, each line struck out. A row is never shown empty."""

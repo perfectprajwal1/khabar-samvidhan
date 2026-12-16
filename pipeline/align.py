@@ -53,6 +53,10 @@ SNAP = 0.06               # a word boundary may move this far to land on a dip
 MIN_ISLAND = 0.12         # an island shorter than this is a breath, not speech
 SKIP_COST = 0.08          # what it costs to leave an island with no words
 VALLEY_SNAP = 0.12         # a card edge this close to a silence edge is put on it
+SPLIT_PAUSE = 0.30         # a card break needs this much silence, KM's rule
+MIN_CARD = 1.2             # no card on screen for less than this
+PACING_HOLE = 1.6          # a hole this long inside a read is a pacing flag, not a cut
+SD_NOISE, SD_DUR = '-32dB', 0.12   # KM's silencedetect constants
 PRIOR = 0.30              # how hard the story's own times pull a card onto a valley
 PRIOR_S = 0.80            # ... within this many seconds of the authored start
 RATE_TOLERANCE = 0.45     # a card whose span runs this far off the rate is suspect
@@ -243,6 +247,88 @@ def _ctc_card(story, words, idxs, logp, vocab, blank, t0, t1):
     if len(seen) != len(idxs):
         return None
     return starts, ends
+
+
+def pauses(voice, noise=SD_NOISE, dur=SD_DUR):
+    """Silence valleys by ffmpeg's own silencedetect, at the constants KM uses, so a
+    card break is measured the same way it is measured there: [(start, end)]."""
+    out = subprocess.run(['ffmpeg', '-hide_banner', '-nostats', '-i', voice, '-af',
+                          'silencedetect=noise=%s:d=%s' % (noise, dur), '-f', 'null', '-'],
+                         capture_output=True, text=True)
+    starts, ends, spans = [], [], []
+    for line in out.stderr.splitlines():
+        if 'silence_start:' in line:
+            starts.append(float(line.split('silence_start:')[1].split()[0]))
+        elif 'silence_end:' in line:
+            ends.append(float(line.split('silence_end:')[1].split()[0]))
+    for i, a in enumerate(starts):
+        b = ends[i] if i < len(ends) else a + dur
+        spans.append((a, b))
+    return spans
+
+
+def pacing(aligned, voice):
+    """What the pause structure says about the card plan: breaks that are too short to
+    be breaks, cards that are too short to be cards, and holes inside a read."""
+    pauses_ = pauses(voice)
+    notes = []
+    cards = aligned.cards
+    for i in range(len(cards) - 1):
+        a, b = cards[i], cards[i + 1]
+        if a['speech_end'] is None or b['speech_start'] is None:
+            continue
+        gap = b['speech_start'] - a['speech_end']
+        if gap < SPLIT_PAUSE:
+            notes.append(('split', i, gap,
+                          'cards %d and %d are %.2f s apart, under the %.2f s a card break '
+                          'needs' % (i + 1, i + 2, gap, SPLIT_PAUSE)))
+        if gap > PACING_HOLE:
+            notes.append(('hole', i, gap,
+                          '%.2f s of silence inside the read after card %d: a pacing flag, '
+                          'not a cut' % (gap, i + 1)))
+    for i, card in enumerate(cards):
+        if card['speech_start'] is None:
+            continue
+        if card['out'] - card['in'] < MIN_CARD:
+            notes.append(('floor', i, card['out'] - card['in'],
+                          'card %d is %.2f s on screen, under the %.1f s floor'
+                          % (i + 1, card['out'] - card['in'], MIN_CARD)))
+    return notes, pauses_
+
+
+def merge_short_breaks(story, aligned):
+    """A card break that is not a real pause is not a card break.
+
+    Two neighbouring cards of the same type, less than SPLIT_PAUSE apart, become one
+    card with the second one's lines as extra beats. Cards of different types are left
+    alone and reported by pacing(): merging a struck-line card into a law card would
+    throw away the strike, which is a design decision, not a mechanical one.
+    """
+    cards = story['cards']
+    out, i = [], 0
+    while i < len(cards):
+        card = cards[i]
+        while i + 1 < len(cards):
+            nxt = cards[i + 1]
+            if card.get('type') != nxt.get('type'):
+                break
+            if not (card.get('beats') and nxt.get('beats')):
+                break
+            a, b = aligned.cards[i], aligned.cards[i + 1]
+            if a['speech_end'] is None or b['speech_start'] is None:
+                break
+            gap = b['speech_start'] - a['speech_end']
+            if gap >= SPLIT_PAUSE and (card['out'] - card['in']) >= MIN_CARD:
+                break
+            card = dict(card)
+            card['beats'] = list(card['beats']) + list(nxt['beats'])
+            card['out'] = nxt['out']
+            cards[i] = card
+            i += 1
+        out.append(card)
+        i += 1
+    story['cards'] = out
+    return out
 
 
 def _dips(s, fps=100):

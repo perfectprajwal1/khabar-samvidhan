@@ -27,6 +27,7 @@ import os
 import sys
 
 from . import align as align_mod
+from . import visible as visible_mod
 from . import audio, compose, encode, frames, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
@@ -87,6 +88,11 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     if n < tl.frames:
         say('  run the same command again to finish the frames')
         return {'frames_pending': tl.frames - n}
+
+    problems = visible_mod.check(cards_dir, tl.fps)
+    if problems:
+        raise story_mod.StoryError('the frames do not move:\n  %s' % '\n  '.join(problems))
+    say('visible change: no freeze longer than %d frames' % visible_mod.MAX_FREEZE)
 
     say('sound')
     raw = os.path.join(out_dir, 'mix_raw.wav')

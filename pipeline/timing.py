@@ -110,6 +110,8 @@ class Timeline:
             from . import align as align_mod
             self.aligned = align_mod.align(story)
             apply_alignment(story, self.aligned)
+            # a card break that is not a real pause is not a card break
+            align_mod.merge_short_breaks(story, self.aligned)
         self.fps = story['fps']
         self.band = story['band']
         self.voice = story['voice']
