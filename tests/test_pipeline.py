@@ -528,23 +528,25 @@ def test_every_piece_sits_inside_the_column():
         assert compose.X + piece['x'] + piece['img'].width <= compose.COL
 
 
-def test_a_line_arrives_word_by_word_on_its_own_voice(tmp_path):
+def test_a_line_arrives_as_one_block_that_rises_and_then_stops(tmp_path):
+    """km-cloud's arrival: one block per line, 72 px up behind a bottom clip, 600 ms,
+    no scale, no blur, and nothing moves after it lands."""
     from pipeline import moves
     words = [{'text': 'एउटा', 'at': 0.5}, {'text': 'लाइन', 'at': 1.1}]
     path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0, 'beats': [
         line('एउटा लाइन', at=0.5, words=words)]})])
     tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
-    # one layer per word: it fades in on its own voice and then breathes, so no frame
-    # ever carries two copies of the same word
-    arriving = [l for l in layers if l.mode == 'breathe']
-    assert len(arriving) == 2
-    tins = sorted(l.tin for l in arriving)
-    assert tins == sorted(moves.word_entrances(words, tl.fps))
-    for tin, w in zip(tins, sorted(words, key=lambda w: w['at'])):
-        assert abs(tin - w['at']) <= 0.120
+    arriving = [l for l in layers if l.mode == 'rise']
+    assert len(arriving) == 1, 'one block per line, not one layer per word'
+    block = arriving[0]
+    assert block.frames == motion.RISE_FRAMES
+    assert block.curve == 'quint-out'
+    assert block.scale_from is None and block.blur_from is None, 'no scale, no blur'
+    assert abs(block.tin - 0.5) <= 0.120
+    assert block.tout == 13.0, 'the block does not end until the card does'
     seen = [(l.x, l.y, l.img.size) for l in layers]
-    assert len(seen) == len(set(seen)), 'a word is drawn twice on the same frame'
+    assert len(seen) == len(set(seen)), 'a line is drawn twice on the same frame'
 
 
 def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):
@@ -552,9 +554,8 @@ def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):
         line('एउटा लाइन', at=0.5)]})])
     tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
-    assert not [l for l in layers if l.mode == 'phrase' and l.frames == 4]
-    landed = [l for l in layers
-              if abs(l.tin - (0.5 - 3.0 / tl.fps)) < 1e-6 and l.mode != 'breathe']
+    # with no word times there is nothing to stagger: the line is one block either way
+    landed = [l for l in layers if l.mode == 'rise' and abs(l.tin - 0.5) <= 4.0 / tl.fps]
     assert len(landed) == 1, 'the whole line lands at once when the voice gave no word times'
 
 

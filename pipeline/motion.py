@@ -27,6 +27,9 @@ FPS = 30
 # change: measured on the rendered frames, 2% over 6 frames moved the picture by
 # 0.0014 mean absolute difference, which is under what reads as motion at phone size.
 # 3.5% over 10 frames measures 0.004, and every hold gets one every 0.4 s.
+RISE_PX = 72             # how far a block travels up on arrival (km-cloud, pk 12-17)
+RISE_FRAMES = 18         # 600 ms at 30 fps
+RISE_ALPHA = 1.6         # opacity is front-loaded: solid at 62.5% of the travel
 PULSE_SCALE = 0.05
 BREATHE_SCALE = 0.06     # a hold's continuous breath: peak scale change, 16-frame cycle
 
@@ -152,9 +155,6 @@ def draw(canvas, layer, t, fps=FPS):
         period = max(1e-3, (layer.frames or 16) / float(fps))
         u = (t - (layer.phase if layer.phase is not None else layer.tin)) / period
         k = 1.0 + BREATHE_SCALE * 0.5 * (1.0 - float(np.cos(2.0 * np.pi * u)))
-        # a word that arrives on a breathing layer fades in over the same five frames
-        # the entrance always used, so there is one copy of it and no pop
-        alpha = min(1.0, (dt * fps) / 5.0)
     elif layer.mode == 'count':
         idx = min(len(layer.images) - 1, max(0, int(dt * fps)))
         img = layer.images[idx]
@@ -162,6 +162,21 @@ def draw(canvas, layer, t, fps=FPS):
         progress = max(0.0, min(1.0, dt / ((layer.frames or 9) / float(fps))))
         w = max(1, int(round(img.width * progress)))
         img = img.crop((0, 0, w, img.height))
+    elif layer.mode == 'rise':
+        # the block rises 72 px from behind a clip that cuts its bottom edge, quint-out
+        # over 600 ms, and is solid by 62.5% of the travel. No scale, no blur, and
+        # nothing moves after it lands.
+        u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
+        e = ease(layer.curve or 'quint-out', u)
+        alpha = min(1.0, u * RISE_ALPHA)
+        dy = RISE_PX * (1.0 - e)
+        cut = int(round(img.height - dy))
+        if cut < img.height:
+            img = img.crop((0, 0, img.width, max(1, cut)))
+    elif layer.mode == 'fade':
+        # one arrival, then still: the word comes up over five frames and holds the
+        # same pixels in the same place for the rest of the card
+        alpha = min(1.0, (dt * fps) / 5.0)
     elif layer.mode in ('phrase', 'pop', 'stamp'):
         u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
         e = ease(layer.curve or ('expo-out' if layer.mode == 'phrase' else 'quint-out'), u)

@@ -22,6 +22,7 @@ import numpy as np
 
 from . import cards as C
 from . import moves
+from . import motion
 from .motion import Layer, band_check
 from .story import StoryError
 
@@ -175,7 +176,8 @@ class Composer:
         if not text:
             return
         self.add(C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w),
-                 X, KICKER_Y, tin, tout, mode='phrase', frames=10)
+                 X, KICKER_Y, tin, tout, mode='rise', frames=motion.RISE_FRAMES,
+                 curve='quint-out')
 
     def ghost_numeral(self, tin, tout):
         """The article number, 760 px of ink, 6% cream, bleeding off the corner and
@@ -202,35 +204,16 @@ class Composer:
 
     def add_words(self, img, lines, size, weight, top, box, times, start, end, card_in,
                   fallback_move, lead=None):
-        """Bring a line in word by word, each on its own voice.
+        """A line arrives as one block, not word by word.
 
-        When the voice gave every word a time, the line is drawn as one image and then
-        cut into its words, so the layout is exactly the layout the reel already had and
-        only the arrival changes. Without word times - a story with no take, or a word
-        list that cannot be reconciled with the drawn text - the line lands as one block,
-        which is what the reel did before.
+        It rises 72 px from behind a clip on its bottom edge over 600 ms, quint-out,
+        and is solid by 62.5% of the travel. No scale, no blur, and nothing moves after
+        it lands. This is km-cloud's arrival, chosen by pk on 2026-12-17; it replaced
+        the word-by-word entrance and the breathing hold that came before it.
         """
-        want = sum(len(l.split()) for l in lines)
-        if not times or len(times) != want:
-            self.layers.append(moves.apply(Layer(img, X, top, start, end), fallback_move))
-            self.breathe(img, X, top, start, end)
-            return start
-        pieces = word_pieces(img, lines, size, weight, box, lead)
-        if len(pieces) != want:
-            self.layers.append(moves.apply(Layer(img, X, top, start, end), fallback_move))
-            self.breathe(img, X, top, start, end)
-            return start
-        cx, cy = img.width / 2.0, img.height / 2.0
-        tins = [max(float(card_in), start, t)
-                for t in moves.word_entrances(times, self.fps)]
-        phase = min(tins)
-        for piece, tin in zip(pieces, tins):
-            # one layer per word: it fades in on its own voice and breathes from 1.00
-            # about the line's centre. There is never a second copy of the same pixels
-            # on the frame, which is what the static entrance layer used to leave behind.
-            self.breathe(piece['img'], X + piece['x'], top + piece['y'], tin, end,
-                         anchor=(cx - piece['x'], cy - piece['y']), phase=tin)
-        return max(tins) if tins else start
+        self.layers.append(Layer(img, X, top, start, end, mode='rise',
+                                 frames=motion.RISE_FRAMES, curve='quint-out'))
+        return start
 
     def last_word_time(self, unit, start, card_in):
         """When the last word of a line has started arriving: the point a line's breath
@@ -278,7 +261,8 @@ class Composer:
         source = card.get('source') or self.article.get('citation')
         if source:
             layer = Layer(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
-                          X, self.band - 76, card['in'], card['out'])
+                          X, self.band - 76, card['in'], card['out'],
+                          mode='rise', frames=motion.RISE_FRAMES, curve='quint-out')
             self.layers.append(moves.apply(layer, 'source_fade'))
 
     def fee(self, card):
@@ -431,17 +415,18 @@ class Composer:
         y = int(self.band * 0.5) - 190
         if top:
             self.add(C.text_img([(top, 34, 'b', C.DIM, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y, card['in'], card['out'], mode='phrase')
+                     self.L.cx, y, card['in'], card['out'], mode='rise',
+                     frames=motion.RISE_FRAMES, curve='quint-out')
         if number:
             self.add(C.text_img([(number, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
-                     self.L.cx, y + 70, card['in'], card['out'], mode='phrase')
+                     self.L.cx, y + 70, card['in'], card['out'], mode='rise',
+                     frames=motion.RISE_FRAMES, curve='quint-out')
         if heading:
-            layer = Layer(C.text_img([(heading, 96, 'xb', C.PAPER, 0)], align='center',
-                                     width=self.L.cx_w), self.L.cx, y + 200,
-                          card['in'], card['out'])
-            self.layers.append(moves.apply(layer, 'stamp_land'))
-            self.breathe(layer.img, self.L.cx, y + 200, card['in'] + 12.0 / self.fps,
-                         card['out'])
+            self.layers.append(Layer(C.text_img([(heading, 96, 'xb', C.PAPER, 0)],
+                                                align='center', width=self.L.cx_w),
+                                     self.L.cx, y + 200, card['in'], card['out'],
+                                     mode='rise', frames=motion.RISE_FRAMES,
+                                     curve='quint-out'))
 
 
 BUILDERS = {
