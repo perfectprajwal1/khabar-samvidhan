@@ -104,6 +104,15 @@ def apply_alignment(story, aligned):
             card['in'] = aligned_card['in']
             card['out'] = aligned_card['out']
             card['window_source'] = 'authored'
+    # 2026-12-17 (pk via main): a card never runs past the next card's opening. The lead stays at
+    # 120 ms because that is the rule that fixed the sync; when a pause is too short for both the
+    # 350 ms tail and the next lead, the tail gives way, not the lead. A card that sits behind the
+    # next one is a card nobody sees.
+    for ci in range(len(story['cards']) - 1):
+        this_card, next_card = story['cards'][ci], story['cards'][ci + 1]
+        if float(this_card['out']) > float(next_card['in']):
+            this_card['out'] = round(float(next_card['in']), 3)
+            this_card['tail_clamped'] = True
     sound = story.get('sound') or {}
     hits = sorted(sound.get('hits') or [], key=lambda h: h['at'])
     # a hit keeps its place relative to the event it was written against. Hits written
