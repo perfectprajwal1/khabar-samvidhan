@@ -35,7 +35,8 @@ CAP = COL
 # Three sizes for the lines of a card, and no more: a story line, the law, and the red
 # key line. The law is the point of the reel, so it is larger than a story line, and the
 # red line that carries the promise is the largest thing on screen.
-STORY, LAW, RED_SIZE = 110, 135, 218
+STORY, LAW, RED_SIZE = 110, 135, 200
+MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
 UNIT_SIZE = 84
 FLOOR = 44
@@ -183,7 +184,12 @@ class Composer:
         top = min(top, self.band - h - 40)
         floor_y = KICKER_Y + 70
         if h > self.band - floor_y - 40:
-            floor_y = 12      # the block needs the whole band; the card drops its kicker
+            # too tall to sit under the kicker: start below the channel mark instead, so
+            # the mark stays on every card (pk, 2026-12-17). Only if it cannot fit even
+            # there does the card give up the whole band.
+            floor_y = MARK_CLEAR
+        if h > self.band - floor_y - 40:
+            floor_y = 12
         top = max(floor_y, top)
         return img, top, size, lines, box, lead
 
@@ -245,8 +251,9 @@ class Composer:
         """A spoken beat: one block, one masked rise, then still.
 
         The block stays on screen until the next one is four frames into its own rise:
-        it dims to 35% and drifts up 24 px the moment its own words are done, so the
-        frame is never empty between two lines (pk, 2026-12-17)."""
+        it dims to 50% and drifts up 24 px the moment its own words are done, so the
+        frame is never empty between two lines (pk, 2026-12-17: 35% read as empty on the
+        dark ground, 50% is the floor)."""
         img, top, size, lines, box, lead = self.block(beat['text'], beat.get('size') or tier,
                                                      y=beat.get('y'), colour=colour,
                                                      weight=weight, max_lines=max_lines)
@@ -264,7 +271,7 @@ class Composer:
         if next_start is not None:
             words = beat.get('words') or []
             said = max([w['end'] for w in words] or [start + 1.2])
-            layer.dim, layer.dim_from = 0.35, min(said, next_start)
+            layer.dim, layer.dim_from = 0.50, min(said, next_start)
             layer.hold_to, layer.drift = next_start, -24.0
         self.layers.append(layer)
         return start
@@ -324,7 +331,8 @@ class Composer:
                             colour=colour, max_lines=3 if red else 2,
                             fallback_move=beat.get('move')
                             or ('clip_reveal' if i == 0 else 'rise_settle'),
-                            next_start=(beats[i + 1][1] if i + 1 < len(beats) else None),
+                            next_start=(beats[i + 1][1] if i + 1 < len(beats)
+                                        else self._next_card_beat_start(card)),
                             card_out=card['out'])
         source = card.get('source') or self.article.get('citation')
         if source:
@@ -514,9 +522,7 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
-        # a card whose red block needs the whole band has no room for the mark: the block
-        # starts at y=12 and would run straight through it
-        if not card.get('full_frame') and not comp._band_is_full(card.get('beats') or []):
+        if not card.get('full_frame'):
             # the mark is pinned: fixed pixels, drawn over the card, never part of the
             # ground the camera resamples
             mark, mx, my = C.mark()
