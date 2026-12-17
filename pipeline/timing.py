@@ -17,6 +17,11 @@ from pathlib import Path
 from . import story as story_mod
 
 WORD_GAP = 0.040          # the gap between the words of one line, in seconds
+# 2026-12-17 (pk via main): km-cloud's card formula, measured against our voice. The word
+# arrival is centred on its own spoken start instead of leading it.
+CARD_LEAD = 0.120         # card in = first spoken word - 120 ms
+CARD_TAIL = 0.350         # card out = last spoken word end + 350 ms
+CARD_FLOOR = 1.600        # no card is shorter than this
 
 
 class TimelineError(story_mod.StoryError):
@@ -81,8 +86,24 @@ def apply_alignment(story, aligned):
                     moves.append((float(item['at']), float(unit['at'])))
                     item['at'] = unit['at']
                     break
-        card['in'] = aligned_card['in']
-        card['out'] = aligned_card['out']
+        # 2026-12-17 (pk via main): the card's window is the voice's, not the story's. In is the
+        # first spoken word less 120 ms, out is the last spoken word end plus 350 ms, and a card
+        # is never shorter than 1600 ms. Where the aligner measured nothing the authored window
+        # still wins and the sync table says so.
+        spoken = [u for u in aligned_card['units'] if u.get('words')]
+        if spoken:
+            first = float(spoken[0]['words'][0]['start'])
+            last = float(spoken[-1]['words'][-1]['end'])
+            start, end = first - CARD_LEAD, last + CARD_TAIL
+            if end - start < CARD_FLOOR:
+                end = start + CARD_FLOOR
+            card['in'] = round(max(0.0, start), 3)
+            card['out'] = round(end, 3)
+            card['window_source'] = 'voice'
+        else:
+            card['in'] = aligned_card['in']
+            card['out'] = aligned_card['out']
+            card['window_source'] = 'authored'
     sound = story.get('sound') or {}
     hits = sorted(sound.get('hits') or [], key=lambda h: h['at'])
     # a hit keeps its place relative to the event it was written against. Hits written

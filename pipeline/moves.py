@@ -70,7 +70,8 @@ ASSIGNMENT = {
 }
 
 PULSE_EVERY = 12     # frames between ambient pulses inside a long hold
-WORD_LEAD = 1        # a word starts arriving this many frames before its own voice
+WORD_LEAD = 2        # a word starts arriving this many frames before its own voice, so the
+                     # 4-frame arrival completes 2 frames after it and the bias is zero-mean
 WORD_MERGE = 2       # entrances this close are one movement, not two
 MAX_WORD_DRIFT = 0.120   # the word gate: never further than this from its own voice
 
