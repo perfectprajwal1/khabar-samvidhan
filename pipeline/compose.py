@@ -257,22 +257,22 @@ class Composer:
         img, top, size, lines, box, lead = self.block(beat['text'], beat.get('size') or tier,
                                                      y=beat.get('y'), colour=colour,
                                                      weight=weight, max_lines=max_lines)
-        # the line stays on screen through the pause after its own words: it dims and
-        # waits until the next line is four frames into its own rise, so no frame of a
-        # card is ever empty (pk, 2026-12-17)
+        # the line stays on screen through the pause after its own words: it dims to 50%
+        # and holds, then lifts and fades out over the four frames before the next line
+        # starts, so it is gone on the frame the next line lands and two lines of type are
+        # never on the same anchor (pk, 2026-12-17)
+        out_frames = 4.0 / self.fps
         if next_start is None:
             tout = end
         else:
-            # it lives into the next card, four frames past the next line's own start:
-            # the card boundary is not a place where the frame may go empty
-            tout = next_start + 4.0 / self.fps
+            tout = next_start
         layer = Layer(img, X, top, start, tout, mode='rise',
                       frames=motion.RISE_FRAMES, curve='quint-out')
         if next_start is not None:
             words = beat.get('words') or []
             said = max([w['end'] for w in words] or [start + 1.2])
-            layer.dim, layer.dim_from = 0.50, min(said, next_start)
-            layer.hold_to, layer.drift = next_start, -24.0
+            layer.dim, layer.dim_from = 0.50, min(said, next_start - out_frames)
+            layer.hold_to, layer.drift = next_start - out_frames, -24.0
         self.layers.append(layer)
         return start
 
@@ -288,7 +288,10 @@ class Composer:
         for nxt in cards[i + 1:]:
             beats = nxt.get('beats') or []
             if beats:
-                return float(beats[0]['at'])
+                # the next card's own line starts rising at the card's in, which can be
+                # before its first beat: this card's last line must be gone by then, so
+                # two blocks of type are never on the same anchor (pk, 2026-12-17)
+                return min(float(nxt['in']), float(beats[0]['at']))
         return None
 
     def _band_is_full(self, beats):

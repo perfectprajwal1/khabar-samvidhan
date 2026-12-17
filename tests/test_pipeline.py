@@ -608,3 +608,19 @@ def test_a_punctuation_token_arrives_with_the_word_before_it():
     out = align_mod.drawn_words('पाउने हक हुनेछ ।', spoken)
     assert len(out) == 4
     assert out[3]['at'] == out[2]['at']
+
+
+def test_no_two_lines_of_type_are_ever_on_the_same_anchor():
+    # a line that dims and waits must be gone on the frame the next line starts, or the
+    # two blocks are drawn on top of each other (pk, 2026-12-17)
+    tl = timing.build(STORY)
+    comp, layers = compose.build(tl.story, tl)
+    outgoing = [l for l in layers if l.dim is not None]
+    assert outgoing
+    for line_out in outgoing:
+        following = [m.tin for m in layers
+                     if m is not line_out and not m.bleed and m.mode == 'rise'
+                     and m.tin >= line_out.dim_from - 1e-6
+                     and m.tin < line_out.tout + 1.0]
+        if following:
+            assert min(following) >= line_out.tout - 1e-6, (line_out.tin, line_out.tout, following)
