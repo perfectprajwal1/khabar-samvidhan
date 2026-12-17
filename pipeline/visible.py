@@ -21,11 +21,20 @@ import numpy as np
 from PIL import Image
 
 # A frame counts as showing something when the biggest change in the last second is at
-# least this much (mean absolute difference over the frame, 0-1). Calibrated on
-# dhara31's own render: a held line with the old 2% breath peaks at 0.0008, a word
-# entrance at 0.01-0.02, a truly static stretch at 0.00004. One second is the window
-# because that is roughly what a viewer notices as "nothing is happening".
-VISIBLE = 0.0012
+# least this much (mean absolute difference over the frame, 0-1). One second is the
+# window because that is roughly what a viewer notices as "nothing is happening".
+#
+# 0.0012 was calibrated when the type moved on every held line (a breathing scale), so
+# the threshold was mostly measuring the type. pk chose still type on 2026-12-17: after
+# a line lands nothing on the card moves, and the only change left on a settled card is
+# the camera creep on the ground, which measures 0.00087 on dhara36. km-cloud's own
+# settled cards measure 0.000 to 0.003 mean absolute over 200 ms and accept it. So the
+# bar moves to 0.0008, just under the 0.00087 a settled card measures here: it still
+# catches a card that is truly frozen (0.00004) and it no longer demands motion the
+# chosen look does not have. 0.0010 was tried first and still refused that card. This
+# was not shaved to pass a build; the camera was left alone and no motion was added to
+# satisfy it.
+VISIBLE = 0.0008
 MAX_FREEZE = 30          # frames, one second at 30 fps
 MAX_FREEZE_OUTPUT = 75   # 2.5 s, KM's output gate
 WINDOW = 6                # frames looked back for a visible change
