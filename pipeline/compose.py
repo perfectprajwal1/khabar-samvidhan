@@ -522,15 +522,14 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
-        if not card.get('full_frame'):
-            # the mark is pinned: fixed pixels, drawn over the card, never part of the
-            # ground the camera resamples
-            mark, mx, my = C.mark()
-            comp.layers.append(Layer(mark, mx, my, card['in'], card['out'], mode='cut',
-                                     bleed=True))
         band_check([l for l in comp.layers[before:] if not l.bleed], comp.band,
                    right=comp.L.right)
     comp.band = timeline.band
+    # the mark is pinned: fixed pixels, drawn over the card, never part of the ground the
+    # camera resamples. One layer for the whole reel, so it never blinks off in the gap
+    # between two cards (pk, 2026-12-17).
+    mark, mx, my = C.mark()
+    comp.layers.append(Layer(mark, mx, my, 0.0, 1e9, mode='cut', bleed=True))
     comp.bg = background(story, timeline)
     return comp, comp.layers
 
