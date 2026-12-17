@@ -1,0 +1,283 @@
+{
+  "id": "dhara36",
+  "title": "धारा ३६ - खाद्य सम्बन्धी हक",
+  "voice": "voice.ogg",
+  "voice_end": 30.12,
+  "fps": 30,
+  "band": 960,
+  "article": {
+    "number": "धारा ३६",
+    "ghost": "३६",
+    "heading": "खाद्य सम्बन्धी हक",
+    "citation": "नेपालको संविधान · भाग ३ · धारा ३६(१)"
+  },
+  "cards": [
+    {
+      "type": "phrase",
+      "in": 0.11,
+      "out": 4.04,
+      "beats": [
+        {
+          "text": "घरको चामल सकियो, अनि",
+          "at": 0.24,
+          "move": "hero_slam"
+        },
+        {
+          "text": "उसले ऋण गर्नुपर्यो ।",
+          "at": 2.08,
+          "move": "rise_settle"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle"
+      }
+    },
+    {
+      "type": "phrase",
+      "in": 4.26,
+      "out": 7.55,
+      "beats": [
+        {
+          "text": "हामी भन्छौं,",
+          "at": 4.39,
+          "move": "hero_slam"
+        },
+        {
+          "text": "खाना आफ्नै कमाइको कुरा हो ।",
+          "at": 5.39,
+          "move": "rise_settle"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle"
+      }
+    },
+    {
+      "type": "law",
+      "in": 7.84,
+      "out": 12.75,
+      "beats": [
+        {
+          "text": "धारा ३६ भन्छ,",
+          "at": 7.97,
+          "move": "clip_reveal"
+        },
+        {
+          "text": "प्रत्येक नागरिकलाई",
+          "at": 9.58,
+          "move": "rise_settle"
+        },
+        {
+          "text": "खाद्य सम्बन्धी हक हुनेछ ।",
+          "at": 10.83,
+          "tone": "red",
+          "move": "word_chain"
+        }
+      ],
+      "kicker": "धारा ३६(१)",
+      "source": "नेपालको संविधान · भाग ३ · धारा ३६(१)",
+      "director": {
+        "why": "type law from the text; red on \"खाद्य सम्बन्धी हक हुनेछ ।\" (closed lexicon); moves: clip_reveal, rise_settle, word_chain"
+      }
+    },
+    {
+      "type": "phrase",
+      "in": 13.11,
+      "out": 16.34,
+      "beats": [
+        {
+          "text": "भात पस्किने बेला पनि",
+          "at": 13.24,
+          "move": "hero_slam"
+        },
+        {
+          "text": "तपाईंसँग संविधान छ ।",
+          "at": 14.6,
+          "move": "rise_settle"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle"
+      }
+    },
+    {
+      "type": "phrase",
+      "in": 17.01,
+      "out": 21.41,
+      "beats": [
+        {
+          "text": "भोकले ज्यान जाने अवस्थाबाट",
+          "at": 17.14,
+          "move": "hero_slam"
+        },
+        {
+          "text": "जोगाउने हक पनि",
+          "at": 19.0,
+          "tone": "red",
+          "move": "stamp_land"
+        },
+        {
+          "text": "त्यही धारामा छ ।",
+          "at": 19.98,
+          "move": "word_chain"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; red on \"जोगाउने हक पनि\" (closed lexicon); moves: hero_slam, stamp_land, word_chain"
+      }
+    },
+    {
+      "type": "phrase",
+      "in": 21.81,
+      "out": 25.18,
+      "beats": [
+        {
+          "text": "भोकमरीमा राज्यले जोगाउनुपर्छ",
+          "at": 21.94,
+          "move": "hero_slam"
+        },
+        {
+          "text": "भन्ने कानुन हो ।",
+          "at": 23.85,
+          "move": "rise_settle"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; moves: hero_slam, rise_settle"
+      }
+    },
+    {
+      "type": "phrase",
+      "in": 25.68,
+      "out": 30.32,
+      "beats": [
+        {
+          "text": "कोही भोकै बस्न लाग्दा भन्नु,",
+          "at": 25.81,
+          "move": "hero_slam"
+        },
+        {
+          "text": "धारा ३६ ले खाना हक",
+          "at": 27.8,
+          "tone": "red",
+          "move": "rise_settle"
+        },
+        {
+          "text": "भनेको छ ।",
+          "at": 29.23,
+          "move": "word_chain"
+        }
+      ],
+      "director": {
+        "why": "type phrase from the text; red on \"धारा ३६ ले खाना हक\" (closed lexicon); moves: hero_slam, rise_settle, word_chain"
+      }
+    },
+    {
+      "type": "end",
+      "in": 30.32,
+      "out": 31.52,
+      "full_frame": true,
+      "scrim": 130,
+      "director": {
+        "why": "type end from the text; full frame: opens on the turn or is the end card"
+      }
+    }
+  ],
+  "sound": {
+    "hits": [
+      {
+        "kind": "whoosh",
+        "at": 0.11,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 4.26,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 7.84,
+        "gain": 0.22
+      },
+      {
+        "kind": "keytick",
+        "at": 10.83,
+        "gain": 0.04
+      },
+      {
+        "kind": "whoosh",
+        "at": 13.11,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 17.01,
+        "gain": 0.22
+      },
+      {
+        "kind": "keytick",
+        "at": 19.0,
+        "gain": 0.04
+      },
+      {
+        "kind": "whoosh",
+        "at": 21.81,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 25.68,
+        "gain": 0.22
+      },
+      {
+        "kind": "keytick",
+        "at": 27.8,
+        "gain": 0.04
+      },
+      {
+        "kind": "whoosh",
+        "at": 30.32,
+        "gain": 0.22
+      },
+      {
+        "kind": "subdrop",
+        "at": 30.32,
+        "gain": 0.4
+      }
+    ],
+    "lifts": [
+      [
+        0.34,
+        1.98
+      ],
+      [
+        4.49,
+        5.29
+      ],
+      [
+        8.07,
+        9.48
+      ],
+      [
+        13.34,
+        14.5
+      ],
+      [
+        22.04,
+        23.75
+      ]
+    ],
+    "gaps": [
+      [
+        30.12,
+        30.32
+      ]
+    ]
+  },
+  "path": "stories/dhara36/story.json",
+  "dir": "stories/dhara36",
+  "director": {
+    "rules": "card type, red word, moves, full frame, sound and pacing"
+  }
+}
