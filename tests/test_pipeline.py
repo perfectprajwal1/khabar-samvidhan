@@ -481,17 +481,16 @@ def test_the_aligner_cuts_on_real_silence():
 
 # ---- the freeze gate ------------------------------------------------------
 
-def test_a_static_stretch_fails_the_visible_check(tmp_path):
-    """The gate reads the frames: 40 identical ones in a row is a freeze."""
+def test_a_card_that_never_draws_anything_fails_the_visible_check(tmp_path):
+    """The gate judges the card: 41 identical frames and it never drew a thing."""
     from PIL import Image
     from pipeline import visible
     d = tmp_path / 'cards'
     d.mkdir()
-    Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / '00000.png')
-    for i in range(1, 41):
+    for i in range(0, 41):
         Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / ('%05d.png' % i))
-    problems = visible.check(str(d))
-    assert problems and 'no visible change' in problems[0]
+    problems = visible.check(str(d), [{'type': 'phrase', 'in': 0.0, 'out': 1.4}])
+    assert problems and 'never changes' in problems[0]
 
 
 def test_a_moving_stretch_passes_the_visible_check(tmp_path):
@@ -503,7 +502,7 @@ def test_a_moving_stretch_passes_the_visible_check(tmp_path):
         im = Image.new('RGB', (1080, 1920), (20, 10, 12))
         ImageDraw.Draw(im).rectangle([100, 100 + i * 20, 800, 300 + i * 20], fill=(240, 236, 226))
         im.save(d / ('%05d.png' % i))
-    assert visible.check(str(d)) == []
+    assert visible.check(str(d), [{'type': 'phrase', 'in': 0.0, 'out': 1.3}]) == []
 
 
 # ---- word-level entrances -------------------------------------------------

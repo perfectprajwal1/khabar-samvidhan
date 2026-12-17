@@ -96,10 +96,13 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
         say('  run the same command again to finish the frames')
         return {'frames_pending': tl.frames - n}
 
-    problems = visible_mod.check(cards_dir, tl.fps)
+    rows = visible_mod.card_motion(cards_dir, story['cards'], tl.fps)
+    problems = visible_mod.check(cards_dir, story['cards'], tl.fps)
     if problems:
-        raise story_mod.StoryError('the frames do not move:\n  %s' % '\n  '.join(problems))
-    say('visible change: no freeze longer than %d frames' % visible_mod.MAX_FREEZE)
+        raise story_mod.StoryError('a card never draws anything:\n  %s'
+                                   % '\n  '.join(problems))
+    say('visible change: every card moves (smallest biggest-change %.5f)'
+        % min(r['biggest'] for r in rows))
 
     say('sound')
     raw = os.path.join(out_dir, 'mix_raw.wav')

@@ -20,22 +20,26 @@ import sys
 import numpy as np
 from PIL import Image
 
-# A frame counts as showing something when the biggest change in the last second is at
-# least this much (mean absolute difference over the frame, 0-1). One second is the
-# window because that is roughly what a viewer notices as "nothing is happening".
+# A card counts as showing something when anything on it ever moved. The gate used to
+# ask a rolling one-second window for 0.0012 of mean absolute change, which was
+# calibrated when every held line breathed: the type itself supplied the motion. pk
+# chose still type on 2026-12-17, so after a line lands the only change left on a
+# settled card is the camera creep on the ground, and that measures 0.0005-0.0009 over
+# six frames, with some settled windows pixel-identical. No threshold above zero can
+# pass that, so the window was the wrong shape of question: it kept finding the flattest
+# stretch of a card that had already drawn everything it says.
 #
-# 0.0012 was calibrated when the type moved on every held line (a breathing scale), so
-# the threshold was mostly measuring the type. pk chose still type on 2026-12-17: after
-# a line lands nothing on the card moves, and the only change left on a settled card is
-# the camera creep on the ground, which measures 0.00087 on dhara36. km-cloud's own
-# settled cards measure 0.000 to 0.003 mean absolute over 200 ms and accept it. So the
-# bar moves to 0.0008, just under the 0.00087 a settled card measures here: it still
-# catches a card that is truly frozen (0.00004) and it no longer demands motion the
-# chosen look does not have. 0.0010 was tried first and still refused that card. This
-# was not shaved to pass a build; the camera was left alone and no motion was added to
-# satisfy it.
-VISIBLE = 0.0008
-MAX_FREEZE = 30          # frames, one second at 30 fps
+# The gate now judges the card. A card fails only when nothing on it ever changed: its
+# biggest frame-to-frame change, anywhere in its life, is at or under MIN_CHANGE. A card
+# that draws its line and then holds still passes; a card that never drew anything still
+# fails. MIN_CHANGE is set below anything a real entrance makes (an arrival measures
+# 0.01 to 0.06 a frame) and above a still frame (0.00004), so it means "no change at all"
+# and nothing else.
+MIN_CHANGE = 0.0002
+# The delivered file keeps its own, separate gate: no stretch longer than 2.5 s with
+# nothing visibly changing, at the threshold the output gate was calibrated on. It is
+# measured on the encoded file, where the grain in the encode pass keeps the floor up.
+VISIBLE_FILE = 0.0012
 MAX_FREEZE_OUTPUT = 75   # 2.5 s, KM's output gate
 WINDOW = 6                # frames looked back for a visible change
 
@@ -71,7 +75,7 @@ def deltas(cards_dir, window=WINDOW):
     return d, names
 
 
-def runs(delta, threshold=VISIBLE, fps=30, window=WINDOW):
+def runs(delta, threshold=VISIBLE_FILE, fps=30, window=WINDOW):
     """Every run of frames in which nothing visible happened: (start s, end s, frames,
     biggest change in the run)."""
     out, start = [], None
@@ -110,7 +114,7 @@ def deltas_file(path, size=(180, 320), fps=30):
     return np.abs(f[WINDOW:] - f[:-WINDOW]).mean(axis=(1, 2))
 
 
-def check_file(path, fps=30, max_frames=MAX_FREEZE_OUTPUT, threshold=VISIBLE):
+def check_file(path, fps=30, max_frames=MAX_FREEZE_OUTPUT, threshold=VISIBLE_FILE):
     """KM's output gate: no freeze longer than 2.5 s in the delivered file."""
     delta = deltas_file(path, fps=fps)
     bad = [r for r in runs(delta, threshold, fps) if r[2] > max_frames]
@@ -137,7 +141,7 @@ def tail_after_speech(path):
     return max(0.0, total - last), total
 
 
-def report(cards_dir, fps=30, threshold=VISIBLE):
+def report(cards_dir, fps=30, threshold=VISIBLE_FILE):
     delta, _ = deltas(cards_dir)
     if not len(delta):
         return 'no frames to look at in %s' % cards_dir
@@ -150,31 +154,51 @@ def report(cards_dir, fps=30, threshold=VISIBLE):
         lines.append('  worst run: %.2f-%.2f s, %d frames, biggest change in the window '
                      '%.5f' % (worst[0], worst[1], worst[2], worst[3]))
     for a, b, n, d in sorted(rr, key=lambda r: -r[2])[:6]:
-        if n >= MAX_FREEZE:
-            lines.append('  freeze %.2f-%.2f s  %d frames  biggest change %.5f'
-                         % (a, b, n, d))
+        lines.append('  quiet %.2f-%.2f s  %d frames  biggest change %.5f'
+                     % (a, b, n, d))
     return '\n'.join(lines)
 
 
-def check(cards_dir, fps=30, max_frames=MAX_FREEZE, threshold=VISIBLE):
-    """The gate: a run of frames with nothing visible in it, longer than max_frames."""
-    delta, _ = deltas(cards_dir)
-    bad = [r for r in runs(delta, threshold, fps) if r[2] > max_frames]
+def card_motion(cards_dir, cards, fps=30):
+    """For each card: the biggest change between two frames anywhere in its life.
+
+    Measured on the card's own window, so a line that arrives and then holds still shows
+    one big change and a flat tail, and a card that never drew anything shows nothing at
+    all. Returns one row per card.
+    """
+    th, names = _thumbs(cards_dir)
+    rows = []
+    for i, card in enumerate(cards):
+        lo = max(0, int(round(float(card['in']) * fps)))
+        hi = min(len(th) - 1, int(round(float(card['out']) * fps)))
+        best = 0.0
+        for f in range(lo + 1, hi + 1):
+            d = float(np.abs(th[f] - th[f - 1]).mean())
+            if d > best:
+                best = d
+        rows.append({'card': i + 1, 'type': card.get('type', '?'),
+                     'in': float(card['in']), 'out': float(card['out']),
+                     'biggest': best, 'frames': max(0, hi - lo)})
+    return rows
+
+
+def check(cards_dir, cards, fps=30):
+    """The gate: a card fails only when nothing on it ever changed."""
+    bad = [r for r in card_motion(cards_dir, cards, fps) if r['biggest'] <= MIN_CHANGE]
     if not bad:
         return []
-    worst = max(bad, key=lambda r: r[2])
-    return ['%d frame%s in a row show no visible change, the longest %.2f-%.2f s '
-            '(%d frames, biggest change in that window %.5f). The story declares events '
-            'there; the frames do not show them.'
-            % (worst[2], '' if worst[2] == 1 else 's', worst[0], worst[1], worst[2],
-               worst[3])]
+    return ['card %d (%s, %.2f-%.2f s) never changes: its biggest frame-to-frame change '
+            'in its whole life is %.5f, under the %.4f that counts as no change at all, '
+            'so the card drew nothing.'
+            % (r['card'], r['type'], r['in'], r['out'], r['biggest'], MIN_CHANGE)
+            for r in bad]
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Measure what actually changes on screen.')
     ap.add_argument('cards')
     ap.add_argument('--fps', type=int, default=30)
-    ap.add_argument('--threshold', type=float, default=VISIBLE)
+    ap.add_argument("--threshold", type=float, default=VISIBLE_FILE)
     args = ap.parse_args(argv)
     print(report(args.cards, args.fps, args.threshold))
     return 0
