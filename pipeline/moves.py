@@ -70,6 +70,7 @@ ASSIGNMENT = {
 }
 
 PULSE_EVERY = 12     # frames between ambient pulses inside a long hold
+BEAT_LEAD = 0.120    # a line starts this long before its own first spoken word (the card's lead)
 WORD_LEAD = 2        # a word starts arriving this many frames before its own voice, so the
                      # 4-frame arrival completes 2 frames after it and the bias is zero-mean
 WORD_MERGE = 2       # entrances this close are one movement, not two
@@ -120,11 +121,18 @@ def entrance(card_type, index):
 
 
 def beat_windows(card, fps):
-    """A beat starts 3 frames before its voice and leaves 4 frames before the next."""
+    """A beat starts BEAT_LEAD before its own first spoken word and leaves 4 frames before the next.
+
+    2026-12-17 (pk via main): a line's entrance comes from its own first spoken word, with the same
+    120 ms lead the card uses, not from 3 frames of an authored number. Where two lines share a card
+    each lands on its own words, so the card no longer opens and then shows the rest of its lines
+    early. The card's own opening still wins where it is later, which only happens on a card the
+    aligner merged.
+    """
     beats = card.get('beats') or []
     out = []
     for i, beat in enumerate(beats):
-        start = max(card['in'], beat['at'] - 3.0 / fps)
+        start = max(card['in'], beat['at'] - BEAT_LEAD)
         end = beats[i + 1]['at'] - 4.0 / fps if i + 1 < len(beats) else card['out']
         out.append((beat, start, max(start + 1.0 / fps, end)))
     return out
