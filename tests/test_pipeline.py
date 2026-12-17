@@ -433,10 +433,11 @@ def test_the_mark_sits_at_the_same_pixels_on_every_card():
 
 
 def test_no_line_of_type_passes_the_right_margin():
-    size, lines = compose.fit_block('संविधानको धारा ३१ ले', compose.NORMAL)
+    # a line too wide for the column steps the size down instead of running past it
+    size, lines = compose.fit_block('संविधानको धारा ३१ ले शिक्षा सम्बन्धी हक', 300)
     widest = max(compose.C.fnt(size, 'xb').getlength(l) for l in lines)
     assert widest <= compose.CAP
-    assert size < compose.NORMAL      # it steps the size down rather than breaking
+    assert size < 300
 
 
 def test_a_red_beat_on_a_law_card_is_drawn_red(tmp_path):
@@ -520,11 +521,12 @@ def test_the_words_reassemble_into_the_line_they_were_cut_from():
 
 
 def test_every_piece_sits_inside_the_column():
-    size, _ = compose.fit_block('एउटा लाइन दुई लाइन', compose.NORMAL)
-    img, lines, box, lead = compose.layout('एउटा लाइन दुई लाइन', size, 'xb',
-                                           compose.C.PAPER, 2)
+    text = 'एउटा लाइन दुई लाइन'
+    size, _ = compose.fit_block(text, compose.STORY)
+    img, lines, box, lead = compose.layout(text, size, 'xb', compose.C.PAPER, 2)
+    right_edge = compose.X + compose.COL
     for piece in compose.word_pieces(img, lines, size, 'xb', box, lead):
-        assert compose.X + piece['x'] + piece['img'].width <= compose.COL
+        assert compose.X + piece['x'] + piece['img'].width <= right_edge
 
 
 def test_a_line_arrives_as_one_block_that_rises_and_then_stops(tmp_path):

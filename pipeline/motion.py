@@ -75,7 +75,7 @@ class Layer:
 
     __slots__ = ('img', 'x', 'y', 'tin', 'tout', 'mode', 'frames', 'grow', 'anchor',
                  'bleed', 'images', 'slide', 'scale_from', 'blur_from', 'clip_edge',
-                 'tint', 'curve', 'phase')
+                 'tint', 'curve', 'phase', 'dim', 'dim_from', 'hold_to', 'drift')
 
     def __init__(self, img, x, y, tin, tout=999.0, mode='phrase', frames=None,
                  grow=(1.0, 1.0), anchor=None, bleed=False, images=None,
@@ -99,6 +99,10 @@ class Layer:
         self.tint = tint
         self.curve = curve
         self.phase = phase
+        self.dim = None          # how far a line dims once its words are done
+        self.dim_from = None     # when that dim starts
+        self.hold_to = None      # when the fade-out before the next line starts
+        self.drift = 0.0         # how far it drifts up while it waits
 
 
 def _scale_about(img, k, anchor):
@@ -191,7 +195,21 @@ def draw(canvas, layer, t, fps=FPS):
         elif layer.mode == 'stamp':
             k = 1.06 - 0.06 * e
     dx = locals().get('dx', 0.0)
-    if left < frame_out / float(fps):
+    if layer.dim is not None and layer.hold_to is not None:
+        # an outgoing line does not vanish and leave the frame empty: it dims to 35% and
+        # drifts up while it waits, then fades over the four frames in which the next
+        # line is already arriving
+        ramp = 0.20
+        if t < layer.hold_to:
+            u = max(0.0, min(1.0, (t - layer.dim_from) / ramp))
+            alpha = min(alpha, 1.0 - (1.0 - layer.dim) * u)
+            dy += layer.drift * u
+        else:
+            span = max(1e-6, layer.tout - layer.hold_to)
+            u = max(0.0, min(1.0, (t - layer.hold_to) / span))
+            alpha = min(alpha, layer.dim * (1.0 - u))
+            dy += layer.drift
+    elif left < frame_out / float(fps):
         out_u = max(0.0, min(1.0, 1.0 - left / (frame_out / float(fps))))
         alpha = min(alpha, 1.0 - out_u)
         dy -= 16.0 * out_u

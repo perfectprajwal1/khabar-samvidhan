@@ -26,11 +26,17 @@ from . import motion
 from .motion import Layer, band_check
 from .story import StoryError
 
-X, COL = 72, 868
+# Safe margins, pk 2026-12-17: 80 px on the left, 140 px on the right, so the column is
+# the width between them and nothing needs a second margin test on top.
+X, COL = 80, 860
 KICKER_Y = 250
-MARGIN = 88        # no line of type comes closer than this to the column's right edge
-CAP = COL - MARGIN
-HERO, NORMAL, SMALL, CITATION = 160, 105, 72, 84
+MARGIN = 140       # the right-hand safe margin, already taken out of COL
+CAP = COL
+# Three sizes for the lines of a card, and no more: a story line, the law, and the red
+# key line. The law is the point of the reel, so it is larger than a story line, and the
+# red line that carries the promise is the largest thing on screen.
+STORY, LAW, RED_SIZE = 110, 135, 218
+HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
 UNIT_SIZE = 84
 FLOOR = 44
 GHOST = 760
@@ -71,7 +77,12 @@ def layout(text, size, weight, colour, max_lines=2, lead_ratio=1.06):
     lines = wrap(text, size, weight)
     lead = int(size * lead_ratio)
     w = int(max(f.getlength(l) for l in lines)) + 8
-    h = lead * len(lines) + 8
+    # the canvas has to hold the font's own ascent and descent, not the line pitch: a
+    # Devanagari block is 1.67 x its size tall while the pitch is 1.06 x, so sizing the
+    # canvas off the pitch sliced the bottom off every line (commas became dots, the
+    # bottom of हामी and खाद्य went flat). pk 2026-12-17.
+    asc, desc = f.getmetrics()
+    h = 4 + lead * (len(lines) - 1) + asc + desc + 4
     img = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
     for i, line in enumerate(lines):
@@ -169,7 +180,11 @@ class Composer:
         img, lines, box, lead = layout(text, size, weight, colour, max_lines)
         h = img.height
         top = int(self.band * 0.46 - h / 2) if y is None else int(y)
-        top = max(KICKER_Y + 70, min(top, self.band - h - 40))
+        top = min(top, self.band - h - 40)
+        floor_y = KICKER_Y + 70
+        if h > self.band - floor_y - 40:
+            floor_y = 12      # the block needs the whole band; the card drops its kicker
+        top = max(floor_y, top)
         return img, top, size, lines, box, lead
 
     def kicker(self, text, tin, tout, size=38, colour=C.DIM):
@@ -225,39 +240,92 @@ class Composer:
                               for t in moves.word_entrances(times, self.fps)])
 
     def beat_words(self, beat, start, end, card_in, tier, colour=C.PAPER, weight='xb',
-                   max_lines=2, fallback_move='rise_settle'):
-        """A spoken beat: its words arrive on their own voices, then the line holds and
-        breathes."""
+                   max_lines=2, fallback_move='rise_settle', next_start=None,
+                   card_out=None):
+        """A spoken beat: one block, one masked rise, then still.
+
+        The block stays on screen until the next one is four frames into its own rise:
+        it dims to 35% and drifts up 24 px the moment its own words are done, so the
+        frame is never empty between two lines (pk, 2026-12-17)."""
         img, top, size, lines, box, lead = self.block(beat['text'], beat.get('size') or tier,
                                                      y=beat.get('y'), colour=colour,
                                                      weight=weight, max_lines=max_lines)
-        return self.add_words(img, lines, size, weight, top, box, beat.get('words'),
-                              start, end, card_in, fallback_move, lead)
+        # the line stays on screen through the pause after its own words: it dims and
+        # waits until the next line is four frames into its own rise, so no frame of a
+        # card is ever empty (pk, 2026-12-17)
+        if next_start is None:
+            tout = end
+        else:
+            # it lives into the next card, four frames past the next line's own start:
+            # the card boundary is not a place where the frame may go empty
+            tout = next_start + 4.0 / self.fps
+        layer = Layer(img, X, top, start, tout, mode='rise',
+                      frames=motion.RISE_FRAMES, curve='quint-out')
+        if next_start is not None:
+            words = beat.get('words') or []
+            said = max([w['end'] for w in words] or [start + 1.2])
+            layer.dim, layer.dim_from = 0.35, min(said, next_start)
+            layer.hold_to, layer.drift = next_start, -24.0
+        self.layers.append(layer)
+        return start
 
     # ---- beats ------------------------------------------------------------
     def beats(self, card):
         return moves.beat_windows(card, self.fps)
 
+    def _next_card_beat_start(self, card):
+        """When the next card's first line starts, so this card's last line can hold
+        through the gap between the two cards instead of leaving the frame empty."""
+        cards = self.story['cards']
+        i = cards.index(card)
+        for nxt in cards[i + 1:]:
+            beats = nxt.get('beats') or []
+            if beats:
+                return float(beats[0]['at'])
+        return None
+
+    def _band_is_full(self, beats):
+        """True when a red block is tall enough to need the whole band."""
+        for beat in beats:
+            if beat.get('tone') != 'red':
+                continue
+            img, _, _, _, _, _ = self.block(beat['text'], RED_SIZE, max_lines=3)
+            if img.height > self.band - (KICKER_Y + 70) - 40:
+                return True
+        return False
+
     def phrase(self, card):
         self.ghost_numeral(card['in'], card['out'])
-        self.kicker(card.get('kicker'), card['in'], card['out'])
-        for i, (beat, start, end) in enumerate(self.beats(card)):
-            tier = HERO if len(beat['text'].split()) <= 3 else NORMAL
-            colour = C.RED if beat.get('tone') == 'red' else C.PAPER
+        if not self._band_is_full(card.get('beats') or []):
+            self.kicker(card.get('kicker'), card['in'], card['out'])
+        beats = self.beats(card)
+        for i, (beat, start, end) in enumerate(beats):
+            red = beat.get('tone') == 'red'
+            tier = RED_SIZE if red else STORY
+            colour = C.RED if red else C.PAPER
             self.beat_words(beat, start, end, card['in'], tier, colour=colour,
+                            max_lines=3 if red else 2,
                             fallback_move=beat.get('move')
-                            or moves.entrance(card['type'], i))
+                            or moves.entrance(card['type'], i),
+                            next_start=(beats[i + 1][1] if i + 1 < len(beats)
+                                        else self._next_card_beat_start(card)),
+                            card_out=card['out'])
 
     def law(self, card):
         """The article itself: verbatim, one clause per beat, its source under it."""
         self.ghost_numeral(card['in'], card['out'])
-        self.kicker(card.get('kicker'), card['in'], card['out'])
-        for i, (beat, start, end) in enumerate(self.beats(card)):
-            colour = C.RED if beat.get('tone') == 'red' else C.PAPER
-            self.beat_words(beat, start, end, card['in'], CITATION, colour=colour,
-                            max_lines=2,
+        if not self._band_is_full(card.get('beats') or []):
+            self.kicker(card.get('kicker'), card['in'], card['out'])
+        beats = self.beats(card)
+        for i, (beat, start, end) in enumerate(beats):
+            red = beat.get('tone') == 'red'
+            colour = C.RED if red else C.PAPER
+            self.beat_words(beat, start, end, card['in'], RED_SIZE if red else LAW,
+                            colour=colour, max_lines=3 if red else 2,
                             fallback_move=beat.get('move')
-                            or ('clip_reveal' if i == 0 else 'rise_settle'))
+                            or ('clip_reveal' if i == 0 else 'rise_settle'),
+                            next_start=(beats[i + 1][1] if i + 1 < len(beats) else None),
+                            card_out=card['out'])
         source = card.get('source') or self.article.get('citation')
         if source:
             layer = Layer(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
@@ -446,7 +514,9 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
-        if not card.get('full_frame'):
+        # a card whose red block needs the whole band has no room for the mark: the block
+        # starts at y=12 and would run straight through it
+        if not card.get('full_frame') and not comp._band_is_full(card.get('beats') or []):
             # the mark is pinned: fixed pixels, drawn over the card, never part of the
             # ground the camera resamples
             mark, mx, my = C.mark()

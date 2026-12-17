@@ -22,7 +22,7 @@ WIDTH, HEIGHT = 1080, 1920
 DEFAULT_BAND = 960
 
 PAPER = (243, 237, 227)
-RED = (215, 20, 30)
+RED = (250, 95, 85)     # 6.3:1 on the ground; the old (215,20,30) was 3.7:1 (pk 12-17)
 HOT = (240, 48, 58)
 DEEP = (158, 12, 20)
 DIM = (243, 237, 227, 158)
