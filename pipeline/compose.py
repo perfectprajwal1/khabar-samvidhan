@@ -225,14 +225,11 @@ class Composer:
                 for t in moves.word_entrances(times, self.fps)]
         phase = min(tins)
         for piece, tin in zip(pieces, tins):
-            self.layers.append(moves.apply(
-                Layer(piece['img'], X + piece['x'], top + piece['y'], tin, end),
-                'word_arrive'))
-            # the word breathes from the moment it has landed, on the line's phase and
-            # about the line's centre, so the whole line moves as one piece
-            self.breathe(piece['img'], X + piece['x'], top + piece['y'],
-                         tin + 4.0 / self.fps, end,
-                         anchor=(cx - piece['x'], cy - piece['y']), phase=phase)
+            # one layer per word: it fades in on its own voice and breathes from 1.00
+            # about the line's centre. There is never a second copy of the same pixels
+            # on the frame, which is what the static entrance layer used to leave behind.
+            self.breathe(piece['img'], X + piece['x'], top + piece['y'], tin, end,
+                         anchor=(cx - piece['x'], cy - piece['y']), phase=tin)
         return max(tins) if tins else start
 
     def last_word_time(self, unit, start, card_in):

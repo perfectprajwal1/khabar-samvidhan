@@ -535,12 +535,16 @@ def test_a_line_arrives_word_by_word_on_its_own_voice(tmp_path):
         line('एउटा लाइन', at=0.5, words=words)]})])
     tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
-    arriving = [l for l in layers if l.mode == 'phrase' and l.frames == 4]
+    # one layer per word: it fades in on its own voice and then breathes, so no frame
+    # ever carries two copies of the same word
+    arriving = [l for l in layers if l.mode == 'breathe']
     assert len(arriving) == 2
     tins = sorted(l.tin for l in arriving)
     assert tins == sorted(moves.word_entrances(words, tl.fps))
     for tin, w in zip(tins, sorted(words, key=lambda w: w['at'])):
         assert abs(tin - w['at']) <= 0.120
+    seen = [(l.x, l.y, l.img.size) for l in layers]
+    assert len(seen) == len(set(seen)), 'a word is drawn twice on the same frame'
 
 
 def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):

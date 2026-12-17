@@ -152,6 +152,9 @@ def draw(canvas, layer, t, fps=FPS):
         period = max(1e-3, (layer.frames or 16) / float(fps))
         u = (t - (layer.phase if layer.phase is not None else layer.tin)) / period
         k = 1.0 + BREATHE_SCALE * 0.5 * (1.0 - float(np.cos(2.0 * np.pi * u)))
+        # a word that arrives on a breathing layer fades in over the same five frames
+        # the entrance always used, so there is one copy of it and no pop
+        alpha = min(1.0, (dt * fps) / 5.0)
     elif layer.mode == 'count':
         idx = min(len(layer.images) - 1, max(0, int(dt * fps)))
         img = layer.images[idx]
