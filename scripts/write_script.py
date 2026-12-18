@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Write one reel's script, at the class 6 standard, from the article the queue picked.
+
+    python3 scripts/write_script.py stories/dhara24 --article '{"number": "२४", ...}'
+    python3 scripts/write_script.py stories/dhara24 --article-file art.json
+
+What the model is allowed to do: write the everyday lines. What it is not allowed to do:
+touch the quote. The law card is built here from `articles.json`, word for word, and the
+model never sees it as something it can change.
+
+Then the story is held to the rule in pipeline/script.py, and repaired by
+pipeline/repair.py, two rounds, before this command returns success.
+
+Free only: the Gemini API, with the key the repo already holds. No other model.
+"""
+import argparse
+import json
+import os
+import sys
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pipeline import repair, script as script_mod, story as story_mod  # noqa: E402
+
+MODELS = ('gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-2.5-flash')
+
+PROMPT = """तपाईं नेपालको संविधानबारे छोटो भिडियोको स्क्रिप्ट लेख्नुहुन्छ।
+
+पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष। हरेक वाक्य उसले साथीलाई मुखले भन्न सक्ने हुनुपर्छ।
+
+लेख्ने नियम:
+- एउटा कार्डमा एउटै कुरा। एउटा वाक्य कहिल्यै दुई कार्डमा नबाड्नुहोस्, र कुनै कार्ड वाक्य बीचमा नरोक्नुहोस्।
+- कानुनी वा औपचारिक शब्द प्रयोग नगर्नुहोस्: खाद्य, सम्बन्धी, नागरिक, अर्थात्, तथा, बमोजिम, प्रत्येक, सुनिश्चित, मौलिक, प्रदान। त्यसको सट्टा खाना, मान्छे, मतलब, हरेक जस्ता सजिलो शब्द लेख्नुहोस्।
+- पहिलो कार्ड दृश्य वा प्रश्नबाट सुरु हुनुपर्छ, धारा नम्बरबाट होइन।
+- जम्मा ७ वा ८ कार्ड। करिब ३० सेकेन्ड।
+- कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, त्यो हामी आफैं राख्छौं।
+
+विषय: धारा {number} — {heading}
+यो किन साधारण मान्छेको दिनचर्यामा पर्छ: {why}
+
+JSON मात्र फर्काउनुहोस्, अरू केही होइन:
+{{"cards": ["पहिलो कार्डको वाक्य।", "दोस्रो कार्डको वाक्य।", "..."], "caption": "पोस्टको क्याप्सन, दुई वाक्यभन्दा बढी होइन"}}
+"""
+
+
+def ask(prompt, key):
+    body = {'contents': [{'parts': [{'text': prompt}]}],
+            'generationConfig': {'temperature': 0.8, 'responseMimeType': 'application/json'}}
+    last = None
+    for model in MODELS:
+        url = ('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'
+               % model)
+        req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                     headers={'Content-Type': 'application/json',
+                                              'x-goog-api-key': key})
+        try:
+            with urllib.request.urlopen(req, timeout=180) as r:
+                out = json.loads(r.read())
+            text = out['candidates'][0]['content']['parts'][0]['text']
+            return json.loads(text), model
+        except urllib.error.HTTPError as exc:
+            last = '%s: %s %s' % (model, exc.code, exc.read()[:200].decode('utf-8', 'replace'))
+        except Exception as exc:            # noqa: BLE001 - any failure moves to the next model
+            last = '%s: %s' % (model, str(exc)[:200])
+    raise SystemExit('SCRIPT WRITER STOPPED: no Gemini model answered (%s)' % last)
+
+
+def placeholder_times(cards):
+    """Rough times so the story file is valid before the voice exists. The aligner puts
+    the real ones in from the audio; these are only the hint it starts from."""
+    rate, gap, lead, tail = 0.40, 0.26, 0.13, 0.32
+    cursor = 0.11 + lead
+    for card in cards[:-1]:
+        card['in'] = round(cursor - lead, 2)
+        for i, beat in enumerate(card['beats']):
+            beat['at'] = round(cursor, 2)
+            cursor += len(beat['text'].split()) * rate + (gap if i < len(card['beats']) - 1 else 0)
+        card['out'] = round(cursor + tail, 2)
+        cursor = card['out'] + gap
+    end = cards[-1]
+    end['in'] = round(cards[-2]['out'] + 0.2, 2)
+    end['out'] = round(end['in'] + 1.2, 2)
+
+
+def build_story(story_id, article, lines, caption):
+    law_index = max(1, len(lines) - 3)          # the quote sits late, never first
+    cards = []
+    for i, text in enumerate(lines):
+        cards.append({'type': 'phrase', 'in': 0.0, 'out': 1.0,
+                      'beats': [{'text': text.strip(), 'at': 0.1}]})
+    quote = {'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
+             'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
+             'beats': [{'text': 'संविधानको %s:' % article['clause'].split('(')[0].strip(), 'at': 0.1},
+                       {'text': '"%s"' % article['quote'], 'at': 1.0}]}
+    cards.insert(law_index, quote)
+    cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
+    placeholder_times(cards)
+    hits = [{'kind': 'whoosh', 'at': c['in'], 'gain': 0.22} for c in cards[1:-1]]
+    hits.append({'kind': 'subdrop', 'at': cards[-1]['in'], 'gain': 0.4})
+    return {
+        'id': story_id,
+        'title': '%s - %s' % (article['clause'].split('(')[0].strip(), article['heading']),
+        'voice': 'voice.ogg',
+        'voice_stale': 'no voice yet: scripts/voice.py has not run for this story',
+        'fps': 30,
+        'band': 960,
+        'article': {'number': article['clause'].split('(')[0].strip(),
+                    'ghost': article['number'],
+                    'heading': article['heading'],
+                    'citation': 'नेपालको संविधान · भाग ३ · %s' % article['clause']},
+        'cards': cards,
+        'caption': caption,
+        'source_article': article['number'],
+        'sound': {'hits': sorted(hits, key=lambda h: h['at'])},
+    }
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Write one reel script at the class 6 standard.')
+    ap.add_argument('story_dir')
+    ap.add_argument('--article', help='the picked article, as JSON')
+    ap.add_argument('--article-file', help='the same, from a file')
+    args = ap.parse_args(argv)
+
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    if not key:
+        print('SCRIPT WRITER STOPPED: GEMINI_API_KEY is not set in this run.')
+        return 1
+    raw = args.article or (Path(args.article_file).read_text(encoding='utf-8')
+                           if args.article_file else None)
+    if not raw:
+        print('SCRIPT WRITER STOPPED: no article given.')
+        return 1
+    article = json.loads(raw)
+
+    out = ask(PROMPT.format(**article), key)
+    data, model = out
+    lines = [str(x) for x in (data.get('cards') or []) if str(x).strip()]
+    caption = str(data.get('caption') or '').strip()
+    print('written by %s: %d cards' % (model, len(lines)))
+
+    story_dir = Path(args.story_dir)
+    story_dir.mkdir(parents=True, exist_ok=True)
+    story = build_story(story_dir.name, article, lines, caption)
+    path = story_dir / 'story.json'
+    path.write_text(json.dumps(story, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    (story_dir / 'voice.ogg').write_bytes(b'')      # the voice step fills this
+    print(script_mod.table(story_mod.load(path)))
+
+    loaded = story_mod.load(path)
+    try:
+        repair.run(loaded, write=True)
+    except story_mod.StoryError as exc:
+        print(exc)
+        return 1
+    print(script_mod.table(story_mod.load(path)))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

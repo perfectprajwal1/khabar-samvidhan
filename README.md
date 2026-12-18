@@ -64,12 +64,35 @@ sources the numbers came from.
 | `stories/` | one folder per reel: `story.json` and its voice file |
 | `public/` | the channel logo and the Mukta fonts the card layer draws with |
 | `licenses/` | Mukta's OFL 1.1 text |
-| `docs/` | `pipeline.md` (the build path), `motion-reference.md` (the curves and the named moves), `layout.md` (where things sit), `run-log.md` (what broke) |
+| `docs/` | `pipeline.md` (the build path), `script-rules.md` (who the script is written for, and the repair loop), `motion-reference.md` (the curves and the named moves), `layout.md` (where things sit), `run-log.md` (what broke) |
+| `articles.json` | the article queue: Part 3, what is used, and the clause copied off the Law Commission PDF |
+| `scripts/` | the automatic chain: pick, write, voice, join, check, publish |
+| `kaggle/` | the lip-sync notebook the join pushes to Kaggle, copied from khabar-brain |
 | `tests/` | offline tests: story checks, timing checks, a real render, the band guard, the presenter step |
 | `.github/workflows/reel-build.yml` | a manual build of one story, uploaded as an artifact; no secret, posts nothing |
 
 There is no second renderer and no footage tooling: the reel is Pillow frames, numpy sound and
 ffmpeg, and every one of those steps is a file you can read.
+
+## The automatic chain
+
+`auto-reel.yml` runs twice a day, 8 AM and 7 PM Nepal time. One run makes one reel:
+
+1. `scripts/pick_article.py` takes the next article off `articles.json` and marks it used,
+   so an article never comes round twice.
+2. `scripts/write_script.py` has Gemini write the everyday lines and builds the law card
+   from the queue, word for word. The model never writes the quote.
+3. `pipeline/script.py` checks the class 6 rule and `pipeline/repair.py` repairs it, two
+   rounds, then the run stops.
+4. `scripts/voice.py` voices it with one Gemini TTS request.
+5. `pipeline.build_reel` builds the cards and the mix.
+6. `scripts/kaggle_lipsync.py` joins the presenter face on Kaggle, one session at a time.
+7. `pipeline.composite` puts the face under the cards.
+8. `scripts/check_reel.py` runs every check on the joined file.
+9. `scripts/publish.py` posts, and only if `PLATFORMS` is filled in and `PUBLISH_ENABLED`
+   is true. It is unarmed until pk picks the platforms.
+
+A reel that fails any check never publishes.
 
 ## Tests
 
