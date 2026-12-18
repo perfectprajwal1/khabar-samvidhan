@@ -741,7 +741,7 @@ def tree():
             [])
 
 
-NAMES = [n for n in NAMES if n != 'plot'] + ['tree', 'fence']
-DROP = ('plug', 'gradcap', 'meter')
+NAMES = [n for n in NAMES if n != 'plot'] + ['tree']
+DROP = ('plug', 'gradcap', 'meter', 'fence')
 NAMES = [n for n in NAMES if n not in DROP]
 KINDS = {name: globals()[name] for name in NAMES}

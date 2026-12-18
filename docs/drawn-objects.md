@@ -5,7 +5,7 @@ The object layer that draws on a card, picked from the card's own words. Code:
 `pipeline/build_reel.py`, after the story is read and timed and before `compose.build`, and writes
 `out/<story>/drawn_log.json`. A contact sheet at card size: `python3 -m pipeline.drawn_sheet`.
 
-## Objects and their triggers (38)
+## Objects and their triggers (37)
 
 Matched at the START of a word, so an inflection still hits (भोक -> भोकमरीमा, जोगाउ -> जोगाउनुपर्छ).
 Priority order: a card draws the first object its line names, unless that is the object the card
@@ -21,7 +21,7 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 7. **seal** — धारा, संविधान, कानुन, ऐन, हक
 8. **quake** — भूकम्प, भुकम्प, कम्पन, भूस्खलन
 9. **key** — चाबी, साँचो
-10. **house** — घर, भवन, डेरा
+10. **house** — घर, भवन, डेरा, जग्गा, जमिन, घडेरी
 11. **gavel** — अदालत, न्याय, फैसला, मुद्दा, न्यायाधीश
 12. **cuffs** — पक्राउ, हिरासत, अपराध, दोषी, अभियुक्त, प्रहरी
 13. **bars** — जेल, कारागार, थुना, थुनुवा
@@ -37,19 +37,18 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 23. **drop** — पानी, खानेपानी, मुहान, सिंचाइ
 24. **wheat** — गहुँ, धान, बाली, किसान, मकै
 25. **seedling** — बीउ, कृषि, रोपाइँ, खेती
-26. **fence** — जग्गा, जमिन, घडेरी, सीमा, जग्गाधनी
-27. **tree** — रुख, वन, जंगल, वृक्ष
-28. **road** — सडक, बाटो, राजमार्ग, गोरेटो
-29. **bus** — यातायात, यात्रु, बसपार्क, गाडी, सार्वजनिक सवारी
-30. **bridge** — पुल, पुलेसो
-31. **mountain** — हिमाल, पहाड, पर्वत, लेक
-32. **cloud** — बादल, वर्षा, मौसम, हिउँ, असिना, खडेरी
-33. **book** — किताब, पुस्तक, पाठ्यक्रम, पाठ्यपुस्तक, पुस्तकालय
-34. **pencil** — पेन्सिल, कलम, साक्षर, लेख्न
-35. **cross** — अस्पताल, स्वास्थ्य, उपचार, बिरामी, स्वास्थ्यकर्मी
-36. **pill** — औषधि, ट्याब्लेट, भिटामिन
-37. **syringe** — सुई, खोप, भ्याक्सिन
-38. **bag** — स्कुल, विद्यालय, बच्चा, छात्र, भर्ना, शिक्षक
+26. **tree** — रुख, वन, जंगल, वृक्ष
+27. **road** — सडक, बाटो, राजमार्ग, गोरेटो
+28. **bus** — यातायात, यात्रु, बसपार्क, गाडी, सार्वजनिक सवारी
+29. **bridge** — पुल, पुलेसो
+30. **mountain** — हिमाल, पहाड, पर्वत, लेक
+31. **cloud** — बादल, वर्षा, मौसम, हिउँ, असिना, खडेरी
+32. **book** — किताब, पुस्तक, पाठ्यक्रम, पाठ्यपुस्तक, पुस्तकालय
+33. **pencil** — पेन्सिल, कलम, साक्षर, लेख्न
+34. **cross** — अस्पताल, स्वास्थ्य, उपचार, बिरामी, स्वास्थ्यकर्मी
+35. **pill** — औषधि, ट्याब्लेट, भिटामिन
+36. **syringe** — सुई, खोप, भ्याक्सिन
+37. **bag** — स्कुल, विद्यालय, बच्चा, छात्र, भर्ना, शिक्षक
 ## Rules
 
 - one visual per card: a card whose type already draws a shape (`fee`, `count`, `struck`, `rule`) or that
@@ -80,9 +79,6 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 
 - **road**: two converging lines read as an open V; now a road across the frame with centre dashes.
 - **tree**: a blob on a stick read as a lollipop; now a canopy with a trunk and roots.
-- **fence**: two rails and four posts were the same drawing as bars at card size; pickets with chevron tops
-  then read as arrows on a rail; it is now a plain post-and-rail, posts running past both rails and the rails
-  running past the posts, which is what a window does not do.
 
 ## Dropped after looking at the contact sheet at card size
 
@@ -91,6 +87,10 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 - **gradcap**: a diamond on a stem read as a kite. Dropped.
 - **meter** (मिटर, युनिट, रिडिङ): a rounded box with a circle could be a meter, a socket or a card
   reader; power is already carried by bolt and bulb. Dropped on main's prune, 2026-12-18.
+- **fence** (जग्गा, जमिन, घडेरी, सीमा, जग्गाधनी): drawn three ways — two rails and four posts (read the same
+  as bars at card size), pointed pickets (read as arrows on a rail), plain post-and-rail (read as a
+  tic-tac-toe grid beside the window). Dropped 2026-12-18; जग्गा and जमिन now fall back to the house, and a
+  land card with neither word draws nothing.
 
 ## Not covered, on purpose
 
