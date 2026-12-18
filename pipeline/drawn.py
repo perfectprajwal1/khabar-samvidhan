@@ -594,16 +594,18 @@ def cuffs():
 
 
 def fence():
-    """A boundary fence: land, and a line somebody drew."""
-    out = [stroke([(270, 168), (630, 168)], w=11, at=0.0, dur=0.24),
-           stroke([(270, 240), (630, 240)], w=11, at=0.14, dur=0.24)]
-    for i, x in enumerate((290, 400, 510, 620)):
-        out.append(stroke([(x, 120), (x, 300)], w=12, at=0.22 + 0.06 * i, dur=0.12))
+    """A picket fence: pointed boards and one rail.
+
+    main 2026-12-18: the first fence was two rails and four posts, which at card size was the
+    same drawing as bars (a comb of verticals). Pointed pickets and a single rail are not.
+    """
+    out = [stroke([(250, 312), (650, 312)], w=11, at=0.0, dur=0.22),
+           stroke([(250, 246), (650, 246)], w=10, at=0.14, dur=0.22)]
+    for i, x in enumerate((288, 348, 408, 468, 528, 588, 640)):
+        out.append(stroke([(x, 312), (x, 176)], w=12, at=0.24 + 0.05 * i, dur=0.10))
+        out.append(stroke([(x - 16, 196), (x, 160), (x + 16, 196)], w=11,
+                          at=0.28 + 0.05 * i, dur=0.08))
     return out, []
-
-
-NAMES = [n for n in NAMES if n != 'plot'] + ['fence']
-
 
 
 def envelope():
@@ -740,7 +742,7 @@ def tree():
             [])
 
 
-NAMES = NAMES + ['tree']
-DROP = ('plug', 'gradcap')
+NAMES = [n for n in NAMES if n != 'plot'] + ['tree', 'fence']
+DROP = ('plug', 'gradcap', 'meter')
 NAMES = [n for n in NAMES if n not in DROP]
 KINDS = {name: globals()[name] for name in NAMES}

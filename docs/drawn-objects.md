@@ -5,7 +5,7 @@ The object layer that draws on a card, picked from the card's own words. Code:
 `pipeline/build_reel.py`, after the story is read and timed and before `compose.build`, and writes
 `out/<story>/drawn_log.json`. A contact sheet at card size: `python3 -m pipeline.drawn_sheet`.
 
-## Objects and their triggers (39)
+## Objects and their triggers (38)
 
 Matched at the START of a word, so an inflection still hits (भोक -> भोकमरीमा, जोगाउ -> जोगाउनुपर्छ).
 Priority order: a card draws the first object its line names, unless that is the object the card
@@ -31,27 +31,25 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 17. **gov** — सरकार, राज्य, मन्त्रालय, प्रदेश, वडा, स्थानीय तह, संसद
 18. **envelope** — ज्याला, पारिश्रमिक, तलब, बोनस
 19. **note** — बजेट, अनुदान, भत्ता, राजस्व, करदाता, सहुलियत, ऋणमोचन
-20. **meter** — मिटर, युनिट, रिडिङ
-21. **bolt** — बिजुली, विद्युत, करेन्ट, लोडसेडिङ
-22. **bulb** — बत्ती, लाइट, ऊर्जा
-23. **tap** — टुटी, धारो, नलको, पानीको धारा
-24. **drop** — पानी, खानेपानी, मुहान, सिंचाइ
-25. **wheat** — गहुँ, धान, बाली, किसान, मकै
-26. **seedling** — बीउ, कृषि, रोपाइँ, खेती
-27. **fence** — जग्गा, जमिन, घडेरी, सीमा, जग्गाधनी
-28. **tree** — रुख, वन, जंगल, वृक्ष
-29. **road** — सडक, बाटो, राजमार्ग, गोरेटो
-30. **bus** — यातायात, यात्रु, बसपार्क, गाडी, सार्वजनिक सवारी
-31. **bridge** — पुल, पुलेसो
-32. **mountain** — हिमाल, पहाड, पर्वत, लेक
-33. **cloud** — बादल, वर्षा, मौसम, हिउँ, असिना, खडेरी
-34. **book** — किताब, पुस्तक, पाठ्यक्रम, पाठ्यपुस्तक, पुस्तकालय
-35. **pencil** — पेन्सिल, कलम, साक्षर, लेख्न
-36. **cross** — अस्पताल, स्वास्थ्य, उपचार, बिरामी, स्वास्थ्यकर्मी
-37. **pill** — औषधि, ट्याब्लेट, भिटामिन
-38. **syringe** — सुई, खोप, भ्याक्सिन
-39. **bag** — स्कुल, विद्यालय, बच्चा, छात्र, भर्ना, शिक्षक
-
+20. **bolt** — बिजुली, विद्युत, करेन्ट, लोडसेडिङ
+21. **bulb** — बत्ती, लाइट, ऊर्जा
+22. **tap** — टुटी, धारो, नलको, पानीको धारा
+23. **drop** — पानी, खानेपानी, मुहान, सिंचाइ
+24. **wheat** — गहुँ, धान, बाली, किसान, मकै
+25. **seedling** — बीउ, कृषि, रोपाइँ, खेती
+26. **fence** — जग्गा, जमिन, घडेरी, सीमा, जग्गाधनी
+27. **tree** — रुख, वन, जंगल, वृक्ष
+28. **road** — सडक, बाटो, राजमार्ग, गोरेटो
+29. **bus** — यातायात, यात्रु, बसपार्क, गाडी, सार्वजनिक सवारी
+30. **bridge** — पुल, पुलेसो
+31. **mountain** — हिमाल, पहाड, पर्वत, लेक
+32. **cloud** — बादल, वर्षा, मौसम, हिउँ, असिना, खडेरी
+33. **book** — किताब, पुस्तक, पाठ्यक्रम, पाठ्यपुस्तक, पुस्तकालय
+34. **pencil** — पेन्सिल, कलम, साक्षर, लेख्न
+35. **cross** — अस्पताल, स्वास्थ्य, उपचार, बिरामी, स्वास्थ्यकर्मी
+36. **pill** — औषधि, ट्याब्लेट, भिटामिन
+37. **syringe** — सुई, खोप, भ्याक्सिन
+38. **bag** — स्कुल, विद्यालय, बच्चा, छात्र, भर्ना, शिक्षक
 ## Rules
 
 - one visual per card: a card whose type already draws a shape (`fee`, `count`, `struck`, `rule`) or that
@@ -78,11 +76,20 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 - the key before the house ("घरको साँचो हरायो"), the mountain before the weather ("हिमालमा हिउँ पग्लियो")
 - गहुँ belongs to the wheat spike, not the rice sack: a crop card is about the crop
 
+## Redrawn after the sheet, because the redraw read
+
+- **road**: two converging lines read as an open V; now a road across the frame with centre dashes.
+- **tree**: a blob on a stick read as a lollipop; now a canopy with a trunk and roots.
+- **fence**: two rails and four posts were the same drawing as bars at card size; now pointed pickets
+  with one rail, which is a fence and not a window.
+
 ## Dropped after looking at the contact sheet at card size
 
 - **brush** (रङ, रंग, लेप): drawn twice, read as a pen nib and then as an arrow. Dropped.
 - **plug**: a box on a cord read as a box. Dropped.
 - **gradcap**: a diamond on a stem read as a kite. Dropped.
+- **meter** (मिटर, युनिट, रिडिङ): a rounded box with a circle could be a meter, a socket or a card
+  reader; power is already carried by bolt and bulb. Dropped on main's prune, 2026-12-18.
 
 ## Not covered, on purpose
 
