@@ -143,8 +143,13 @@ def decide(story, model=None):
 
     # 5. sound from the structure
     hits = []
+    # main 2026-12-18: a whoosh on every cut is wallpaper. It fires only where the card changes
+    # shape - a full-frame card, a struck card, a count, the close - so silence at a minor cut is
+    # what makes the whoosh at a major one land.
+    WHOOSH_TYPES = ('struck', 'count', 'end')
     for i, card in enumerate(cards):
-        hits.append({'kind': 'whoosh', 'at': round(card['in'], 3), 'gain': 0.06})
+        if card.get('full_frame') or card['type'] in WHOOSH_TYPES:
+            hits.append({'kind': 'whoosh', 'at': round(card['in'], 3), 'gain': 0.06})
         if card.get('full_frame') and i:
             hits.append({'kind': 'subdrop', 'at': round(card['in'], 3), 'gain': 0.4})
         for beat in card.get('beats') or []:

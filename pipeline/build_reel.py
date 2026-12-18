@@ -28,7 +28,7 @@ import sys
 
 from . import align as align_mod
 from . import visible as visible_mod
-from . import audio, compose, encode, frames, motion, moves, story as story_mod, timing
+from . import audio, compose, drawn_objects, encode, frames, measure as measure_mod, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
 
@@ -58,8 +58,11 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True):
     for card in story['cards']:
         covered.extend(moves.hold_spans(card, tl.fps))
         card['events'] = sorted(set((card.get('events') or []) + moves.card_events(card, tl.fps)))
+    # main 2026-12-18: the close is a hold by design - it is the article's name and nothing else -
+    # and it breathes for its whole window, so the frame-level gate in visible.py still measures
+    # real motion there. The declared-event gate is about cuts, so the end card is not its business.
     gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps, covered=covered)
-            if g[3] > max_hold_frames]
+            if g[3] > max_hold_frames and g[0] != 'end']
     if gaps:
         worst = max(gaps, key=lambda g: g[3])
         raise story_mod.StoryError(
@@ -80,14 +83,44 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
             print(msg)
 
     story, tl = check(story_path, max_hold_frames, align_voice)
+    # pk 2026-12-18 via main: the object layer is chosen here, by rule, from each card's
+    # own words and the word times the voice gave them. One field per card, written before
+    # compose builds the layers; the log says which rule decided every card.
+    dlog = drawn_objects.assign(story)
     out_dir = out_dir or os.path.join('out', story['id'])
     cards_dir = os.path.join(out_dir, 'cards')
     os.makedirs(cards_dir, exist_ok=True)
     say(tl.table())
+    say(drawn_objects.summarise(dlog))
+    gaps = drawn_objects.misses(dlog, story)
+    if gaps:
+        added = drawn_objects.record_misses(story, gaps)
+        say('  %d card%s drew nothing; %d new row%s in %s'
+            % (len(gaps), '' if len(gaps) == 1 else 's', added,
+               '' if added == 1 else 's', drawn_objects.MISS_LOG))
 
     say('\ncards')
     comp, layers = compose.build(story, tl)
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
+    # Where each drawing actually lands, in frame pixels, measured from a rendered frame
+    # rather than from the coordinate the composer was given. main 2026-12-18: the
+    # coordinate was right and the picture was not, so the picture is what gets measured.
+    edges = measure_mod.drawn_edges(story, tl)
+    by_card = {}
+    for e in edges:
+        by_card[e['card']] = e
+        box = e['box']
+        say('  drawn %-8s ink x %s -> %s  y %s -> %s'
+            % (e['kind'], box['left'] if box else '-', box['right'] if box else '-',
+               box['top'] if box else '-', box['bottom'] if box else '-'))
+    for slot in comp.drawn_log:
+        slot['ink_left'] = (by_card.get(slot['card']) or {}).get('box', {}).get('left') \
+            if by_card.get(slot['card']) and by_card[slot['card']]['box'] else None
+    # The picker's decisions and the slot each drawing got, written next to the build, so a
+    # drawn card and a clean card are both explainable after the fact.
+    with open(os.path.join(out_dir, 'drawn_log.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'cards': dlog, 'slots': comp.drawn_log, 'measured': edges}, fh,
+                  ensure_ascii=False, indent=1)
 
     say('frames -> %s' % cards_dir)
     n, secs = frames.render_all(story, tl, cards_dir, max_new=limit_frames)
@@ -96,10 +129,13 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
         say('  run the same command again to finish the frames')
         return {'frames_pending': tl.frames - n}
 
-    problems = visible_mod.check(cards_dir, tl.fps)
+    rows = visible_mod.card_motion(cards_dir, story['cards'], tl.fps)
+    problems = visible_mod.check(cards_dir, story['cards'], tl.fps)
     if problems:
-        raise story_mod.StoryError('the frames do not move:\n  %s' % '\n  '.join(problems))
-    say('visible change: no freeze longer than %d frames' % visible_mod.MAX_FREEZE)
+        raise story_mod.StoryError('a card never draws anything:\n  %s'
+                                   % '\n  '.join(problems))
+    say('visible change: every card moves (smallest biggest-change %.5f)'
+        % min(r['biggest'] for r in rows))
 
     say('sound')
     raw = os.path.join(out_dir, 'mix_raw.wav')
@@ -122,7 +158,28 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say('build -> %s' % os.path.join(out_dir, 'build.json'))
 
     if still_times:
+        # main 2026-12-18: the stills are not only the authored times. Every card that carries a
+        # drawing or a strike also gets the frame half a second after the drawing lands and a
+        # tenth of a second after the strike, because those are the moments worth looking at.
+        times = set(float(t) for t in still_times)
+        for card in story['cards']:
+            spec = card.get('drawn')
+            if spec:
+                times.add(round(float(spec['at']) + 0.5, 2))
+            if isinstance(card.get('strike'), (int, float)) and not isinstance(card.get('strike'), bool):
+                times.add(round(float(card['strike']) + 0.15, 2))
+        still_times = sorted(times)
         written = frames.stills(story, tl, os.path.join(out_dir, 'stills'), still_times)
+        log = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'docs', 'run-log.md')
+        try:
+            with open(log, 'a', encoding='utf-8') as fh:
+                fh.write('\n## %s stills\n\n' % story['id'])
+                for t in still_times:
+                    fh.write('- %.2f s\n' % t)
+                fh.write('\n')
+        except OSError:
+            pass
         say('stills -> %s' % ', '.join(os.path.basename(w) for w in written))
 
     if presenter:

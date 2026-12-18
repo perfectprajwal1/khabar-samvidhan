@@ -21,6 +21,7 @@ WORD_GAP = 0.040          # the gap between the words of one line, in seconds
 # arrival is centred on its own spoken start instead of leading it.
 CARD_LEAD = 0.120         # card in = first spoken word - 120 ms
 CARD_TAIL = 0.350         # card out = last spoken word end + 350 ms
+END_TAIL = 0.600          # main 2026-12-18: the close gets its own, longer tail. The global stays 350.
 CARD_FLOOR = 1.600        # no card is shorter than this
 
 
@@ -94,7 +95,9 @@ def apply_alignment(story, aligned):
         if spoken:
             first = float(spoken[0]['words'][0]['start'])
             last = float(spoken[-1]['words'][-1]['end'])
-            start, end = first - CARD_LEAD, last + CARD_TAIL
+            # the end card holds longer than any other: its tail is 600 ms, not the global 350
+            tail = END_TAIL if (card.get('type') == 'end' or ci == len(story['cards']) - 1) else CARD_TAIL
+            start, end = first - CARD_LEAD, last + tail
             if end - start < CARD_FLOOR:
                 end = start + CARD_FLOOR
             card['in'] = round(max(0.0, start), 3)
@@ -104,6 +107,10 @@ def apply_alignment(story, aligned):
             card['in'] = aligned_card['in']
             card['out'] = aligned_card['out']
             card['window_source'] = 'authored'
+            # main 2026-12-18: the close has no spoken words, so it keeps its authored hold plus the
+            # difference the longer end tail buys (600 ms against the global 350).
+            if ci == len(story['cards']) - 1:
+                card['out'] = round(float(card['out']) + (END_TAIL - CARD_TAIL), 3)
     # 2026-12-17 (pk via main): a card never runs past the next card's opening. The lead stays at
     # 120 ms because that is the rule that fixed the sync; when a pause is too short for both the
     # 350 ms tail and the next lead, the tail gives way, not the lead. A card that sits behind the

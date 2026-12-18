@@ -433,10 +433,11 @@ def test_the_mark_sits_at_the_same_pixels_on_every_card():
 
 
 def test_no_line_of_type_passes_the_right_margin():
-    size, lines = compose.fit_block('संविधानको धारा ३१ ले', compose.NORMAL)
+    # a line too wide for the column steps the size down instead of running past it
+    size, lines = compose.fit_block('संविधानको धारा ३१ ले शिक्षा सम्बन्धी हक', 300)
     widest = max(compose.C.fnt(size, 'xb').getlength(l) for l in lines)
     assert widest <= compose.CAP
-    assert size < compose.NORMAL      # it steps the size down rather than breaking
+    assert size < 300
 
 
 def test_a_red_beat_on_a_law_card_is_drawn_red(tmp_path):
@@ -481,17 +482,16 @@ def test_the_aligner_cuts_on_real_silence():
 
 # ---- the freeze gate ------------------------------------------------------
 
-def test_a_static_stretch_fails_the_visible_check(tmp_path):
-    """The gate reads the frames: 40 identical ones in a row is a freeze."""
+def test_a_card_that_never_draws_anything_fails_the_visible_check(tmp_path):
+    """The gate judges the card: 41 identical frames and it never drew a thing."""
     from PIL import Image
     from pipeline import visible
     d = tmp_path / 'cards'
     d.mkdir()
-    Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / '00000.png')
-    for i in range(1, 41):
+    for i in range(0, 41):
         Image.new('RGB', (1080, 1920), (20, 10, 12)).save(d / ('%05d.png' % i))
-    problems = visible.check(str(d))
-    assert problems and 'no visible change' in problems[0]
+    problems = visible.check(str(d), [{'type': 'phrase', 'in': 0.0, 'out': 1.4}])
+    assert problems and 'never changes' in problems[0]
 
 
 def test_a_moving_stretch_passes_the_visible_check(tmp_path):
@@ -503,7 +503,7 @@ def test_a_moving_stretch_passes_the_visible_check(tmp_path):
         im = Image.new('RGB', (1080, 1920), (20, 10, 12))
         ImageDraw.Draw(im).rectangle([100, 100 + i * 20, 800, 300 + i * 20], fill=(240, 236, 226))
         im.save(d / ('%05d.png' % i))
-    assert visible.check(str(d)) == []
+    assert visible.check(str(d), [{'type': 'phrase', 'in': 0.0, 'out': 1.3}]) == []
 
 
 # ---- word-level entrances -------------------------------------------------
@@ -521,26 +521,33 @@ def test_the_words_reassemble_into_the_line_they_were_cut_from():
 
 
 def test_every_piece_sits_inside_the_column():
-    size, _ = compose.fit_block('एउटा लाइन दुई लाइन', compose.NORMAL)
-    img, lines, box, lead = compose.layout('एउटा लाइन दुई लाइन', size, 'xb',
-                                           compose.C.PAPER, 2)
+    text = 'एउटा लाइन दुई लाइन'
+    size, _ = compose.fit_block(text, compose.STORY)
+    img, lines, box, lead = compose.layout(text, size, 'xb', compose.C.PAPER, 2)
+    right_edge = compose.X + compose.COL
     for piece in compose.word_pieces(img, lines, size, 'xb', box, lead):
-        assert compose.X + piece['x'] + piece['img'].width <= compose.COL
+        assert compose.X + piece['x'] + piece['img'].width <= right_edge
 
 
-def test_a_line_arrives_word_by_word_on_its_own_voice(tmp_path):
+def test_a_line_arrives_as_one_block_that_rises_and_then_stops(tmp_path):
+    """km-cloud's arrival: one block per line, 72 px up behind a bottom clip, 600 ms,
+    no scale, no blur, and nothing moves after it lands."""
     from pipeline import moves
     words = [{'text': 'एउटा', 'at': 0.5}, {'text': 'लाइन', 'at': 1.1}]
     path = write_story(tmp_path, [card('phrase', **{'in': 0.0, 'out': 13.0, 'beats': [
         line('एउटा लाइन', at=0.5, words=words)]})])
     tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
-    arriving = [l for l in layers if l.mode == 'phrase' and l.frames == 4]
-    assert len(arriving) == 2
-    tins = sorted(l.tin for l in arriving)
-    assert tins == sorted(moves.word_entrances(words, tl.fps))
-    for tin, w in zip(tins, sorted(words, key=lambda w: w['at'])):
-        assert abs(tin - w['at']) <= 0.120
+    arriving = [l for l in layers if l.mode == 'rise']
+    assert len(arriving) == 1, 'one block per line, not one layer per word'
+    block = arriving[0]
+    assert block.frames == motion.RISE_FRAMES
+    assert block.curve == 'quint-out'
+    assert block.scale_from is None and block.blur_from is None, 'no scale, no blur'
+    assert abs(block.tin - 0.5) <= 0.120
+    assert block.tout == 13.0, 'the block does not end until the card does'
+    seen = [(l.x, l.y, l.img.size) for l in layers]
+    assert len(seen) == len(set(seen)), 'a line is drawn twice on the same frame'
 
 
 def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):
@@ -548,9 +555,8 @@ def test_a_line_with_no_word_times_still_lands_as_one_block(tmp_path):
         line('एउटा लाइन', at=0.5)]})])
     tl = timing.build(path, align_voice=False)
     comp, layers = compose.build(tl.story, tl)
-    assert not [l for l in layers if l.mode == 'phrase' and l.frames == 4]
-    landed = [l for l in layers
-              if abs(l.tin - (0.5 - 3.0 / tl.fps)) < 1e-6 and l.mode != 'breathe']
+    # with no word times there is nothing to stagger: the line is one block either way
+    landed = [l for l in layers if l.mode == 'rise' and abs(l.tin - 0.5) <= 4.0 / tl.fps]
     assert len(landed) == 1, 'the whole line lands at once when the voice gave no word times'
 
 
@@ -602,3 +608,19 @@ def test_a_punctuation_token_arrives_with_the_word_before_it():
     out = align_mod.drawn_words('पाउने हक हुनेछ ।', spoken)
     assert len(out) == 4
     assert out[3]['at'] == out[2]['at']
+
+
+def test_no_two_lines_of_type_are_ever_on_the_same_anchor():
+    # a line that dims and waits must be gone on the frame the next line starts, or the
+    # two blocks are drawn on top of each other (pk, 2026-12-17)
+    tl = timing.build(STORY)
+    comp, layers = compose.build(tl.story, tl)
+    outgoing = [l for l in layers if l.dim is not None]
+    assert outgoing
+    for line_out in outgoing:
+        following = [m.tin for m in layers
+                     if m is not line_out and not m.bleed and m.mode == 'rise'
+                     and m.tin >= line_out.dim_from - 1e-6
+                     and m.tin < line_out.tout + 1.0]
+        if following:
+            assert min(following) >= line_out.tout - 1e-6, (line_out.tin, line_out.tout, following)

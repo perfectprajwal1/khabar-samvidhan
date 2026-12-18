@@ -21,12 +21,15 @@ from PIL import Image, ImageFilter
 from .cards import HEIGHT, WIDTH
 
 ENTER_FRAMES = 14
-LEAVE_FRAMES = 4
+LEAVE_FRAMES = 6   # main 2026-12-18: 6 frames, a 40 px lift, alpha to 0.40
 FPS = 30
 # The breath a held line takes. It has to be big enough that a viewer sees the frame
 # change: measured on the rendered frames, 2% over 6 frames moved the picture by
 # 0.0014 mean absolute difference, which is under what reads as motion at phone size.
 # 3.5% over 10 frames measures 0.004, and every hold gets one every 0.4 s.
+RISE_PX = 72             # how far a block travels up on arrival (km-cloud, pk 12-17)
+RISE_FRAMES = 18         # 600 ms at 30 fps
+RISE_ALPHA = 1.6         # opacity is front-loaded: solid at 62.5% of the travel
 PULSE_SCALE = 0.05
 BREATHE_SCALE = 0.06     # a hold's continuous breath: peak scale change, 16-frame cycle
 
@@ -72,7 +75,7 @@ class Layer:
 
     __slots__ = ('img', 'x', 'y', 'tin', 'tout', 'mode', 'frames', 'grow', 'anchor',
                  'bleed', 'images', 'slide', 'scale_from', 'blur_from', 'clip_edge',
-                 'tint', 'curve', 'phase')
+                 'tint', 'curve', 'phase', 'dim', 'dim_from', 'hold_to', 'drift')
 
     def __init__(self, img, x, y, tin, tout=999.0, mode='phrase', frames=None,
                  grow=(1.0, 1.0), anchor=None, bleed=False, images=None,
@@ -96,6 +99,10 @@ class Layer:
         self.tint = tint
         self.curve = curve
         self.phase = phase
+        self.dim = None          # how far a line dims once its words are done
+        self.dim_from = None     # when that dim starts
+        self.hold_to = None      # when the fade-out before the next line starts
+        self.drift = 0.0         # how far it drifts up while it waits
 
 
 def _scale_about(img, k, anchor):
@@ -159,6 +166,21 @@ def draw(canvas, layer, t, fps=FPS):
         progress = max(0.0, min(1.0, dt / ((layer.frames or 9) / float(fps))))
         w = max(1, int(round(img.width * progress)))
         img = img.crop((0, 0, w, img.height))
+    elif layer.mode == 'rise':
+        # the block rises 72 px from behind a clip that cuts its bottom edge, quint-out
+        # over 600 ms, and is solid by 62.5% of the travel. No scale, no blur, and
+        # nothing moves after it lands.
+        u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
+        e = ease(layer.curve or 'quint-out', u)
+        alpha = min(1.0, u * RISE_ALPHA)
+        dy = RISE_PX * (1.0 - e)
+        cut = int(round(img.height - dy))
+        if cut < img.height:
+            img = img.crop((0, 0, img.width, max(1, cut)))
+    elif layer.mode == 'fade':
+        # one arrival, then still: the word comes up over five frames and holds the
+        # same pixels in the same place for the rest of the card
+        alpha = min(1.0, (dt * fps) / 5.0)
     elif layer.mode in ('phrase', 'pop', 'stamp'):
         u = max(0.0, min(1.0, dt / (frame_in / float(fps))))
         e = ease(layer.curve or ('expo-out' if layer.mode == 'phrase' else 'quint-out'), u)
@@ -173,10 +195,26 @@ def draw(canvas, layer, t, fps=FPS):
         elif layer.mode == 'stamp':
             k = 1.06 - 0.06 * e
     dx = locals().get('dx', 0.0)
-    if left < frame_out / float(fps):
+    if layer.dim is not None and layer.hold_to is not None:
+        # an outgoing line does not vanish and leave the frame empty: it dims to 35% and
+        # drifts up while it waits, then fades over the four frames in which the next
+        # line is already arriving
+        ramp = 0.20
+        if t < layer.hold_to:
+            u = max(0.0, min(1.0, (t - layer.dim_from) / ramp))
+            alpha = min(alpha, 1.0 - (1.0 - layer.dim) * u)
+            dy += layer.drift * u
+        else:
+            span = max(1e-6, layer.tout - layer.hold_to)
+            u = max(0.0, min(1.0, (t - layer.hold_to) / span))
+            alpha = min(alpha, layer.dim * (1.0 - u))
+            dy += layer.drift
+    elif left < frame_out / float(fps):
         out_u = max(0.0, min(1.0, 1.0 - left / (frame_out / float(fps))))
-        alpha = min(alpha, 1.0 - out_u)
-        dy -= 16.0 * out_u
+        # main 2026-12-18: the exit is one gesture on every card. 6 frames, a 40 px lift and the
+        # card's ink thinning to 0.40 rather than to nothing, so the cut does not flash.
+        alpha = min(alpha, 1.0 - 0.60 * out_u)
+        dy -= 40.0 * out_u
 
     if layer.grow[1] != layer.grow[0]:
         span = max(1e-6, layer.tout - layer.tin)
