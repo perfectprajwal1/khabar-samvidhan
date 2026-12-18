@@ -594,17 +594,16 @@ def cuffs():
 
 
 def fence():
-    """A picket fence: pointed boards and one rail.
+    """A plain post-and-rail fence: two rails, four posts, nothing pointed.
 
-    main 2026-12-18: the first fence was two rails and four posts, which at card size was the
-    same drawing as bars (a comb of verticals). Pointed pickets and a single rail are not.
+    main 2026-12-18: pickets with chevron tops read as a row of arrows on a rail. Plain posts and
+    rails read as a fence because the posts run past both rails and the rails run past the posts,
+    which is what separates it from bars (a window, where the verticals stop at the horizontals).
     """
-    out = [stroke([(250, 312), (650, 312)], w=11, at=0.0, dur=0.22),
-           stroke([(250, 246), (650, 246)], w=10, at=0.14, dur=0.22)]
-    for i, x in enumerate((288, 348, 408, 468, 528, 588, 640)):
-        out.append(stroke([(x, 312), (x, 176)], w=12, at=0.24 + 0.05 * i, dur=0.10))
-        out.append(stroke([(x - 16, 196), (x, 160), (x + 16, 196)], w=11,
-                          at=0.28 + 0.05 * i, dur=0.08))
+    out = [stroke([(236, 206), (664, 206)], w=11, at=0.0, dur=0.22),
+           stroke([(236, 272), (664, 272)], w=11, at=0.14, dur=0.22)]
+    for i, x in enumerate((300, 400, 500, 600)):
+        out.append(stroke([(x, 152), (x, 320)], w=12, at=0.26 + 0.06 * i, dur=0.12))
     return out, []
 
 

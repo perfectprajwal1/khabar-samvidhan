@@ -80,8 +80,9 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 
 - **road**: two converging lines read as an open V; now a road across the frame with centre dashes.
 - **tree**: a blob on a stick read as a lollipop; now a canopy with a trunk and roots.
-- **fence**: two rails and four posts were the same drawing as bars at card size; now pointed pickets
-  with one rail, which is a fence and not a window.
+- **fence**: two rails and four posts were the same drawing as bars at card size; pickets with chevron tops
+  then read as arrows on a rail; it is now a plain post-and-rail, posts running past both rails and the rails
+  running past the posts, which is what a window does not do.
 
 ## Dropped after looking at the contact sheet at card size
 
