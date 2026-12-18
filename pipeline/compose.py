@@ -50,6 +50,9 @@ DRAWN_MAX_H = 340
 # main 2026-12-18 (pk: "is it right", placement right, size not): an object fills at least this
 # much of the column, so a small one grows instead of reading as a bullet point.
 DRAWN_FLOOR = 0.45
+# and never smaller than this, whatever the slot: 23 percent of the column is about the
+# smallest an object can be and still read as a drawing at phone size.
+DRAWN_READ_MIN = 0.23
 DRAWN_TOP = 0.62
 UNIT_SIZE = 84
 FLOOR = 44
@@ -573,7 +576,7 @@ class Composer:
         if not spec:
             return
         from . import drawn as drawn_mod
-        images, w, h = drawn_mod.sequence(spec['kind'], scale=1.0)
+        images, w, h = drawn_mod.sequence(spec['kind'], scale=1.0, num=spec.get('num'))
         bottom = 0
         for layer in self.layers[since:]:
             if layer.bleed:
@@ -600,6 +603,16 @@ class Composer:
         if w * k < floor_w:
             k = min(floor_w / float(w), avail / float(h), DRAWN_MAX_H / float(h),
                     max_w / float(w))
+        # A drawing that cannot reach a readable size is not drawn. The floor above grows an
+        # object into the column, but a short slot caps it: on dhara 31 a coin came out 113 px
+        # and a seal 89 px, and at card size a ring that small reads as a bullet, not as a
+        # drawing (main 2026-12-18, the cold run). pk's rule is that a drawing must read at
+        # phone size, so below this it is refused and the card stays type only.
+        if w * k < DRAWN_READ_MIN * (self.L.right - X):
+            self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'],
+                                   'rule': 'too-small', 'ink_bottom': bottom,
+                                   'w': int(round(w * k)), 'h': int(round(h * k))})
+            return
         if abs(k - 1.0) > 0.01:
             nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
             images = [im.resize((nw, nh), Image.LANCZOS) for im in images]

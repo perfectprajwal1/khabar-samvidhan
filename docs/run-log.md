@@ -139,3 +139,27 @@ Four things found while rebuilding:
 - 22.60 s
 - 31.00 s
 
+
+## dhara31 stills
+
+- 1.00 s
+- 1.89 s
+- 12.00 s
+- 17.70 s
+- 25.00 s
+- 28.80 s
+- 40.00 s
+- 51.89 s
+
+
+## dhara31 stills
+
+- 1.00 s
+- 1.89 s
+- 12.00 s
+- 17.70 s
+- 25.00 s
+- 28.80 s
+- 40.00 s
+- 51.89 s
+

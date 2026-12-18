@@ -213,6 +213,21 @@ def landing(card, kind):
     return float(card.get('in') or 0.0)
 
 
+def article_number(story):
+    """The article number a text-bearing object should carry: the story's own.
+
+    The seal draws the number that carries the right, so it comes from the story and never
+    from the library. `article.ghost` is the numeral the reel already uses behind the type;
+    `article.number` is the fallback, with everything but the Devanagari digits dropped.
+    """
+    art = story.get('article') or {}
+    ghost = art.get('ghost')
+    if ghost:
+        return str(ghost)
+    digits = ''.join(ch for ch in str(art.get('number') or '') if ch in '०१२३४५६७८९')
+    return digits or None
+
+
 def assign(story):
     """Set card['drawn'] where the rules allow one, and return one log row per card."""
     cards = story['cards']
@@ -234,6 +249,10 @@ def assign(story):
             why = 'ok' if kind else ('repeat' if word else 'no-trigger')
         if kind:
             card['drawn'] = {'kind': kind, 'at': landing(card, kind)}
+            if kind in ('seal',):
+                num = article_number(story)
+                if num:
+                    card['drawn']['num'] = num
             prev = kind
             placed += 1
         else:

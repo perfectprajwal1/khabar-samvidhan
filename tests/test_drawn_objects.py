@@ -419,3 +419,44 @@ class TestWiring:
         s = story([card('धारा ३६ भन्छ', 'law', at=0.0), card('अन्त्य', 'end', at=3.0)])
         log = drawn_objects.assign(s)
         assert drawn_objects.misses(log, s) == []
+
+
+class TestTheStorysOwnValue:
+    """main 2026-12-18: the cold run drew a seal reading ३६ on the dhara 31 reel. An object
+    that carries text carries the story's value, never the library's."""
+
+    def test_the_seal_carries_the_storys_article_number(self):
+        s = story_mod.load(str(ROOT / 'stories' / 'dhara31' / 'story.json'))
+        drawn_objects.assign(s)
+        seals = [c['drawn'] for c in s['cards'] if (c.get('drawn') or {}).get('kind') == 'seal']
+        assert seals
+        for spec in seals:
+            assert spec.get('num') == '३१', spec
+
+    def test_another_article_draws_its_own_number(self):
+        c = {'type': 'phrase', 'in': 0.0, 'out': 3.0,
+             'beats': [{'text': 'संविधानको धारा ३१ ले के भन्छ', 'at': 0.1}]}
+        s = story([c, card('अन्त्य', 'end')])
+        s['article'] = {'number': 'धारा ३१', 'ghost': '३१'}
+        drawn_objects.assign(s)
+        assert s['cards'][0]['drawn'] == {'kind': 'seal', 'at': 0.1, 'num': '३१'}
+
+    def test_the_number_changes_the_pixels(self):
+        a, w, h = drawn.sequence('seal', num='३१')
+        b, _, _ = drawn.sequence('seal', num='३६')
+        assert a[-1].tobytes() != b[-1].tobytes()
+
+    def test_a_drawing_too_small_to_read_is_refused(self):
+        """dhara 31's third-line cards leave a slot that caps the object under the readable
+        floor: the coin came out 113 px and the seal 89 px, which reads as a bullet."""
+        from pipeline import compose
+        s = story_mod.load(str(ROOT / 'stories' / 'dhara31' / 'story.json'))
+        drawn_objects.assign(s)
+        tl = timing.Timeline(s, True)
+        comp, layers = compose.build(s, tl)
+        rules = [e['rule'] for e in comp.drawn_log]
+        assert 'too-small' in rules, comp.drawn_log
+        floor = compose.DRAWN_READ_MIN * (comp.L.right - compose.X)
+        for entry in comp.drawn_log:
+            if entry['rule'] == 'ok':
+                assert entry['w'] >= floor - 2, entry

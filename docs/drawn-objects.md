@@ -121,3 +121,20 @@ is matched at the start of a word against the card's line, so a story nobody has
 before draws from the same vocabulary. Two things a new story can still hit: an English
 script (no triggers match) and a subject the library has no object for yet. Both show up
 as rows in the miss log rather than as a silent blank card.
+
+## Two things the first cold run found (2026-12-18)
+
+The layer was wired in and run on a story it had never seen, dhara 31. Two faults showed
+up that dhara 36 could not show, because dhara 36 was the reel the library was built on:
+
+- **The seal said ३६ on the धारा ३१ reel.** The numeral was baked into the drawing. An
+  object that carries text now carries the story's own value: `drawn_objects.assign()`
+  writes `card['drawn']['num']` from `article.ghost` (falling back to the digits of
+  `article.number`), and `drawn.sequence('seal', num=...)` draws that. A seal built with no
+  number keeps ३६, so an older dhara 36 build renders byte for byte as it did.
+- **A drawing that cannot read is not drawn.** A card with three lines of type leaves a
+  slot ~130 px tall, and the floor rule cannot grow an object into a column that is not
+  there: the coin came out 113 px and the seal 89 px, which reads as a bullet beside the
+  type. `compose.DRAWN_READ_MIN` refuses anything under 23 percent of the column (198 px)
+  and logs the refusal as `too-small`. The card stays type only, which is the honest
+  outcome; a slot that tight is a story problem, not a library problem.

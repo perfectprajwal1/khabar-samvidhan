@@ -146,11 +146,17 @@ def bubble():
     return out, []
 
 
-def seal():
-    """The article's own seal: the number that carries the right."""
+def seal(num=None):
+    """The article's own seal: the number that carries the right.
+
+    The number is the story's, not the library's. It was drawn as ३६ because dhara 36 was
+    the only reel; on dhara 31 that seal said the wrong article over the type - a cold run
+    caught it (main 2026-12-18). A seal with no number passed in keeps ३६ so an old build
+    of dhara 36 renders exactly as it did.
+    """
     return ([stroke(ellipse_pts(450, 180, 104, 104), w=13, c=RED, at=0.0, dur=0.42),
              stroke(ellipse_pts(450, 180, 80, 80), w=7, c=RED, at=0.22, dur=0.28)],
-            [label('३६', 96, 450, 212, PAPER, at=0.48)])
+            [label(num or '३६', 96, 450, 212, PAPER, at=0.48)])
 
 
 def house():
@@ -224,13 +230,21 @@ def _partial(draw, pts, p, w, colour):
         draw.ellipse([q[0] - r, q[1] - r, q[0] + r, q[1] + r], fill=colour)
 
 
-def sequence(kind, scale=0.62, frames=26):
+# The objects that carry text, and so need the story's own value passed in.
+TEXT_KINDS = ('seal',)
+
+
+def sequence(kind, scale=0.62, frames=26, num=None):
     """The reveal as a list of RGBA images, one per frame, plus their size.
 
     The list is what a motion.Layer with mode='count' consumes: it steps one image per
-    frame and holds the last one, so the object draws itself and then stays.
+    frame and holds the last one, so the object draws itself and then stays. `num` is the
+    article number a text-bearing object draws; the others ignore it.
     """
-    strokes, labels = KINDS[kind]()
+    if kind in TEXT_KINDS and num:
+        strokes, labels = KINDS[kind](num=num)
+    else:
+        strokes, labels = KINDS[kind]()
     x0, y0, x1, y1 = _bbox(strokes, labels)
     bw, bh = x1 - x0, y1 - y0
     bigs = []
