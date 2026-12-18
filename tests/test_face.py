@@ -57,7 +57,13 @@ def test_a_missing_file_is_a_refusal_not_a_crash(tmp_path):
     assert found and 'cannot read' in found[0]
 
 
-def test_the_shipped_face_asset_is_refused():
-    """The asset copied from khabar-brain is a reel frame; the check must keep saying so."""
-    found = face.problems(str(ROOT / 'assets' / 'face' / 'photo_1080.jpg'))
-    assert found, 'the known-bad asset is passing the check'
+def test_the_shipped_portrait_passes():
+    """main 2026-12-18: this is the presenter still the join uses - face and shoulders, no text."""
+    assert face.problems(str(ROOT / 'assets' / 'face' / 'esrgan_frame.png')) == []
+
+
+def test_a_captioned_reel_frame_is_refused(tmp_path):
+    """The asset that cost an evening was a frame of the electricity reel. Nothing like it may
+    pass again, whether or not it is the one on disk."""
+    found = face.problems(str(reel_frame(tmp_path / 'frame.jpg')))
+    assert any('caption band' in f or 'channel mark' in f for f in found), found
