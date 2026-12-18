@@ -22,7 +22,7 @@ needs a test and a note here.
 """
 from __future__ import annotations
 
-MAX_PER_REEL = 6
+MAX_PER_REEL = 4   # main 2026-12-18: six of eight alternated like a metronome
 
 # Frozen Nepali triggers, matched at the START of a word so inflections hit
 # (भोक -> भोकमरीमा, जोगाउ -> जोगाउने). Order is priority: a line that names two things
@@ -176,6 +176,16 @@ def pick(text, avoid=None):
 
 
 
+def red_words(card):
+    """The words the card sets in red. A cream line drawing beside a 200 px red word competes with
+    it, so an object whose trigger is a red word is refused (main 2026-12-18)."""
+    out = set()
+    for beat in card.get('beats') or []:
+        if beat.get('tone') == 'red':
+            out.update(words(beat.get('text')))
+    return out
+
+
 def has_visual(card):
     if card.get('type') in OWN_SHAPE:
         return True
@@ -230,6 +240,8 @@ def assign(story):
         else:
             kind, word = pick(card_text(card), avoid=prev)
             why = 'ok' if kind else ('repeat' if word else 'no-trigger')
+            if kind and word in red_words(card):
+                kind, why = None, 'red-word'
         if kind:
             card['drawn'] = {'kind': kind, 'at': landing(card, kind)}
             prev = kind

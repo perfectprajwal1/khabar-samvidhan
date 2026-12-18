@@ -113,3 +113,29 @@ Four things found while rebuilding:
    a render resumes from the frames already on disk (`--limit-frames`).
 4. **crf 19 with grain made a 70 MB file.** The encode is at crf 25 now: 18 MB for 54 s, and the
    grain still reads.
+
+## dhara36 stills
+
+- 1.13 s
+- 1.30 s
+- 6.68 s
+- 6.90 s
+- 13.74 s
+- 13.90 s
+- 22.44 s
+- 22.60 s
+- 31.00 s
+
+
+## dhara36 stills
+
+- 1.13 s
+- 1.30 s
+- 6.68 s
+- 6.90 s
+- 13.74 s
+- 13.90 s
+- 22.44 s
+- 22.60 s
+- 31.00 s
+

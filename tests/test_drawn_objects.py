@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -142,11 +143,10 @@ class TestOnTheCard:
         comp, layers = compose.build(s, tl)
         return s, tl, log, comp, layers
 
-    def test_six_of_eight_cards_draw(self, built):
+    def test_four_of_eight_cards_draw(self, built):
         s, tl, log, comp, layers = built
         drawn_cards = [c for c in s['cards'] if c.get('drawn')]
-        assert [c['drawn']['kind'] for c in drawn_cards] == [
-            'sack', 'coin', 'plate', 'shield', 'bowl', 'bubble']
+        assert [c['drawn']['kind'] for c in drawn_cards] == ['sack', 'coin', 'plate', 'bowl']
 
     def test_the_drawing_never_sits_on_the_type(self, built):
         s, tl, log, comp, layers = built
@@ -225,3 +225,67 @@ class TestCoverage:
         drawn_objects.assign(s)
         assert s['cards'][0]['drawn']['kind'] == 'coin'
         assert s['cards'][1]['drawn']['kind'] == 'bolt'
+
+class TestGlmPass:
+    """The twelve items from the GLM review, each held to a number where a number exists."""
+
+    def test_line_pitch_is_116(self):
+        from pipeline import compose
+        img, lines, box, lead = compose.layout('एक लाइन', 105, 'xb', (243, 237, 227, 255))
+        assert lead == int(105 * 1.16)
+
+    def test_no_widow(self):
+        from pipeline import compose
+        # a long first line and a single short word on the second: the block re-breaks so the last
+        # line carries two words
+        text = 'यो एकदमै लामो पहिलो लाइन हो जुन धेरै लामो छ र अन्तिम शब्द'
+        img, lines, box, lead = compose.layout(text, 60, 'xb', (243, 237, 227, 255))
+        assert len(lines[-1].split()) >= 2, lines
+
+    def test_exit_is_six_frames_forty_px_and_alpha_040(self):
+        from pipeline import motion
+        assert motion.LEAVE_FRAMES == 6
+        img = Image.new('RGBA', (10, 10), (255, 255, 255, 255))
+        layer = motion.Layer(img, 20, 80, 0.0, 0.2, mode='cut')
+        canvas = Image.new('RGBA', (120, 120), (0, 0, 0, 0))
+        motion.draw(canvas, layer, 0.2 - 1e-6)     # the last instant of the card
+        peak = canvas.getchannel('A').getextrema()[1]
+        assert 95 <= peak <= 110, peak              # 0.40 of 255, not 0
+
+    def test_the_end_card_has_its_own_tail(self):
+        from pipeline import story as sm, timing
+        s = sm.load('stories/dhara36/story.json')
+        tl = timing.Timeline(s, True)
+        end = s['cards'][-1]
+        assert end['out'] - end['in'] >= 1.15, (end['in'], end['out'])
+
+    def test_a_phrase_card_carries_no_kicker(self):
+        from pipeline import compose, story as sm, timing
+        s = sm.load('stories/dhara36/story.json')
+        tl = timing.Timeline(s, True)
+        comp, layers = compose.build(s, tl)
+        phrase_cards = [c for c in s['cards'] if c['type'] == 'phrase' and c.get('kicker')]
+        if phrase_cards:
+            assert not any(l.y < 300 and l.tin == phrase_cards[0]['in'] for l in layers)
+
+    def test_the_object_is_an_annotation_not_the_subject(self):
+        from pipeline import compose, story as sm, timing, drawn_objects
+        s = sm.load('stories/dhara36/story.json')
+        tl = timing.Timeline(s, True)
+        drawn_objects.assign(s)
+        comp, layers = compose.build(s, tl)
+        for entry in comp.drawn_log:
+            assert entry['rule'] == 'ok', entry
+            assert entry['w'] <= 420 and entry['h'] <= 260, entry
+            assert entry['x'] == 72 or entry['x'] == compose.X, entry
+
+    def test_an_object_refuses_a_red_word(self):
+        c = {'type': 'phrase', 'in': 0.0, 'out': 3.0,
+             'beats': [{'text': 'जोगाउने हक पनि छ', 'at': 0.1, 'tone': 'red'}]}
+        s = story([c, card('अन्त्य', 'end')])
+        log = drawn_objects.assign(s)
+        assert 'drawn' not in s['cards'][0]
+        assert log[0]['rule'] == 'red-word'
+
+    def test_the_cap_is_four(self):
+        assert drawn_objects.MAX_PER_REEL == 4

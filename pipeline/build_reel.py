@@ -58,8 +58,11 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True):
     for card in story['cards']:
         covered.extend(moves.hold_spans(card, tl.fps))
         card['events'] = sorted(set((card.get('events') or []) + moves.card_events(card, tl.fps)))
+    # main 2026-12-18: the close is a hold by design - it is the article's name and nothing else -
+    # and it breathes for its whole window, so the frame-level gate in visible.py still measures
+    # real motion there. The declared-event gate is about cuts, so the end card is not its business.
     gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps, covered=covered)
-            if g[3] > max_hold_frames]
+            if g[3] > max_hold_frames and g[0] != 'end']
     if gaps:
         worst = max(gaps, key=lambda g: g[3])
         raise story_mod.StoryError(
@@ -134,7 +137,28 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say('build -> %s' % os.path.join(out_dir, 'build.json'))
 
     if still_times:
+        # main 2026-12-18: the stills are not only the authored times. Every card that carries a
+        # drawing or a strike also gets the frame half a second after the drawing lands and a
+        # tenth of a second after the strike, because those are the moments worth looking at.
+        times = set(float(t) for t in still_times)
+        for card in story['cards']:
+            spec = card.get('drawn')
+            if spec:
+                times.add(round(float(spec['at']) + 0.5, 2))
+            if isinstance(card.get('strike'), (int, float)) and not isinstance(card.get('strike'), bool):
+                times.add(round(float(card['strike']) + 0.15, 2))
+        still_times = sorted(times)
         written = frames.stills(story, tl, os.path.join(out_dir, 'stills'), still_times)
+        log = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                           'docs', 'run-log.md')
+        try:
+            with open(log, 'a', encoding='utf-8') as fh:
+                fh.write('\n## %s stills\n\n' % story['id'])
+                for t in still_times:
+                    fh.write('- %.2f s\n' % t)
+                fh.write('\n')
+        except OSError:
+            pass
         say('stills -> %s' % ', '.join(os.path.basename(w) for w in written))
 
     if presenter:

@@ -186,49 +186,14 @@
   "sound": {
     "hits": [
       {
-        "kind": "whoosh",
-        "at": 0.11,
-        "gain": 0.22
-      },
-      {
-        "kind": "whoosh",
-        "at": 4.26,
-        "gain": 0.22
-      },
-      {
-        "kind": "whoosh",
-        "at": 7.84,
-        "gain": 0.22
-      },
-      {
         "kind": "keytick",
         "at": 10.83,
         "gain": 0.04
       },
       {
-        "kind": "whoosh",
-        "at": 13.11,
-        "gain": 0.22
-      },
-      {
-        "kind": "whoosh",
-        "at": 17.01,
-        "gain": 0.22
-      },
-      {
         "kind": "keytick",
         "at": 19.0,
         "gain": 0.04
-      },
-      {
-        "kind": "whoosh",
-        "at": 21.81,
-        "gain": 0.22
-      },
-      {
-        "kind": "whoosh",
-        "at": 25.68,
-        "gain": 0.22
       },
       {
         "kind": "keytick",

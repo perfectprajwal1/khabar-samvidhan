@@ -21,7 +21,7 @@ from PIL import Image, ImageFilter
 from .cards import HEIGHT, WIDTH
 
 ENTER_FRAMES = 14
-LEAVE_FRAMES = 4
+LEAVE_FRAMES = 6   # main 2026-12-18: 6 frames, a 40 px lift, alpha to 0.40
 FPS = 30
 # The breath a held line takes. It has to be big enough that a viewer sees the frame
 # change: measured on the rendered frames, 2% over 6 frames moved the picture by
@@ -211,8 +211,10 @@ def draw(canvas, layer, t, fps=FPS):
             dy += layer.drift
     elif left < frame_out / float(fps):
         out_u = max(0.0, min(1.0, 1.0 - left / (frame_out / float(fps))))
-        alpha = min(alpha, 1.0 - out_u)
-        dy -= 16.0 * out_u
+        # main 2026-12-18: the exit is one gesture on every card. 6 frames, a 40 px lift and the
+        # card's ink thinning to 0.40 rather than to nothing, so the cut does not flash.
+        alpha = min(alpha, 1.0 - 0.60 * out_u)
+        dy -= 40.0 * out_u
 
     if layer.grow[1] != layer.grow[0]:
         span = max(1e-6, layer.tout - layer.tin)

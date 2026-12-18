@@ -41,7 +41,12 @@ HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
 # The drawn object: the approved pen's size, and the slot it draws in. The type on a
 # phrase card ends by about y=560, so the drawing owns the rest of the 960 band.
 DRAWN_SCALE = 1.15    # the largest a drawing may scale against its design box
-DRAWN_MAX_W = 640     # and the widest it may be on the card
+# main 2026-12-18: a drawing is an annotation to the type, never the subject. 420 x 260 is
+# the ink box on a card with a body line; only a count or fee card, which has no body line,
+# gives it 640.
+DRAWN_MAX_W = 420
+DRAWN_WIDE_W = 640
+DRAWN_MAX_H = 260
 DRAWN_TOP = 0.62
 UNIT_SIZE = 84
 FLOOR = 44
@@ -76,11 +81,22 @@ def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10):
     return FLOOR, lines
 
 
-def layout(text, size, weight, colour, max_lines=2, lead_ratio=1.06):
+def layout(text, size, weight, colour, max_lines=2, lead_ratio=1.16):
     """Draw a phrase as one block, at the size and breaks the reel already uses.
     Returns the block image, its lines, where the image was cropped from, and the lead."""
     f = C.fnt(size, weight)
     lines = wrap(text, size, weight)
+    # main 2026-12-18: no widows. A last line of one word that is under about 40 percent of the
+    # first line's ink width pulls a word down from the line above, so the block ends on at least
+    # two words. Only if the line above cannot give one up does the block stay as it was.
+    if len(lines) > 1 and len(lines[-1].split()) == 1:
+        first_w = f.getlength(lines[0])
+        last_w = f.getlength(lines[-1])
+        above = lines[-2].split()
+        if first_w > 0 and last_w < 0.40 * first_w and len(above) > 2:
+            moved = lines[-2].rstrip().rsplit(' ', 1)
+            if len(moved) == 2 and f.getlength(moved[0]) <= COL - 10:
+                lines = lines[:-2] + [moved[0], moved[1] + ' ' + lines[-1]]
     lead = int(size * lead_ratio)
     w = int(max(f.getlength(l) for l in lines)) + 8
     # the canvas has to hold the font's own ascent and descent, not the line pitch: a
@@ -199,11 +215,22 @@ class Composer:
         top = max(floor_y, top)
         return img, top, size, lines, box, lead
 
-    def kicker(self, text, tin, tout, size=38, colour=C.DIM):
+    def block_top(self, text, tier, max_lines=2, weight='xb'):
+        """Where the block for a line would sit, without drawing it: the kicker hangs off this."""
+        size, _ = fit_block(text, tier, max_lines, weight)
+        img, lines, box, lead = layout(text, size, weight, C.PAPER, max_lines)
+        h = img.height
+        top = int(self.band * 0.46 - h / 2)
+        return max(KICKER_Y + 70, min(top, self.band - h - 40))
+
+    def kicker(self, text, tin, tout, size=38, colour=C.DIM, above=None):
+        # main 2026-12-18: the kicker is not pinned to y=250. It sits 48 px above the block it
+        # belongs to, so it moves when the block moves; and a phrase card does not carry one.
         if not text:
             return
+        y = KICKER_Y if above is None else max(96, int(above) - 48)
         self.add(C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w),
-                 X, KICKER_Y, tin, tout, mode='rise', frames=motion.RISE_FRAMES,
+                 X, y, tin, tout, mode='rise', frames=motion.RISE_FRAMES,
                  curve='quint-out')
 
     def ghost_numeral(self, tin, tout):
@@ -311,9 +338,8 @@ class Composer:
         return False
 
     def phrase(self, card):
+        # main 2026-12-18: a phrase card carries no kicker. The line is the card.
         self.ghost_numeral(card['in'], card['out'])
-        if not self._band_is_full(card.get('beats') or []):
-            self.kicker(card.get('kicker'), card['in'], card['out'])
         beats = self.beats(card)
         for i, (beat, start, end) in enumerate(beats):
             red = beat.get('tone') == 'red'
@@ -331,7 +357,9 @@ class Composer:
         """The article itself: verbatim, one clause per beat, its source under it."""
         self.ghost_numeral(card['in'], card['out'])
         if not self._band_is_full(card.get('beats') or []):
-            self.kicker(card.get('kicker'), card['in'], card['out'])
+            first = (card.get('beats') or [{}])[0]
+            above = self.block_top(first.get('text', ''), LAW) if first.get('text') else None
+            self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
         beats = self.beats(card)
         for i, (beat, start, end) in enumerate(beats):
             red = beat.get('tone') == 'red'
@@ -393,7 +421,7 @@ class Composer:
         beat = (card.get('beats') or [{}])[0]
         text = beat.get('text', '')
         size, lines = fit_block(text, card.get('size') or 80, 2, weight='sb')
-        img, lines, box, lead = layout(text, size, 'sb', (243, 237, 227, 153), 2, 1.08)
+        img, lines, box, lead = layout(text, size, 'sb', (243, 237, 227, 153), 2, 1.16)
         w, h = img.size
         top = int(self.band * 0.44 - h / 2)
         start = beat['at'] - 3.0 / self.fps
@@ -453,7 +481,9 @@ class Composer:
     def count(self, card):
         """The number the viewer acts on: counts up, then the line under it."""
         self.ghost_numeral(card['in'], card['out'])
-        self.kicker(card.get('kicker'), card['in'], card['out'])
+        first = (card.get('beats') or [{}])[0]
+        above = self.block_top(first.get('text', ''), NORMAL) if first.get('text') else None
+        self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
         for i, (beat, start, end) in enumerate(self.beats(card)):
             self.beat_words(beat, start, end, card['in'], NORMAL,
                             fallback_move=beat.get('move')
@@ -551,12 +581,14 @@ class Composer:
         # height left under the type and the widest a drawing should be on the card. Without this
         # a narrow drawing (a wheat spike, a pencil) lands at half the size of a wide one for no
         # reason but its own bounding box.
-        k = min(avail / float(h), DRAWN_MAX_W / float(w), DRAWN_SCALE)
+        max_w = DRAWN_WIDE_W if card.get('type') in ('count', 'fee') else DRAWN_MAX_W
+        k = min(avail / float(h), max_w / float(w), DRAWN_MAX_H / float(h), DRAWN_SCALE)
         if abs(k - 1.0) > 0.01:
             nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
             images = [im.resize((nw, nh), Image.LANCZOS) for im in images]
             w, h = nw, nh
-        x = (C.WIDTH - w) // 2
+        # left-aligned to the text column, so the drawing sits under the line it annotates
+        x = X
         self.layers.append(Layer(images[0], x, top, float(spec['at']), card['out'],
                                  mode='count', images=images))
         self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'], 'rule': 'ok',

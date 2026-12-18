@@ -23,8 +23,7 @@ DEFAULT_BAND = 960
 
 PAPER = (243, 237, 227)
 RED = (250, 95, 85)     # 6.3:1 on the ground; the old (215,20,30) was 3.7:1 (pk 12-17)
-HOT = (240, 48, 58)
-DEEP = (158, 12, 20)
+DEEP = (158, 12, 20)     # the struck card's ground only (main 2026-12-18)
 DIM = (243, 237, 227, 158)
 FAINT = (243, 237, 227, 97)
 INK = (9, 6, 7)
@@ -81,8 +80,10 @@ def make_bg(band=DEFAULT_BAND):
     base[:] = INK
     top = np.array((58, 16, 18), np.float32)
     img = base + (top - base) * glow[..., None]
+    # main 2026-12-18: 0.45 -> 0.62, so the face emerges from dark instead of butting
+    # against the card ground at the band line. No hairline, no divider.
     v = np.clip((yy - h * 0.45) / (h * 0.55), 0, 1)[..., None]
-    img = img * (1 - 0.45 * v)
+    img = img * (1 - 0.62 * v)
     return Image.fromarray(np.clip(img, 0, 255).astype(np.uint8), 'RGB').convert('RGBA')
 
 
@@ -174,8 +175,9 @@ def red_bg(band=DEFAULT_BAND):
     r = np.sqrt(((xx - cx) / (w * 1.0)) ** 2 + ((yy - cy) / (h * 0.95)) ** 2)
     glow = np.clip(1.0 - r, 0, 1) ** 1.6
     base = np.zeros((h, w, 3), np.float32)
-    base[:] = (84, 6, 11)
-    top = np.array((168, 13, 22), np.float32)
+    # main 2026-12-18: one red family. DEEP is this ground and nothing else.
+    base[:] = tuple(int(c * 0.5) for c in DEEP)
+    top = np.array(DEEP, np.float32)
     img = base + (top - base) * glow[..., None]
     v = np.clip((yy - h * 0.40) / (h * 0.60), 0, 1)[..., None]
     img = img * (1 - 0.30 * v)
