@@ -28,18 +28,69 @@ MAX_PER_REEL = 6
 # (भोक -> भोकमरीमा, जोगाउ -> जोगाउने). Order is priority: a line that names two things
 # draws the first, because that is what the card is about.
 TRIGGERS = (
-    ('sack', ('चामल', 'चावल', 'बोरा', 'गहुँ', 'अन्न', 'दाना')),
+    # ---- the nine from the approved dhara 36 reel, in the order that reproduces it ----
+    # rice in the house, not grain in the field: गहुँ and अन्न belong to the wheat spike, which is
+    # what a card about a crop is about
+    ('sack', ('चामल', 'चावल', 'बोरा', 'दाना')),
     # a call to speak (भन्नु) outranks the subject it names: that is what the card is doing
     ('bubble', ('भन्नु', 'भन्नुहोस्', 'भनिदिनु')),
-    ('coin', ('रुपैयाँ', 'रुपैया', 'रु', 'पैसा', 'मूल्य', 'महसुल', 'दर', 'कमाइ', 'तलब', 'ऋण', 'खर्च')),
+    ('coin', ('रुपैयाँ', 'रुपैया', 'पैसा', 'मूल्य', 'महसुल', 'दर', 'कमाइ', 'तलब', 'ऋण', 'खर्च', 'शुल्क')),
     ('plate', ('पस्क', 'थाल', 'भोजन', 'प्लेट', 'भात')),
     # hunger, not food in general: "खाना" names the subject of a card about money, which
     # drew the coin on the approved reel
     ('bowl', ('भोक', 'भोकमरी', 'भोकै', 'अनिकाल')),
     ('shield', ('जोगाउ', 'बचाउ', 'रक्षा', 'सुरक्षित')),
-    ('seal', ('धारा', 'संविधान', 'कानुन', 'हक')),
+    ('seal', ('धारा', 'संविधान', 'कानुन', 'ऐन', 'हक')),
     ('quake', ('भूकम्प', 'भुकम्प', 'कम्पन', 'भूस्खलन')),
+    # the key before the house: "घरको साँचो हरायो" is a card about the key
+    ('key', ('चाबी', 'साँचो')),
     ('house', ('घर', 'भवन', 'डेरा')),
+
+    # ---- courts and police ----
+    ('gavel', ('अदालत', 'न्याय', 'फैसला', 'मुद्दा', 'न्यायाधीश')),
+    ('cuffs', ('पक्राउ', 'हिरासत', 'अपराध', 'दोषी', 'अभियुक्त', 'प्रहरी')),
+    ('bars', ('जेल', 'कारागार', 'थुना', 'थुनुवा')),
+
+    # ---- elections, the state, citizenship ----
+    ('ballot', ('चुनाव', 'निर्वाचन', 'मतदान', 'मतदाता', 'उम्मेदवार')),
+    ('megaphone', ('आन्दोलन', 'विरोध', 'नारा', 'माग', 'घोषणा', 'धर्ना')),
+    ('idcard', ('नागरिकता', 'नागरिक', 'परिचयपत्र')),
+    ('gov', ('सरकार', 'राज्य', 'मन्त्रालय', 'प्रदेश', 'वडा', 'स्थानीय तह', 'संसद')),
+
+    # ---- money, tax, wages ----
+    ('envelope', ('ज्याला', 'पारिश्रमिक', 'तलब', 'बोनस')),
+    ('note', ('बजेट', 'अनुदान', 'भत्ता', 'राजस्व', 'करदाता', 'सहुलियत', 'ऋणमोचन')),
+
+    # ---- power and water ----
+    ('meter', ('मिटर', 'युनिट', 'रिडिङ')),
+    ('bolt', ('बिजुली', 'विद्युत', 'करेन्ट', 'लोडसेडिङ')),
+    ('bulb', ('बत्ती', 'लाइट', 'ऊर्जा')),
+    ('tap', ('टुटी', 'धारो', 'नलको', 'पानीको धारा')),
+    ('drop', ('पानी', 'खानेपानी', 'मुहान', 'सिंचाइ')),
+
+    # ---- weather, land, farming ----
+    ('wheat', ('गहुँ', 'धान', 'बाली', 'किसान', 'मकै')),
+    ('seedling', ('बीउ', 'कृषि', 'रोपाइँ', 'खेती')),
+    ('fence', ('जग्गा', 'जमिन', 'घडेरी', 'सीमा', 'जग्गाधनी')),
+    ('tree', ('रुख', 'वन', 'जंगल', 'वृक्ष')),
+
+    # ---- roads and transport ----
+    ('road', ('सडक', 'बाटो', 'राजमार्ग', 'गोरेटो')),
+    ('bus', ('यातायात', 'यात्रु', 'बसपार्क', 'गाडी', 'सार्वजनिक सवारी')),
+    ('bridge', ('पुल', 'पुलेसो')),
+    # the mountain before the weather: "हिमालमा हिउँ पग्लियो" is a card about the mountain
+    ('mountain', ('हिमाल', 'पहाड', 'पर्वत', 'लेक')),
+    ('cloud', ('बादल', 'वर्षा', 'मौसम', 'हिउँ', 'असिना', 'खडेरी')),
+
+    # ---- school, health, work, children ----
+    ('book', ('किताब', 'पुस्तक', 'पाठ्यक्रम', 'पाठ्यपुस्तक', 'पुस्तकालय')),
+    ('pencil', ('पेन्सिल', 'कलम', 'साक्षर', 'लेख्न')),
+    ('cross', ('अस्पताल', 'स्वास्थ्य', 'उपचार', 'बिरामी', 'स्वास्थ्यकर्मी')),
+    ('pill', ('औषधि', 'ट्याब्लेट', 'भिटामिन')),
+    ('syringe', ('सुई', 'खोप', 'भ्याक्सिन')),
+    ('bag', ('स्कुल', 'विद्यालय', 'बच्चा', 'छात्र', 'भर्ना', 'शिक्षक')),
+
+    # ---- property ----
 )
 
 # Card types that draw a shape of their own: a counting numeral, a red panel under
@@ -54,6 +105,11 @@ VISUAL_KEYS = ('sticker', 'clip', 'stock_video', 'card_video', 'art', 'drawn',
                'primitive', 'panel', 'video', 'full_frame')
 
 _PUNCT = '।॥,;:!?()[]"\'“”‘’…—-–/'
+
+# A stem that starts a word it does not mean. "घरायसी" (household) starts with घर (house) and a
+# house on a card about a household electricity bill is the wrong object. Matched as a prefix of
+# the word, so the whole family of compounds is excluded at once.
+NOT = {'house': ('घरायसी', 'घरबाट'), 'coin': ('दरिलो',), 'bag': ('बच्चाबच्चा',)}
 
 
 def words(text):
@@ -73,34 +129,52 @@ def card_text(card):
     return ' '.join(p for p in parts if p)
 
 
-def _first(text_words, stems):
+def _first(text_words, stems, kind=None):
     for w in text_words:
         for stem in stems:
-            if w.startswith(stem):
+            if w.startswith(stem) and not any(w.startswith(no) for no in NOT.get(kind, ())):
                 return w
     return None
 
 
-def pick(text):
-    """(kind, the word that triggered it) for one card's own line, or (None, None)."""
+def matches(text):
+    """Every object this card's own line names, in priority order: [(kind, word), ...].
+
+    One documented tie-break, from the approved reel: a card that names hunger AND protection
+    AND a right ("भोकले ज्यान जाने अवस्थाबाट जोगाउने हक पनि...") is a card about the right, so
+    it draws the shield; a card that names famine and a duty with no right in it
+    ("भोकमरीमा राज्यले जोगाउनुपर्छ...") draws the bowl. Both lines are in dhara 36 and pk
+    approved those two drawings on them.
+    """
     ws = words(text)
-    kind = word = None
+    out = []
     for k, stems in TRIGGERS:
-        w = _first(ws, stems)
+        w = _first(ws, stems, k)
         if w:
-            kind, word = k, w
-            break
-    # One documented tie-break, from the approved reel: a card that names hunger AND
-    # protection AND a right ("भोकले ज्यान जाने अवस्थाबाट जोगाउने हक पनि...") is a card
-    # about the right, so it draws the shield; a card that names famine and a duty with no
-    # right in it ("भोकमरीमा राज्यले जोगाउनुपर्छ...") draws the bowl. Both lines exist in
-    # the dhara 36 reel and pk approved those two drawings on them.
-    if kind == 'bowl':
-        shield_word = _first(ws, dict(TRIGGERS)['shield'])
-        right_word = _first(ws, ('हक', 'अधिकार'))
-        if shield_word and right_word:
-            return 'shield', shield_word
-    return kind, word
+            out.append((k, w))
+    kinds = [k for k, _ in out]
+    if out and out[0][0] == 'bowl' and 'shield' in kinds and _first(ws, ('हक', 'अधिकार')):
+        shield = [pair for pair in out if pair[0] == 'shield'][0]
+        out = [shield] + [pair for pair in out if pair[0] != 'shield']
+    return out
+
+
+def pick(text, avoid=None):
+    """(kind, the word that triggered it) for one card's own line, or (None, None).
+
+    `avoid` is the object the card before it drew. A card that names a second object picks
+    that one rather than repeating the drawing next door: a story that says "बिजुली" on
+    every card can still draw a bolt, then a meter, then a coin, all from its own words.
+    """
+    found = matches(text)
+    for k, w in found:
+        if k != avoid:
+            return k, w
+    if found:
+        return None, found[0][1]
+    return None, None
+
+
 
 
 def has_visual(card):
@@ -155,10 +229,8 @@ def assign(story):
         elif placed >= MAX_PER_REEL:
             why = 'cap'
         else:
-            kind, word = pick(card_text(card))
-            why = 'ok' if kind else 'no-trigger'
-            if kind and kind == prev:
-                kind, why = None, 'repeat'
+            kind, word = pick(card_text(card), avoid=prev)
+            why = 'ok' if kind else ('repeat' if word else 'no-trigger')
         if kind:
             card['drawn'] = {'kind': kind, 'at': landing(card, kind)}
             prev = kind

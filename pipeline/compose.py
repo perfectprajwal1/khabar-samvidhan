@@ -40,7 +40,8 @@ MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
 # The drawn object: the approved pen's size, and the slot it draws in. The type on a
 # phrase card ends by about y=560, so the drawing owns the rest of the 960 band.
-DRAWN_SCALE = 0.85
+DRAWN_SCALE = 1.15    # the largest a drawing may scale against its design box
+DRAWN_MAX_W = 640     # and the widest it may be on the card
 DRAWN_TOP = 0.62
 UNIT_SIZE = 84
 FLOOR = 44
@@ -531,7 +532,7 @@ class Composer:
         if not spec:
             return
         from . import drawn as drawn_mod
-        images, w, h = drawn_mod.sequence(spec['kind'], scale=DRAWN_SCALE)
+        images, w, h = drawn_mod.sequence(spec['kind'], scale=1.0)
         bottom = 0
         for layer in self.layers[since:]:
             if layer.bleed:
@@ -546,8 +547,12 @@ class Composer:
             self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'],
                                    'rule': 'no-room', 'ink_bottom': bottom})
             return
-        if h > avail:
-            k = avail / float(h)
+        # The object fills the slot it is given: the largest scale that keeps it inside both the
+        # height left under the type and the widest a drawing should be on the card. Without this
+        # a narrow drawing (a wheat spike, a pencil) lands at half the size of a wide one for no
+        # reason but its own bounding box.
+        k = min(avail / float(h), DRAWN_MAX_W / float(w), DRAWN_SCALE)
+        if abs(k - 1.0) > 0.01:
             nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
             images = [im.resize((nw, nh), Image.LANCZOS) for im in images]
             w, h = nw, nh

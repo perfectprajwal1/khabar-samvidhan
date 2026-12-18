@@ -2,49 +2,95 @@
 
 The object layer that draws on a card, picked from the card's own words. Code:
 `pipeline/drawn_objects.py` (the picker) and `pipeline/drawn.py` (the drawings). Runs inside
-`pipeline/build_reel.py`, after the story has been read and timed, before `compose.build`, and writes
-`out/<story>/drawn_log.json`.
+`pipeline/build_reel.py`, after the story is read and timed and before `compose.build`, and writes
+`out/<story>/drawn_log.json`. A contact sheet at card size: `python3 -m pipeline.drawn_sheet`.
 
-## Objects and their triggers
+## Objects and their triggers (39)
 
 Matched at the START of a word, so an inflection still hits (भोक -> भोकमरीमा, जोगाउ -> जोगाउनुपर्छ).
+Priority order: a card draws the first object its line names, unless that is the object the card
+before it drew, in which case it draws the next one its line names. No stem shorter than three
+letters: a bare 'रु' matched रुख, and a bare 'कर' would match करोड.
 
-- sack — चामल, चावल, बोरा, गहुँ, अन्न, दाना
-- bubble — भन्नु, भन्नुहोस्, भनिदिनु
-- coin — रुपैयाँ, रुपैया, रु, पैसा, मूल्य, महसुल, दर, कमाइ, तलब, ऋण, खर्च
-- plate — पस्क, थाल, भोजन, प्लेट, भात
-- bowl — भोक, भोकमरी, भोकै, अनिकाल
-- shield — जोगाउ, बचाउ, रक्षा, सुरक्षित
-- seal — धारा, संविधान, कानुन, हक
-- quake — भूकम्प, भुकम्प, कम्पन, भूस्खलन
-- house — घर, भवन, डेरा
-
-A card draws the first object in that order that its own line triggers.
+1. **sack** — चामल, चावल, बोरा, दाना
+2. **bubble** — भन्नु, भन्नुहोस्, भनिदिनु
+3. **coin** — रुपैयाँ, रुपैया, पैसा, मूल्य, महसुल, दर, कमाइ, तलब, ऋण, खर्च, शुल्क
+4. **plate** — पस्क, थाल, भोजन, प्लेट, भात
+5. **bowl** — भोक, भोकमरी, भोकै, अनिकाल
+6. **shield** — जोगाउ, बचाउ, रक्षा, सुरक्षित
+7. **seal** — धारा, संविधान, कानुन, ऐन, हक
+8. **quake** — भूकम्प, भुकम्प, कम्पन, भूस्खलन
+9. **key** — चाबी, साँचो
+10. **house** — घर, भवन, डेरा
+11. **gavel** — अदालत, न्याय, फैसला, मुद्दा, न्यायाधीश
+12. **cuffs** — पक्राउ, हिरासत, अपराध, दोषी, अभियुक्त, प्रहरी
+13. **bars** — जेल, कारागार, थुना, थुनुवा
+14. **ballot** — चुनाव, निर्वाचन, मतदान, मतदाता, उम्मेदवार
+15. **megaphone** — आन्दोलन, विरोध, नारा, माग, घोषणा, धर्ना
+16. **idcard** — नागरिकता, नागरिक, परिचयपत्र
+17. **gov** — सरकार, राज्य, मन्त्रालय, प्रदेश, वडा, स्थानीय तह, संसद
+18. **envelope** — ज्याला, पारिश्रमिक, तलब, बोनस
+19. **note** — बजेट, अनुदान, भत्ता, राजस्व, करदाता, सहुलियत, ऋणमोचन
+20. **meter** — मिटर, युनिट, रिडिङ
+21. **bolt** — बिजुली, विद्युत, करेन्ट, लोडसेडिङ
+22. **bulb** — बत्ती, लाइट, ऊर्जा
+23. **tap** — टुटी, धारो, नलको, पानीको धारा
+24. **drop** — पानी, खानेपानी, मुहान, सिंचाइ
+25. **wheat** — गहुँ, धान, बाली, किसान, मकै
+26. **seedling** — बीउ, कृषि, रोपाइँ, खेती
+27. **fence** — जग्गा, जमिन, घडेरी, सीमा, जग्गाधनी
+28. **tree** — रुख, वन, जंगल, वृक्ष
+29. **road** — सडक, बाटो, राजमार्ग, गोरेटो
+30. **bus** — यातायात, यात्रु, बसपार्क, गाडी, सार्वजनिक सवारी
+31. **bridge** — पुल, पुलेसो
+32. **mountain** — हिमाल, पहाड, पर्वत, लेक
+33. **cloud** — बादल, वर्षा, मौसम, हिउँ, असिना, खडेरी
+34. **book** — किताब, पुस्तक, पाठ्यक्रम, पाठ्यपुस्तक, पुस्तकालय
+35. **pencil** — पेन्सिल, कलम, साक्षर, लेख्न
+36. **cross** — अस्पताल, स्वास्थ्य, उपचार, बिरामी, स्वास्थ्यकर्मी
+37. **pill** — औषधि, ट्याब्लेट, भिटामिन
+38. **syringe** — सुई, खोप, भ्याक्सिन
+39. **bag** — स्कुल, विद्यालय, बच्चा, छात्र, भर्ना, शिक्षक
 
 ## Rules
 
-- one visual per card: a card whose type already draws a shape (`fee`, `count`, `struck`, `rule`) or that carries a
-  sticker/clip/video/art/panel draws nothing
+- one visual per card: a card whose type already draws a shape (`fee`, `count`, `struck`, `rule`) or that
+  carries a sticker/clip/video/art/panel draws nothing
 - the law card stays clean (pk's approved dhara 36 reel drew nothing on it) and so does the closing card
-- the same object never appears on two cards in a row
+- the same object never appears on two cards in a row; a card that names a second object draws that instead
 - at most 6 drawn cards per reel (`MAX_PER_REEL`)
 - a drawing needs an honest trigger in the card's own line; no trigger, no drawing
-- every card gets a log row with the rule that decided it (`ok`, `law-card`, `has-visual`, `no-trigger`, `repeat`,
-  `cap`, `close`)
+- a stem that starts a word it does not mean is excluded (`NOT`): घरायसी is a household, not a house
+- every card gets a log row with the rule that decided it (`ok`, `law-card`, `has-visual`, `no-trigger`,
+  `repeat`, `cap`, `close`)
 
 ## Timing and the slot
 
 - each object lands on the word that carries it, from the word times the voice gave that beat
   (`beat['words'][i]['at']`); without word times it falls back to the beat's `at`, then the card's `in`
-- the slot is measured per card, not fixed: the drawing starts below the lowest ink the card actually drew, is
-  scaled down to fit what is left, and is refused (`no-room`) rather than drawn over a word
+- the slot is measured per card: the drawing starts below the lowest ink the card actually drew, fills what
+  is left up to 640 px wide, and is refused (`no-room`) rather than drawn over a word
 
-## Tie-breaks
+## Tie-breaks, each one from a real line
 
-- hunger + protection + a right (हक/अधिकार) in one line draws the shield, not the bowl
-- a call to speak (भन्नु) outranks the subject it names
+- hunger + protection + a right (हक/अधिकार) draws the shield, not the bowl (dhara 36 card 5)
+- a call to speak (भन्नु) outranks the subject it names (dhara 36 card 7)
+- the key before the house ("घरको साँचो हरायो"), the mountain before the weather ("हिमालमा हिउँ पग्लियो")
+- गहुँ belongs to the wheat spike, not the rice sack: a crop card is about the crop
 
-## Not in this vocabulary
+## Dropped after looking at the contact sheet at card size
 
-- the brush (रङ, रंग, रङ्ग, लेप, पोत): drawn twice in the other repo, read as a pen nib and then as an arrow at real
-  size, dropped 2026-12-18; a card about paint stays clean until a shape that reads is designed
+- **brush** (रङ, रंग, लेप): drawn twice, read as a pen nib and then as an arrow. Dropped.
+- **plug**: a box on a cord read as a box. Dropped.
+- **gradcap**: a diamond on a stem read as a kite. Dropped.
+
+## Not covered, on purpose
+
+- people: no figures for women, men or children. A drawn person at card size is a stick figure or a
+  caricature, and the reel does not caricature its subjects. `bag` covers children through school.
+- English stories: every trigger is Nepali, so an English script draws nothing.
+
+## Measured
+
+- dhara 36 (the approved reel): 6 of 8 cards, the same six objects pk approved.
+- four past news scripts (25 cards): 10 of 25, 40 percent. Before this pass it was 5 of 25.

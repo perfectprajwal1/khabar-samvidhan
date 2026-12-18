@@ -49,7 +49,7 @@ class TestPick:
                 assert got == want, text
 
     def test_no_trigger_draws_nothing(self):
-        assert drawn_objects.pick('आजको मौसम राम्रो छ') == (None, None)
+        assert drawn_objects.pick('यो कुरा यहीँ सकिन्छ') == (None, None)
         assert drawn_objects.pick('') == (None, None)
 
     def test_a_report_is_not_a_call_to_speak(self):
@@ -166,3 +166,63 @@ class TestOnTheCard:
         layer = [l for l in layers if l.mode == 'count' and abs(l.tin - first['drawn']['at']) < 1e-6][0]
         assert layer.tout == pytest.approx(first['out'])
         assert len(layer.images) > 1
+
+class TestCoverage:
+    def test_every_object_has_triggers_and_every_trigger_has_an_object(self):
+        kinds = set(drawn.KINDS)
+        triggers = set(k for k, _ in drawn_objects.TRIGGERS)
+        assert kinds == triggers, (kinds - triggers, triggers - kinds)
+
+    def test_the_library_covers_the_topics_the_reels_use(self):
+        """One probe line per topic; each must draw something, and the right kind."""
+        probes = {
+            'अदालतले मुद्दाको फैसला सुनायो': 'gavel',
+            'प्रहरीले उनलाई पक्राउ गर्यो': 'cuffs',
+            'उनी जेल चलान भए': 'bars',
+            'निर्वाचन आयोगले मतदानको मिति तोक्यो': 'ballot',
+            'किसानले सडकमा आन्दोलन गरे': 'megaphone',
+            'नागरिकता नपाएका लाखौं छन्': 'idcard',
+            'सरकारले नयाँ निर्णय गर्यो': 'gov',
+            'कामदारले ज्याला पाएनन्': 'envelope',
+            'यस वर्षको बजेट सार्वजनिक भयो': 'note',
+            'मिटरको युनिट बढ्यो': 'meter',
+            'बिजुली गएको तीन दिन भयो': 'bolt',
+            'बत्ती नआउँदा पढ्न पाइएन': 'bulb',
+            'टुटीबाट पानी आउँदैन': 'tap',
+            'खानेपानीको मुहान सुक्यो': 'drop',
+            'बादल लागेर वर्षा भयो': 'cloud',
+            'गहुँको बाली नष्ट भयो': 'wheat',
+            'बीउ नपाएर कृषि रोकियो': 'seedling',
+            'जग्गाको सीमा विवाद लम्बियो': 'fence',
+            'सडक पिच भएको छैन': 'road',
+            'सार्वजनिक यातायात महँगो भयो': 'bus',
+            'पुल बनेपछि गाउँ जोडियो': 'bridge',
+            'हिमालमा हिउँ पग्लियो': 'mountain',
+            'विद्यालयमा किताब पुगेन': 'book',
+            'साक्षरता अभियान सुरु भयो': 'pencil',
+            'अस्पतालमा बिरामीको भीड छ': 'cross',
+            'औषधिको ट्याब्लेट सकियो': 'pill',
+            'खोप अभियान सुरु भयो': 'syringe',
+            'स्कुलमा भर्ना गराइयो': 'bag',
+            'घरको साँचो हरायो': 'key',
+            'जंगल कटान भइरहेको छ': 'tree',
+            'रुख काटेर बाटो बनाइयो': 'tree',
+            'भूकम्पले घर भत्कायो': 'quake',
+            'धारा ३६ भन्छ': 'seal',
+            'जोगाउने हक छ': 'shield',
+        }
+        for line, want in probes.items():
+            got = drawn_objects.pick(line)[0]
+            assert got == want, '%s -> %s (wanted %s)' % (line, got, want)
+
+    def test_a_compound_that_is_not_the_thing_is_not_drawn(self):
+        assert drawn_objects.pick('घरायसी प्रयोगको बिजुली') [0] == 'bolt'
+        assert drawn_objects.pick('गाउँमा नयाँ घर बन्यो')[0] == 'house'
+
+    def test_a_repeated_subject_draws_a_different_object_rather_than_repeating(self):
+        first = card('बिजुलीको मूल्य बढ्यो')
+        second = card('विद्युत् प्राधिकरणले नयाँ दर तोक्यो')
+        s = story([first, second, card('अन्त्य', 'end')])
+        drawn_objects.assign(s)
+        assert s['cards'][0]['drawn']['kind'] == 'coin'
+        assert s['cards'][1]['drawn']['kind'] == 'bolt'
