@@ -604,9 +604,10 @@ class Composer:
             nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
             images = [im.resize((nw, nh), Image.LANCZOS) for im in images]
             w, h = nw, nh
-        # centred in the column under the line: the card reads balanced instead of left-heavy with a
-        # dead bottom corner (main 2026-12-18)
-        x = X + (self.L.right - X - w) // 2
+        # left-aligned with the type at x=80 (main 2026-12-18: pk sent the shield back centred -
+        # "you moved this animation on the center". The card is a left margin with a right edge, and
+        # everything on it hangs off that margin, the drawing included.)
+        x = X
         self.layers.append(Layer(images[0], x, top, float(spec['at']), card['out'],
                                  mode='count', images=images))
         self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'], 'rule': 'ok',

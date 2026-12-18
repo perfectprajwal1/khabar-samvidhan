@@ -282,6 +282,7 @@ class TestGlmPass:
             # either it fills the width floor, or the slot's own height is what limited it
             room = min(340, band - 24 - entry['y'])
             assert entry['w'] >= floor_w - 2 or entry['h'] >= room - 2, entry
+            assert entry['x'] == compose.X, entry     # left margin, like everything else on the card
 
     def test_an_object_is_allowed_on_the_red_word(self):
         """main 2026-12-18: the red word is the card's strongest point, so a drawing belongs there.
