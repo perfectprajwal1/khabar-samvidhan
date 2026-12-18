@@ -86,7 +86,7 @@ def placeholder_times(cards):
 
 
 def build_story(story_id, article, lines, caption):
-    law_index = max(1, len(lines) - 3)          # the quote sits late, never first
+    law_index = max(1, len(lines) - 2)          # two cards after it: what the word means, then the close
     cards = []
     for i, text in enumerate(lines):
         cards.append({'type': 'phrase', 'in': 0.0, 'out': 1.0,

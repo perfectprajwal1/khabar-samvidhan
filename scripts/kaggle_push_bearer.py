@@ -48,10 +48,10 @@ def push(photo, audio, outdir):
     template = (ROOT / 'kaggle' / 'lipsync_template.py').read_text(encoding='utf-8')
     marker = kl.source_marker(audio, ROOT / 'kaggle' / 'lipsync_template.py')
     code = kl.kernel_code(template, photo, audio, marker)
-    body = {'slug': kl.SLUG, 'newTitle': 'Khabar Samvidhan lipsync',
+    body = {'slug': '%s/%s' % (OWNER, SLUG), 'newTitle': 'Khabar Samvidhan lipsync',
             'text': code, 'language': 'python', 'kernelType': 'script',
             'isPrivate': True, 'enableGpu': True, 'enableTpu': False,
-            'enableInternet': False, 'datasetDataSources': [], 'kernelDataSources': [],
+            'enableInternet': True, 'datasetDataSources': [], 'kernelDataSources': [],
             'competitionDataSources': [], 'categoryIds': [],
             'dockerImagePinningType': 'original'}
     status, answer = call('/kernels/push', 'POST', body)

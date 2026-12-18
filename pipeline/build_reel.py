@@ -23,6 +23,7 @@ Pass --presenter here to run that step too.
 """
 import argparse
 import json
+import re
 import os
 import sys
 
@@ -48,6 +49,25 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
             '%s: %s\nThe text in this file is the approved script, so the reel cannot be '
             'built against the old voice. Delete "voice_stale" once the voice says it.'
             % (story['id'], story['voice_stale']))
+    # main 2026-12-18: a card the voice cannot fit is merged, twice at most, before the build
+    # gives up. The sync gate is unchanged; what changed is that it repairs first.
+    for _attempt in range(2):
+        tl = timing.Timeline(story, align_voice)
+        if tl.aligned is None:
+            break
+        problems = align_mod.check(story, tl.aligned)
+        if not problems:
+            break
+        named = [int(m.group(1)) - 1 for m in re.finditer(r'card (\d+)', '\n'.join(problems))]
+        if not repair_mod.merge_for_timing(story, named, write=True):
+            raise story_mod.StoryError(
+                'the reel is out of sync with its voice:\n  %s\n'
+                'The card times come from the audio, so this is either a take that does '
+                'not say the story, or a line that is not where the words are.'
+                % '\n  '.join(problems))
+        story = story_mod.load(story_path)
+    # the story may have been merged and reloaded, so the timeline is rebuilt before the
+    # final gate: checking a new story against an old alignment reports a card that is gone.
     tl = timing.Timeline(story, align_voice)
     if tl.aligned is not None:
         problems = align_mod.check(story, tl.aligned)

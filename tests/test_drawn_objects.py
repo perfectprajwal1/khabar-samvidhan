@@ -279,8 +279,9 @@ class TestGlmPass:
         for entry in comp.drawn_log:
             assert entry['rule'] == 'ok', entry
             assert entry['w'] <= 520 and entry['h'] <= 340, entry
-            # either it fills the width floor, or the slot's own height is what limited it
-            room = min(340, band - 24 - entry['y'])
+            # either it fills the width floor, or the slot's own height is what limited it.
+            # main 2026-12-18: the slot keeps DRAWN_MARGIN of air above the band floor.
+            room = min(compose.DRAWN_MAX_H, band - 24 - compose.DRAWN_MARGIN - entry['y'])
             assert entry['w'] >= floor_w - 2 or entry['h'] >= room - 2, entry
             # main 2026-12-18: the coordinate is not the test. See
             # test_the_ink_lands_on_the_left_margin below, which measures the frame.
@@ -455,7 +456,9 @@ class TestTheStorysOwnValue:
         tl = timing.Timeline(s, True)
         comp, layers = compose.build(s, tl)
         rules = [e['rule'] for e in comp.drawn_log]
-        assert 'too-small' in rules, comp.drawn_log
+        # main 2026-12-18: the band margin can turn this into 'no-room' before the size floor
+        # is reached. Either way the object is refused rather than drawn unreadably.
+        assert 'too-small' in rules or 'no-room' in rules, comp.drawn_log
         floor = compose.DRAWN_READ_MIN * (comp.L.right - compose.X)
         for entry in comp.drawn_log:
             if entry['rule'] == 'ok':

@@ -95,6 +95,13 @@ def _round(story, found, log):
     # a legal word in the narration: the rule names the everyday word
     for p in [p for p in found if p.code == 'banned']:
         card = cards[p.card]
+        if card.get('type') in script_mod.QUOTE_TYPES:
+            continue
+        # main 2026-12-18: the quote is never machine-rewritten, and a merge can carry the
+        # quote into a card that is no longer typed law, so the words are checked too.
+        whole = script_mod.bare(script_mod.card_text(card))
+        if any(script_mod.bare(q) in whole for q in script_mod.OFFICIAL.values()):
+            continue
         for beat in script_mod.beats(card):
             text = str(beat.get('text', ''))
             for word, plainer in script_mod.BANNED:
@@ -136,6 +143,38 @@ def _round(story, found, log):
     if changes:
         _sound(story)
     return changes
+
+
+def merge_for_timing(story, cards, write=True, log=print):
+    """A card the voice cannot fit is joined to the card before it.
+
+    main 2026-12-18: this is the fix for a timing failure, not a text one. A one-request take
+    runs its sentences together, so a card boundary can land in the middle of speech and the
+    sync gate refuses the build. Merging puts the words back in one window instead of guessing
+    a boundary the audio does not have. It never touches the quote card.
+    """
+    merged = []
+    for i in sorted(set(cards), reverse=True):
+        if i <= 0 or i >= len(story['cards']):
+            if i == 0 and len(story['cards']) > 1 and story['cards'][0].get('type') != 'end':
+                i = 1
+            else:
+                continue
+        kinds = (story['cards'][i].get('type'), story['cards'][i - 1].get('type'))
+        # never the quote card, and never the close: the end card holds the article's
+        # name, not a line of the script (main 2026-12-18: a cascade put two cards there).
+        if any(k in script_mod.QUOTE_TYPES or k == 'end' for k in kinds):
+            continue
+        a, b = _merge(story, i - 1)
+        merged.append('card %d would not fit its window; it is now part of card %d: "%s"'
+                      % (i + 1, i, script_mod.card_text(b)))
+    if merged:
+        _sound(story)
+        if write:
+            _write(story)
+        for line in merged:
+            _log_say(log, '  repaired: %s' % line)
+    return merged
 
 
 def run(story, rounds=MAX_ROUNDS, write=True, log=print):

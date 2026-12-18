@@ -60,7 +60,7 @@ def main(argv=None):
 
     path = Path(args.story_dir) / 'story.json'
     story = story_mod.load(path)
-    text = '\n'.join(spoken_lines(story))
+    text = '\n\n'.join(spoken_lines(story))
     print('one request, %d words, voice %s' % (len(text.split()), VOICE))
 
     last = None
