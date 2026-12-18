@@ -245,8 +245,16 @@ class Composer:
         ImageDraw.Draw(img).text((20, 20), text, font=f, fill=(243, 237, 227, 15))
         start = max(0.0, (tin / max(self.duration, 1e-6))) * 0.08
         end = max(0.0, (tout / max(self.duration, 1e-6))) * 0.08
+        # pk 2026-12-18 via main ("this transpreanet 36 cant we move to the top section"): the ghost
+        # numeral sits in the top section, bleeding off the top-right corner, instead of being cut in
+        # half by the band edge at the bottom. Same size, same fill, same layer order (it is added
+        # before the type, so it stays behind it). Right of the type column, clear of the channel mark
+        # and of the kicker, and never over a drawing's slot, which owns the band under the type.
         x = C.WIDTH - img.width + int(img.width * 0.18)
-        y = self.band - int(img.height * 0.62)
+        # place it by its INK, not by its image box: the numeral sits low inside its ascender space,
+        # so the ink's top is what has to clear the frame edge. 20 percent of the ink above the top.
+        ink = img.getbbox() or (0, 0, img.width, img.height)
+        y = -(ink[1] + int((ink[3] - ink[1]) * 0.20))
         self.add(img, x, y, tin, tout, mode='cut', grow=(1.0 + start, 1.0 + end), bleed=True)
 
     def breathe(self, img, x, y, tin, tout, anchor=None, phase=None):

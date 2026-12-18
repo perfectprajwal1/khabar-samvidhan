@@ -146,7 +146,7 @@ class TestOnTheCard:
     def test_four_of_eight_cards_draw(self, built):
         s, tl, log, comp, layers = built
         drawn_cards = [c for c in s['cards'] if c.get('drawn')]
-        assert [c['drawn']['kind'] for c in drawn_cards] == ['sack', 'coin', 'plate', 'bowl']
+        assert [c['drawn']['kind'] for c in drawn_cards] == ['sack', 'coin', 'plate', 'shield']
 
     def test_the_drawing_never_sits_on_the_type(self, built):
         s, tl, log, comp, layers = built
@@ -279,13 +279,15 @@ class TestGlmPass:
             assert entry['w'] <= 420 and entry['h'] <= 260, entry
             assert entry['x'] == 72 or entry['x'] == compose.X, entry
 
-    def test_an_object_refuses_a_red_word(self):
+    def test_an_object_is_allowed_on_the_red_word(self):
+        """main 2026-12-18: the red word is the card's strongest point, so a drawing belongs there.
+        The competition is handled by spacing, not by refusing."""
         c = {'type': 'phrase', 'in': 0.0, 'out': 3.0,
              'beats': [{'text': 'जोगाउने हक पनि छ', 'at': 0.1, 'tone': 'red'}]}
         s = story([c, card('अन्त्य', 'end')])
         log = drawn_objects.assign(s)
-        assert 'drawn' not in s['cards'][0]
-        assert log[0]['rule'] == 'red-word'
+        assert s['cards'][0]['drawn']['kind'] == 'shield'
+        assert log[0]['rule'] == 'ok'
 
     def test_the_cap_is_four(self):
         assert drawn_objects.MAX_PER_REEL == 4

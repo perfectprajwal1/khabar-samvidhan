@@ -176,16 +176,6 @@ def pick(text, avoid=None):
 
 
 
-def red_words(card):
-    """The words the card sets in red. A cream line drawing beside a 200 px red word competes with
-    it, so an object whose trigger is a red word is refused (main 2026-12-18)."""
-    out = set()
-    for beat in card.get('beats') or []:
-        if beat.get('tone') == 'red':
-            out.update(words(beat.get('text')))
-    return out
-
-
 def has_visual(card):
     if card.get('type') in OWN_SHAPE:
         return True
@@ -240,8 +230,6 @@ def assign(story):
         else:
             kind, word = pick(card_text(card), avoid=prev)
             why = 'ok' if kind else ('repeat' if word else 'no-trigger')
-            if kind and word in red_words(card):
-                kind, why = None, 'red-word'
         if kind:
             card['drawn'] = {'kind': kind, 'at': landing(card, kind)}
             prev = kind
