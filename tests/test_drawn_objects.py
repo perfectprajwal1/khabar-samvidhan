@@ -384,3 +384,38 @@ class TestStaleBuilds:
         b.write_text('{"different": true}')
         assert frames.source_stamp({'path': str(a)}) != frames.source_stamp({'path': str(b)})
         assert frames.source_stamp({'path': str(a)}) == frames.source_stamp({'path': str(a)})
+
+
+class TestWiring:
+    """main 2026-12-18 (pk: "ok now wire it"): the layer is the default path, so a card
+    with nothing to draw has to render correctly and say so."""
+
+    def test_a_card_with_nothing_to_draw_still_renders(self):
+        s = story([card('यो लाइनमा कुनै वस्तु छैन', at=0.0),
+                   card('अन्त्य', 'end', at=12.0)])
+        s['voice'] = 'stories/test-citation/voice.ogg'
+        log = drawn_objects.assign(s)
+        assert s['cards'][0].get('drawn') is None, log
+        assert log[0]['rule'] == 'no-trigger', log
+        tl = timing.Timeline(s, False)
+        comp, layers = compose.build(s, tl)
+        assert layers
+        assert not [l for l in layers if l.mode == 'count']
+
+    def test_a_miss_is_written_down_once(self, tmp_path):
+        s = story([card('यो लाइनमा कुनै वस्तु छैन', at=0.0), card('अन्त्य', 'end', at=3.0)])
+        s['id'] = 'probe'
+        log = drawn_objects.assign(s)
+        gaps = drawn_objects.misses(log, s)
+        assert len(gaps) == 1, gaps
+        p = tmp_path / 'misses.md'
+        assert drawn_objects.record_misses(s, gaps, str(p)) == 1
+        assert drawn_objects.record_misses(s, gaps, str(p)) == 0
+        text = p.read_text(encoding='utf-8')
+        assert 'probe' in text and 'कुनै वस्तु छैन' in text
+
+    def test_the_law_and_closing_cards_are_not_misses(self):
+        """A card that is clean by design is not a gap in the library."""
+        s = story([card('धारा ३६ भन्छ', 'law', at=0.0), card('अन्त्य', 'end', at=3.0)])
+        log = drawn_objects.assign(s)
+        assert drawn_objects.misses(log, s) == []

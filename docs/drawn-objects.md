@@ -102,3 +102,22 @@ letters: a bare 'रु' matched रुख, and a bare 'कर' would match क�
 
 - dhara 36 (the approved reel): 6 of 8 cards, the same six objects pk approved.
 - four past news scripts (25 cards): 10 of 25, 40 percent. Before this pass it was 5 of 25.
+
+## It is the default path, not a switch
+
+main 2026-12-18, pk: "ok now wire it". `pipeline/build_reel.py` runs
+`drawn_objects.assign()` on every story before `compose.build`, so a story that goes in
+comes out drawn with no per-reel flag and no hand placement. Nothing turns it on; the
+rules above decide card by card, and a card they have nothing for renders exactly as it
+did before the layer existed - type only, no slot, no error.
+
+What a miss leaves behind: `docs/drawn-misses.md`, one row per card the picker could not
+draw, written by the build itself with the card's own line. That file is the worklist for
+the library - a new object is added because a real story asked for one, and adding a
+trigger is a change to `TRIGGERS` with a test, never a per-story special case.
+
+The picker keys on the story's own Nepali words, not on the story's id: the trigger list
+is matched at the start of a word against the card's line, so a story nobody has seen
+before draws from the same vocabulary. Two things a new story can still hit: an English
+script (no triggers match) and a subject the library has no object for yet. Both show up
+as rows in the miss log rather than as a silent blank card.

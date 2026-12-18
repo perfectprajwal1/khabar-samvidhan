@@ -92,6 +92,12 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     os.makedirs(cards_dir, exist_ok=True)
     say(tl.table())
     say(drawn_objects.summarise(dlog))
+    gaps = drawn_objects.misses(dlog, story)
+    if gaps:
+        added = drawn_objects.record_misses(story, gaps)
+        say('  %d card%s drew nothing; %d new row%s in %s'
+            % (len(gaps), '' if len(gaps) == 1 else 's', added,
+               '' if added == 1 else 's', drawn_objects.MISS_LOG))
 
     say('\ncards')
     comp, layers = compose.build(story, tl)

@@ -22,6 +22,8 @@ needs a test and a note here.
 """
 from __future__ import annotations
 
+import os
+
 MAX_PER_REEL = 4   # main 2026-12-18: six of eight alternated like a metronome
 
 # Frozen Nepali triggers, matched at the START of a word so inflections hit
@@ -239,6 +241,62 @@ def assign(story):
         log.append({'card': i, 'type': card.get('type'), 'drawn': kind, 'word': word,
                     'rule': why, 'at': (card.get('drawn') or {}).get('at')})
     return log
+
+
+MISS_LOG = 'docs/drawn-misses.md'
+
+
+def misses(log, story):
+    """The cards that got no drawing because the library had nothing for them.
+
+    main 2026-12-18 (pk: "ok now wire it"): the layer is the default path now, so a card
+    that draws nothing is a gap in the library rather than a decision someone made. The
+    build writes every gap down with the card's own line, so the next object is added from
+    a real story instead of from a guess about what stories say.
+    """
+    out = []
+    for row in log:
+        if row['drawn'] or row['rule'] not in ('no-trigger', 'repeat'):
+            continue
+        card = story['cards'][row['card']]
+        out.append({'card': row['card'], 'type': row['type'], 'rule': row['rule'],
+                    'word': row['word'], 'text': card_text(card)})
+    return out
+
+
+def record_misses(story, miss_rows, path=None):
+    """Append this build's gaps to the library log, once each. Returns how many were new."""
+    if not miss_rows:
+        return 0
+    path = path or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                                MISS_LOG)
+    seen = set()
+    try:
+        with open(path, encoding='utf-8') as fh:
+            for line in fh:
+                if line.startswith('| '):
+                    cells = [c.strip() for c in line.strip().strip('|').split('|')]
+                    if len(cells) >= 3:
+                        seen.add((cells[0], cells[2]))
+    except OSError:
+        pass
+    new = [m for m in miss_rows if (story['id'], m['text']) not in seen]
+    if not new:
+        return 0
+    fresh = not os.path.exists(path)
+    with open(path, 'a', encoding='utf-8') as fh:
+        if fresh:
+            fh.write('# Drawn objects: the cards the library could not draw\n\n'
+                     'One row per card that the picker left as type only, written by the\n'
+                     'build itself. A row here is a request for an object (or a trigger) in\n'
+                     'the library, from a story that really ran, not from a guess.\n\n'
+                     '| story | card | line | why |\n| --- | --- | --- | --- |\n')
+        for m in new:
+            why = 'no object for these words' if m['rule'] == 'no-trigger' \
+                else 'the object next door already drew (%s)' % (m['word'] or '')
+            fh.write('| %s | %d (%s) | %s | %s |\n'
+                     % (story['id'], m['card'], m['type'], m['text'].replace('|', '/'), why))
+    return len(new)
 
 
 def summarise(log):
