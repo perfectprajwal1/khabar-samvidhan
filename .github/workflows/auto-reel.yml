@@ -75,9 +75,12 @@ jobs:
           python3 -m pipeline.build_reel "stories/${{ steps.pick.outputs.slug }}/story.json" \
             --out "out/${{ steps.pick.outputs.slug }}"
 
+      - name: 5a. The presenter still is a portrait, not a frame of an old reel
+        run: python3 -m pipeline.face assets/face/presenter.jpg
+
       - name: 5. Join the presenter face on Kaggle (one session at a time)
         run: |
-          python3 scripts/kaggle_lipsync.py assets/face/photo_1080.jpg \
+          python3 scripts/kaggle_lipsync.py assets/face/presenter.jpg \
             "stories/${{ steps.pick.outputs.slug }}/voice.ogg" "out/${{ steps.pick.outputs.slug }}/face"
 
       - name: 6. Composite the finished reel

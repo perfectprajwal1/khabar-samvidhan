@@ -20,7 +20,10 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'scripts'))
+
+from pipeline import face as face_mod  # noqa: E402
 
 import kaggle_lipsync as kl  # noqa: E402
 
@@ -45,6 +48,15 @@ def call(path, method='GET', body=None):
 
 
 def push(photo, audio, outdir):
+    # main 2026-12-18: the still is checked before the GPU session is spent. A frame of an
+    # older reel carries its headline and caption, and the joined reel then says two stories.
+    bad = face_mod.problems(photo)
+    if bad:
+        print('FACE ASSET REFUSED: %s' % photo)
+        for line in bad:
+            print('  - %s' % line)
+        print('Nothing was pushed and no Kaggle session was started.')
+        return False
     template = (ROOT / 'kaggle' / 'lipsync_template.py').read_text(encoding='utf-8')
     marker = kl.source_marker(audio, ROOT / 'kaggle' / 'lipsync_template.py')
     code = kl.kernel_code(template, photo, audio, marker)
