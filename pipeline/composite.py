@@ -145,16 +145,26 @@ def frames_in(path):
         return -1
 
 
-def slice_stamp(cards_dir, start, n):
-    """A fingerprint of the frames one slice covers.
+def slice_stamp(cards_dir, start, n, presenter=None):
+    """A fingerprint of the frames one slice covers, and of the clip under them.
 
     main 2026-12-18: a slice used to be skipped whenever it held the right *number* of
     frames, and a re-render that only moves something inside the picture keeps that
     number exactly. The reel was then muxed from the slices of the previous build and
     showed the old placement - pk saw it before I did. The count says nothing about the
     pixels, so the stamp does: every frame's size and mtime in the slice's range.
+
+    The presenter belongs in the stamp for the same reason: swapping the face clip
+    leaves the card frames untouched, so without it the band under those cards keeps
+    the previous face. A slice is only reusable when both halves are the same.
     """
     parts = []
+    if presenter and presenter != 'placeholder':
+        try:
+            st = os.stat(presenter)
+            parts.append('presenter:%d:%d' % (st.st_size, st.st_mtime_ns))
+        except OSError:
+            parts.append('presenter:missing')
     for i in range(start, start + n):
         path = os.path.join(cards_dir, '%05d.png' % i)
         try:
@@ -183,7 +193,7 @@ def render_segments(build, cards, presenter, build_dir, count, seg_frames=SEGMEN
         n = min(seg_frames, count - start)
         path = os.path.join(d, 'seg_%05d.mp4' % start)
         paths.append(path)
-        stamp = slice_stamp(cards_dir, start, n)
+        stamp = slice_stamp(cards_dir, start, n, presenter)
         stamp_path = path + '.stamp'
         if os.path.isfile(path) and frames_in(path) == n:
             try:

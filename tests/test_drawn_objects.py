@@ -367,6 +367,21 @@ class TestStaleBuilds:
         (cards / '00001.png').write_bytes(b'yy')
         assert composite.slice_stamp(str(cards), 0, 3) != first
 
+    def test_a_slice_is_reencoded_when_the_face_clip_changes(self, tmp_path):
+        """Swapping the presenter leaves the cards untouched. The band under them still
+        has to change, or the reel keeps the old face."""
+        from pipeline import composite
+        cards = tmp_path / 'cards'
+        cards.mkdir()
+        for i in range(3):
+            (cards / ('%05d.png' % i)).write_bytes(b'x')
+        face = tmp_path / 'face.mp4'
+        face.write_bytes(b'one')
+        first = composite.slice_stamp(str(cards), 0, 3, str(face))
+        assert first == composite.slice_stamp(str(cards), 0, 3, str(face))
+        face.write_bytes(b'another face')
+        assert composite.slice_stamp(str(cards), 0, 3, str(face)) != first
+
     def test_a_slice_only_covers_its_own_frames(self, tmp_path):
         from pipeline import composite
         cards = tmp_path / 'cards'
