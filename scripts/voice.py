@@ -97,6 +97,11 @@ def main(argv=None):
                         '-c:a', 'libvorbis', '-q:a', '4', str(target)], check=True)
         os.unlink(wav_path)
         seconds = len(pcm) / 48000.0
+        # the marker the writer leaves: a story is only buildable once its voice exists
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if data.pop('voice_stale', None) is not None:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
+                            encoding='utf-8')
         print('voiced with %s: %.1f s -> %s' % (model, seconds, target))
         return 0
 
