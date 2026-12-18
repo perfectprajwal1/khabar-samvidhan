@@ -17,6 +17,7 @@ the finished file with the mastered mix.
 shows where the face goes. The real path is a clip.
 """
 import argparse
+import hashlib
 import json
 import os
 import subprocess
@@ -144,28 +145,60 @@ def frames_in(path):
         return -1
 
 
+def slice_stamp(cards_dir, start, n):
+    """A fingerprint of the frames one slice covers.
+
+    main 2026-12-18: a slice used to be skipped whenever it held the right *number* of
+    frames, and a re-render that only moves something inside the picture keeps that
+    number exactly. The reel was then muxed from the slices of the previous build and
+    showed the old placement - pk saw it before I did. The count says nothing about the
+    pixels, so the stamp does: every frame's size and mtime in the slice's range.
+    """
+    parts = []
+    for i in range(start, start + n):
+        path = os.path.join(cards_dir, '%05d.png' % i)
+        try:
+            st = os.stat(path)
+        except OSError:
+            parts.append('%d:missing' % i)
+            continue
+        parts.append('%d:%d:%d' % (i, st.st_size, st.st_mtime_ns))
+    return hashlib.sha1('|'.join(parts).encode('utf-8')).hexdigest()
+
+
 def render_segments(build, cards, presenter, build_dir, count, seg_frames=SEGMENT_FRAMES):
     """Encode the reel in slices, each its own ffmpeg call that finishes in seconds.
 
     A build is one command, and it resumes: a slice already on disk holding the right
-    number of frames is skipped, so an interrupted build carries on where it stopped
-    instead of starting the whole reel again. Returns the slice paths in order and how
-    many were encoded this run.
+    number of frames *and* made from these same frames is skipped, so an interrupted
+    build carries on where it stopped instead of starting the whole reel again, while a
+    slice whose frames changed since is re-encoded. Returns the slice paths in order and
+    how many were encoded this run.
     """
     d = segment_dir(build_dir)
     os.makedirs(d, exist_ok=True)
+    cards_dir = os.path.abspath(build.get('cards_dir') or '')
     paths, made = [], 0
     for start in range(0, count, seg_frames):
         n = min(seg_frames, count - start)
         path = os.path.join(d, 'seg_%05d.mp4' % start)
         paths.append(path)
+        stamp = slice_stamp(cards_dir, start, n)
+        stamp_path = path + '.stamp'
         if os.path.isfile(path) and frames_in(path) == n:
-            continue
+            try:
+                with open(stamp_path, encoding='utf-8') as fh:
+                    if fh.read().strip() == stamp:
+                        continue
+            except OSError:
+                pass
         p = plan(build, cards, None, presenter, path, start=start, n=n, audio=False)
         cmd = (['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error'] + p['inputs']
                + ['-filter_complex', p['graph'], '-map', '[v]', '-an',
                   '-frames:v', str(n), '-r', str(p['fps'])] + encode.VIDEO_FLAGS + [path])
         encode.run(cmd, 'encoding frames %d-%d' % (start, start + n - 1))
+        with open(stamp_path, 'w', encoding='utf-8') as fh:
+            fh.write(stamp)
         made += 1
     return paths, made
 

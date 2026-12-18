@@ -233,8 +233,7 @@ def sequence(kind, scale=0.62, frames=26):
     strokes, labels = KINDS[kind]()
     x0, y0, x1, y1 = _bbox(strokes, labels)
     bw, bh = x1 - x0, y1 - y0
-    out_w, out_h = max(1, int(round(bw * scale))), max(1, int(round(bh * scale)))
-    images = []
+    bigs = []
     for i in range(max(1, frames)):
         t = i / float(max(1, frames - 1))
         big = Image.new('RGBA', (int(round(bw * SS)), int(round(bh * SS))), (0, 0, 0, 0))
@@ -254,7 +253,27 @@ def sequence(kind, scale=0.62, frames=26):
             asc, desc = f.getmetrics()
             d.text((((tx['x'] - x0) * SS) - w / 2.0, ((tx['y'] - y0) * SS) - asc),
                    tx['t'], font=f, fill=tx['c'][:3] + (int(255 * p),))
-        images.append(big.resize((out_w, out_h), Image.LANCZOS))
+        bigs.append(big)
+    # The frames are cut to their own ink, not to the design box. The design box has slack
+    # around the shape - the pen's margin, the stroke's overshoot - and a layer placed at
+    # x=80 lands its *image* there, so every pixel of that slack becomes a visible indent
+    # on the card. main 2026-12-18: pk saw the shield floating off the margin ("you moved
+    # this animation on the center") and the fix is here, not in the placement. The union
+    # of every frame's ink is the crop, not the last frame's alone, so the shape cannot
+    # shift under itself while it draws.
+    ink = None
+    for big in bigs:
+        box = big.getbbox()
+        if not box:
+            continue
+        ink = box if ink is None else (min(ink[0], box[0]), min(ink[1], box[1]),
+                                       max(ink[2], box[2]), max(ink[3], box[3]))
+    if ink is None:
+        ink = (0, 0, bigs[0].width, bigs[0].height)
+    cw, ch = ink[2] - ink[0], ink[3] - ink[1]
+    out_w, out_h = max(1, int(round(cw / float(SS) * scale))), \
+                    max(1, int(round(ch / float(SS) * scale)))
+    images = [big.crop(ink).resize((out_w, out_h), Image.LANCZOS) for big in bigs]
     return images, out_w, out_h
 
 

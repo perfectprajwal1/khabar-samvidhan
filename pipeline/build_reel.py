@@ -28,7 +28,7 @@ import sys
 
 from . import align as align_mod
 from . import visible as visible_mod
-from . import audio, compose, drawn_objects, encode, frames, motion, moves, story as story_mod, timing
+from . import audio, compose, drawn_objects, encode, frames, measure as measure_mod, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
 
@@ -96,10 +96,25 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
     say('\ncards')
     comp, layers = compose.build(story, tl)
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
+    # Where each drawing actually lands, in frame pixels, measured from a rendered frame
+    # rather than from the coordinate the composer was given. main 2026-12-18: the
+    # coordinate was right and the picture was not, so the picture is what gets measured.
+    edges = measure_mod.drawn_edges(story, tl)
+    by_card = {}
+    for e in edges:
+        by_card[e['card']] = e
+        box = e['box']
+        say('  drawn %-8s ink x %s -> %s  y %s -> %s'
+            % (e['kind'], box['left'] if box else '-', box['right'] if box else '-',
+               box['top'] if box else '-', box['bottom'] if box else '-'))
+    for slot in comp.drawn_log:
+        slot['ink_left'] = (by_card.get(slot['card']) or {}).get('box', {}).get('left') \
+            if by_card.get(slot['card']) and by_card[slot['card']]['box'] else None
     # The picker's decisions and the slot each drawing got, written next to the build, so a
     # drawn card and a clean card are both explainable after the fact.
     with open(os.path.join(out_dir, 'drawn_log.json'), 'w', encoding='utf-8') as fh:
-        json.dump({'cards': dlog, 'slots': comp.drawn_log}, fh, ensure_ascii=False, indent=1)
+        json.dump({'cards': dlog, 'slots': comp.drawn_log, 'measured': edges}, fh,
+                  ensure_ascii=False, indent=1)
 
     say('frames -> %s' % cards_dir)
     n, secs = frames.render_all(story, tl, cards_dir, max_new=limit_frames)

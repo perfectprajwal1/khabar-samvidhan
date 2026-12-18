@@ -282,7 +282,9 @@ class TestGlmPass:
             # either it fills the width floor, or the slot's own height is what limited it
             room = min(340, band - 24 - entry['y'])
             assert entry['w'] >= floor_w - 2 or entry['h'] >= room - 2, entry
-            assert entry['x'] == compose.X, entry     # left margin, like everything else on the card
+            # main 2026-12-18: the coordinate is not the test. See
+            # test_the_ink_lands_on_the_left_margin below, which measures the frame.
+            assert entry['x'] == compose.X, entry
 
     def test_an_object_is_allowed_on_the_red_word(self):
         """main 2026-12-18: the red word is the card's strongest point, so a drawing belongs there.
@@ -296,3 +298,89 @@ class TestGlmPass:
 
     def test_the_cap_is_four(self):
         assert drawn_objects.MAX_PER_REEL == 4
+
+
+class TestThePicture:
+    """main 2026-12-18: "your test asserting x == 80 is checking the variable, not the
+    picture". Every test in this class reads pixels off a rendered frame."""
+
+    def test_a_reveal_frame_is_cut_to_its_own_ink(self):
+        """The layer's first pixel has to be the shape's first pixel.
+
+        The design box carries slack around the shape (the pen's margin, the stroke's
+        overshoot). While that slack stayed in the image, a layer placed at x=80 put its
+        ink at 366 - the composer was right and the card was wrong.
+        """
+        for kind in ('sack', 'coin', 'plate', 'shield', 'house', 'bars', 'key', 'tap'):
+            images, w, h = drawn.sequence(kind)
+            box = images[-1].getbbox()
+            assert box is not None, kind
+            assert box[0] <= 2 and box[1] <= 2, (kind, box)
+            assert box[2] >= w - 2 and box[3] >= h - 2, (kind, box, w, h)
+
+    def test_the_ink_lands_on_the_left_margin(self):
+        """Render each drawn card with and without its drawing and diff the frames.
+
+        The ink's left edge must be the type's own left edge, within antialiasing.
+        """
+        from pipeline import measure
+        s = story_mod.load(str(DHARA36))
+        tl = timing.Timeline(s, True)
+        drawn_objects.assign(s)
+        edges = measure.drawn_edges(s, tl)
+        assert len(edges) == len([c for c in s['cards'] if c.get('drawn')])
+        for e in edges:
+            box = e['box']
+            assert box is not None, ('the drawing drew nothing', e)
+            assert abs(box['left'] - compose.X) <= 2, e
+
+    def test_the_ink_sits_under_the_type(self):
+        """A drawing is an annotation under the type, so its measured top edge has to be
+        below the lowest ink the card drew - not merely inside the frame."""
+        from pipeline import measure
+        s = story_mod.load(str(DHARA36))
+        tl = timing.Timeline(s, True)
+        drawn_objects.assign(s)
+        comp, layers = compose.build(s, tl)
+        slots = comp.drawn_log
+        edges = measure.drawn_edges(s, tl)
+        assert len(slots) == len(edges), (len(slots), len(edges))
+        for slot, e in zip(slots, edges):
+            box = e['box']
+            assert box is not None, e
+            assert box['top'] >= slot['ink_bottom'] + 20, (slot, e)
+
+
+class TestStaleBuilds:
+    """main 2026-12-18: the reel I sent pk showed the old placement, because the build
+    reused what was already on disk. These are the guards."""
+
+    def test_a_slice_is_reencoded_when_its_frames_change(self, tmp_path):
+        from pipeline import composite
+        cards = tmp_path / 'cards'
+        cards.mkdir()
+        for i in range(3):
+            (cards / ('%05d.png' % i)).write_bytes(b'x' * (i + 1))
+        first = composite.slice_stamp(str(cards), 0, 3)
+        assert first == composite.slice_stamp(str(cards), 0, 3)
+        (cards / '00001.png').write_bytes(b'yy')
+        assert composite.slice_stamp(str(cards), 0, 3) != first
+
+    def test_a_slice_only_covers_its_own_frames(self, tmp_path):
+        from pipeline import composite
+        cards = tmp_path / 'cards'
+        cards.mkdir()
+        for i in range(4):
+            (cards / ('%05d.png' % i)).write_bytes(b'x')
+        before = composite.slice_stamp(str(cards), 0, 2)
+        (cards / '00003.png').write_bytes(b'changed')
+        assert composite.slice_stamp(str(cards), 0, 2) == before
+
+    def test_the_frame_stamp_follows_the_story(self, tmp_path):
+        from pipeline import frames
+        a = tmp_path / 'a.json'
+        b = tmp_path / 'b.json'
+        a.write_text('{}')
+        b.write_text('{"different": true}')
+        assert frames.source_stamp({'path': str(a)}) != frames.source_stamp({'path': str(b)})
+        assert frames.source_stamp({'path': str(a)}) == frames.source_stamp({'path': str(a)})
