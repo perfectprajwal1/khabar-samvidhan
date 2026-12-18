@@ -28,7 +28,7 @@ import sys
 
 from . import align as align_mod
 from . import visible as visible_mod
-from . import audio, compose, encode, frames, motion, moves, story as story_mod, timing
+from . import audio, compose, drawn_objects, encode, frames, motion, moves, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
 
@@ -80,14 +80,23 @@ def build(story_path, out_dir=None, presenter=None, still_times=None, limit_fram
             print(msg)
 
     story, tl = check(story_path, max_hold_frames, align_voice)
+    # pk 2026-12-18 via main: the object layer is chosen here, by rule, from each card's
+    # own words and the word times the voice gave them. One field per card, written before
+    # compose builds the layers; the log says which rule decided every card.
+    dlog = drawn_objects.assign(story)
     out_dir = out_dir or os.path.join('out', story['id'])
     cards_dir = os.path.join(out_dir, 'cards')
     os.makedirs(cards_dir, exist_ok=True)
     say(tl.table())
+    say(drawn_objects.summarise(dlog))
 
     say('\ncards')
     comp, layers = compose.build(story, tl)
     say('  %d layers over %d cards' % (len(layers), len(story['cards'])))
+    # The picker's decisions and the slot each drawing got, written next to the build, so a
+    # drawn card and a clean card are both explainable after the fact.
+    with open(os.path.join(out_dir, 'drawn_log.json'), 'w', encoding='utf-8') as fh:
+        json.dump({'cards': dlog, 'slots': comp.drawn_log}, fh, ensure_ascii=False, indent=1)
 
     say('frames -> %s' % cards_dir)
     n, secs = frames.render_all(story, tl, cards_dir, max_new=limit_frames)

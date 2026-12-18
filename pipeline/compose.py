@@ -38,6 +38,10 @@ CAP = COL
 STORY, LAW, RED_SIZE = 110, 135, 200
 MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
+# The drawn object: the approved pen's size, and the slot it draws in. The type on a
+# phrase card ends by about y=560, so the drawing owns the rest of the 960 band.
+DRAWN_SCALE = 0.85
+DRAWN_TOP = 0.62
 UNIT_SIZE = 84
 FLOOR = 44
 GHOST = 760
@@ -156,6 +160,7 @@ class Composer:
         self.band = timeline.band
         self.fps = timeline.fps
         self.layers = []
+        self.drawn_log = []
         self.article = story.get('article') or {}
         self.duration = timeline.duration
         self.bg = None
@@ -508,6 +513,51 @@ class Composer:
                                      curve='quint-out'))
 
 
+    def drawn(self, card, since=0):
+        """The object this card's own line names, drawn stroke by stroke on its word.
+
+        The frames come from pipeline/drawn.py as a reveal sequence; a motion.Layer with
+        mode='count' steps one image per frame and holds the last, so the object draws
+        itself and then stays for the rest of the card. Chosen by pipeline/drawn_objects.py,
+        never here: no card['drawn'] means the card renders exactly as it did before.
+
+        The slot is measured, not assumed. A card's type block is bottom-anchored by its own
+        content, so a two-line beat can reach further down than a one-line one; the drawing
+        therefore starts below the lowest ink this card actually drew, and if what is left is
+        too short for the object it is scaled to fit, and refused outright when there is no
+        room. A drawing never sits on a word.
+        """
+        spec = card.get('drawn')
+        if not spec:
+            return
+        from . import drawn as drawn_mod
+        images, w, h = drawn_mod.sequence(spec['kind'], scale=DRAWN_SCALE)
+        bottom = 0
+        for layer in self.layers[since:]:
+            if layer.bleed:
+                continue
+            box = layer.img.getbbox()
+            if box:
+                bottom = max(bottom, layer.y + box[3])
+        floor = self.band - (96 if card.get('type') == 'law' else 24)
+        top = max(int(self.band * 0.52), bottom + 22)
+        avail = floor - top
+        if avail < 70:
+            self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'],
+                                   'rule': 'no-room', 'ink_bottom': bottom})
+            return
+        if h > avail:
+            k = avail / float(h)
+            nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
+            images = [im.resize((nw, nh), Image.LANCZOS) for im in images]
+            w, h = nw, nh
+        x = (C.WIDTH - w) // 2
+        self.layers.append(Layer(images[0], x, top, float(spec['at']), card['out'],
+                                 mode='count', images=images))
+        self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'], 'rule': 'ok',
+                               'x': x, 'y': top, 'w': w, 'h': h, 'ink_bottom': bottom})
+
+
 BUILDERS = {
     'phrase': Composer.phrase, 'law': Composer.law, 'fee': Composer.fee,
     'rule': Composer.rule, 'struck': Composer.struck, 'count': Composer.count,
@@ -525,6 +575,7 @@ def build(story, timeline):
                                      card['in'], card['out'], mode='cut', bleed=True))
         before = len(comp.layers)
         BUILDERS[card['type']](comp, card)
+        comp.drawn(card, since=before)
         band_check([l for l in comp.layers[before:] if not l.bleed], comp.band,
                    right=comp.L.right)
     comp.band = timeline.band
