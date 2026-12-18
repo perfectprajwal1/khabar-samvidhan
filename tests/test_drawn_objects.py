@@ -274,10 +274,14 @@ class TestGlmPass:
         tl = timing.Timeline(s, True)
         drawn_objects.assign(s)
         comp, layers = compose.build(s, tl)
+        band = tl.band
+        floor_w = 0.45 * (comp.L.right - compose.X)
         for entry in comp.drawn_log:
             assert entry['rule'] == 'ok', entry
-            assert entry['w'] <= 420 and entry['h'] <= 260, entry
-            assert entry['x'] == 72 or entry['x'] == compose.X, entry
+            assert entry['w'] <= 520 and entry['h'] <= 340, entry
+            # either it fills the width floor, or the slot's own height is what limited it
+            room = min(340, band - 24 - entry['y'])
+            assert entry['w'] >= floor_w - 2 or entry['h'] >= room - 2, entry
 
     def test_an_object_is_allowed_on_the_red_word(self):
         """main 2026-12-18: the red word is the card's strongest point, so a drawing belongs there.

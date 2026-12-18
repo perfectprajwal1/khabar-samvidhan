@@ -44,9 +44,12 @@ DRAWN_SCALE = 1.15    # the largest a drawing may scale against its design box
 # main 2026-12-18: a drawing is an annotation to the type, never the subject. 420 x 260 is
 # the ink box on a card with a body line; only a count or fee card, which has no body line,
 # gives it 640.
-DRAWN_MAX_W = 420
+DRAWN_MAX_W = 520
 DRAWN_WIDE_W = 640
-DRAWN_MAX_H = 260
+DRAWN_MAX_H = 340
+# main 2026-12-18 (pk: "is it right", placement right, size not): an object fills at least this
+# much of the column, so a small one grows instead of reading as a bullet point.
+DRAWN_FLOOR = 0.45
 DRAWN_TOP = 0.62
 UNIT_SIZE = 84
 FLOOR = 44
@@ -590,13 +593,20 @@ class Composer:
         # a narrow drawing (a wheat spike, a pencil) lands at half the size of a wide one for no
         # reason but its own bounding box.
         max_w = DRAWN_WIDE_W if card.get('type') in ('count', 'fee') else DRAWN_MAX_W
-        k = min(avail / float(h), max_w / float(w), DRAWN_MAX_H / float(h), DRAWN_SCALE)
+        k = min(avail / float(h), max_w / float(w), DRAWN_MAX_H / float(h))
+        # the floor: a small object grows to fill at least DRAWN_FLOOR of the column, but never past
+        # the height the slot has - a shallow slot scales the object down rather than overlapping.
+        floor_w = DRAWN_FLOOR * (self.L.right - X)
+        if w * k < floor_w:
+            k = min(floor_w / float(w), avail / float(h), DRAWN_MAX_H / float(h),
+                    max_w / float(w))
         if abs(k - 1.0) > 0.01:
             nw, nh = max(1, int(round(w * k))), max(1, int(round(h * k)))
             images = [im.resize((nw, nh), Image.LANCZOS) for im in images]
             w, h = nw, nh
-        # left-aligned to the text column, so the drawing sits under the line it annotates
-        x = X
+        # centred in the column under the line: the card reads balanced instead of left-heavy with a
+        # dead bottom corner (main 2026-12-18)
+        x = X + (self.L.right - X - w) // 2
         self.layers.append(Layer(images[0], x, top, float(spec['at']), card['out'],
                                  mode='count', images=images))
         self.drawn_log.append({'card': card.get('id'), 'kind': spec['kind'], 'rule': 'ok',
