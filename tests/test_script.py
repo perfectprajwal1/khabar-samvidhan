@@ -64,7 +64,18 @@ def test_the_same_words_inside_the_quote_card_pass():
     cards[3] = card('law', ['संविधानको धारा ३६:', '"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'],
                     12.0, 15.0)
     cards[3]['kicker'] = 'धारा ३६(१)'
+    # main 2026-12-18: the card after the quote turns its hardest word into something concrete
+    cards[4] = card('phrase', ['हक भनेको तिमीले पाउनैपर्ने कुरा हो।'], 15.0, 18.0)
     assert script.problems(story(cards)) == []
+
+
+def test_a_quote_with_nothing_explaining_it_fails():
+    cards = seven()
+    cards[3] = card('law', ['संविधानको धारा ३६:', '"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'],
+                    12.0, 15.0)
+    cards[3]['kicker'] = 'धारा ३६(१)'
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['explain']
 
 
 def test_an_opening_that_names_the_article_fails():
@@ -103,7 +114,9 @@ def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
     loaded = json.loads(FIXTURE.read_text(encoding='utf-8'))
     before = [script.card_text(c) for c in loaded['cards']]
     quote_before = [c for c in loaded['cards'] if c['type'] == 'law']
-    assert [p.code for p in script.problems(loaded)] == ['split', 'banned', 'banned']
+    # the fixture's card after the quote says "अर्थात्", which the swap turns into "मतलब",
+    # so the explanation rule is one of the things the repairer has to fix as well
+    assert [p.code for p in script.problems(loaded)] == ['split', 'banned', 'banned', 'explain']
 
     changed = repair.run(loaded, write=False, log=None)
     after = [script.card_text(c) for c in changed['cards']]

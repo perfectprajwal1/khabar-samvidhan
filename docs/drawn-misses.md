@@ -11,3 +11,4 @@ the library, from a story that really ran, not from a guess.
 | dhara37 | 5 (phrase) | हामी सबैलाई बस्ने राम्रो ठाउँ पाउनु पर्छ। हाम्रो देशको मूल नियमले यही कुरा भन्छ। | no object for these words |
 | dhara37 | 5 (phrase) | हामी सबैलाई बस्ने राम्रो ठाउँ पाउनु पर्छ। | no object for these words |
 | dhara37 | 3 (phrase) | हरेक महिना भाडा तिर्दा पनि यस्तै अन्याय सहनु पर्ने? | no object for these words |
+| dhara37 | 4 (phrase) | उपयुक्त भनेको बस्न लायक, नचुहिने, नछाउने घर हो। | the object next door already drew (घर) |

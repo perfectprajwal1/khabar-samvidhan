@@ -31,6 +31,9 @@ SPEECH_SECONDS = (24.0, 36.0)  # "about 30 seconds", with room either side
 TERMINATORS = ('।', '॥', '?', '!')
 TRAILING = '"\'”’»«'
 QUOTE_TYPES = ('law',)
+# main 2026-12-18: the card after the quote turns the article's hardest word into
+# something a child can picture, in the shape "X भनेको ...".
+DEFINITION_MARKERS = ('भनेको', 'मतलब')
 
 # The legal vocabulary the narration may not use, and the word it says instead. The
 # quote card is exempt from all of it: that card is the article, word for word.
@@ -164,6 +167,22 @@ def problems(story):
                         'banned', i,
                         'card %d says "%s"; the narration says "%s".'
                         % (i + 1, word, plainer)))
+
+    # the quote is explained, after it, in words a child can picture
+    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    if law_at is not None:
+        after = [card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end']
+        if not after:
+            found.append(Problem(
+                'explain', law_at,
+                'card %d is the quote and nothing follows it; the hardest word in it has to be '
+                'turned into something a child can picture on the card after it.'
+                % (law_at + 1)))
+        elif not any(any(m in t for m in DEFINITION_MARKERS) for t in after):
+            found.append(Problem(
+                'explain', law_at,
+                'no card after the quote says what its hardest word means; one of them has to '
+                'say it in the shape "X भनेको ..." (for example "उपयुक्त भनेको बस्न लायक घर हो")'))
 
     # seven or eight cards, about 30 seconds
     if not (SPOKEN_CARDS[0] <= len(talk) <= SPOKEN_CARDS[1]):
