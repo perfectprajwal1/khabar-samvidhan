@@ -1,0 +1,70 @@
+name: Reel build
+
+# Manual only. It builds one story's card layer and mix, composites with a placeholder
+# presenter, and uploads the frames, the mix and the mp4. No secret, no posting.
+
+on:
+  workflow_dispatch:
+    inputs:
+      story:
+        description: 'Story folder under stories/ (for example dhara31)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reel-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tools
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          python3 -m pip install --user --break-system-packages numpy pillow
+
+      - name: Build the reel
+        env:
+          STORY: ${{ inputs.story }}
+        run: |
+          if [ ! -f "stories/$STORY/story.json" ]; then
+            echo "There is no stories/$STORY/story.json in this repository."
+            exit 1
+          fi
+          python3 -m pipeline.build_reel "stories/$STORY/story.json" \
+            --out "out/$STORY" --presenter placeholder
+
+      - name: Summary
+        if: always()
+        env:
+          STORY: ${{ inputs.story }}
+        run: |
+          {
+            echo "## Reel build: $STORY"
+            echo
+            echo '```'
+            python3 -m pipeline.timing "stories/$STORY/story.json" 2>&1 | sed -n '1,20p' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reel, the mix and the manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ inputs.story }}
+          path: |
+            out/${{ inputs.story }}/reel.mp4
+            out/${{ inputs.story }}/mix_final.wav
+            out/${{ inputs.story }}/build.json
+          retention-days: 14
+          if-no-files-found: warn

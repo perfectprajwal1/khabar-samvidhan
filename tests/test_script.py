@@ -1,0 +1,156 @@
+"""The class 6 script rule and its repairer: check, repair, check again.
+
+Offline: no key, no network, no model. The repairer has no model by design, so what it
+can do is written down in these tests as well as in docs/script-rules.md.
+"""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pipeline import repair, script  # noqa: E402
+
+FIXTURE = ROOT / 'tests' / 'fixtures' / 'broken-script.json'
+DHARA36 = ROOT / 'stories' / 'dhara36' / 'story.json'
+DHARA31 = ROOT / 'stories' / 'dhara31' / 'story.json'
+
+
+def card(kind, texts, start=0.0, out=3.0):
+    return {'type': kind, 'in': start, 'out': out,
+            'beats': [{'text': t, 'at': start + 0.2} for t in texts]}
+
+
+def story(cards, sid='t'):
+    return {'id': sid, 'cards': cards}
+
+
+def seven():
+    """Seven spoken cards and an end card: inside the rule on count."""
+    cards = [card('phrase', ['यो एक हो।'], i * 4.0, i * 4.0 + 3.5) for i in range(7)]
+    cards.append({'type': 'end', 'in': 28.0, 'out': 29.0})
+    return cards
+
+
+# ---- the check ------------------------------------------------------------
+
+def test_the_approved_dhara36_script_passes():
+    loaded = json.loads(DHARA36.read_text(encoding='utf-8'))
+    assert script.problems(loaded) == []
+    assert 7 <= len(script.spoken(loaded)) <= 8
+
+
+def test_a_card_that_ends_mid_sentence_fails():
+    cards = seven()
+    cards[2]['beats'][-1]['text'] = 'अनि उसले'
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['split']
+    assert 'card 3 ends mid-sentence' in found[0].message
+
+
+def test_a_legal_word_outside_the_quote_fails():
+    cards = seven()
+    cards[1]['beats'][-1]['text'] = 'हरेक नागरिकलाई खाना चाहिन्छ।'
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['banned']
+    assert 'नागरिक' in found[0].message and 'मान्छे' in found[0].message
+
+
+def test_the_same_words_inside_the_quote_card_pass():
+    cards = seven()
+    cards[3] = card('law', ['संविधानको धारा ३६:', '"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'],
+                    12.0, 15.0)
+    cards[3]['kicker'] = 'धारा ३६(१)'
+    assert script.problems(story(cards)) == []
+
+
+def test_an_opening_that_names_the_article_fails():
+    cards = seven()
+    cards[0]['beats'][-1]['text'] = 'धारा ३६ ले के भन्छ?'
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['opening']
+
+
+def test_too_many_cards_fail():
+    cards = [card('phrase', ['यो एक हो।'], i * 3.0, i * 3.0 + 2.5) for i in range(9)]
+    cards.append({'type': 'end', 'in': 27.0, 'out': 28.0})
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['count']
+
+
+def test_a_script_that_is_too_short_fails():
+    cards = seven()
+    for i, c in enumerate(cards[:-1]):
+        c['in'], c['out'] = i * 2.0, i * 2.0 + 1.8
+    cards[-1]['in'], cards[-1]['out'] = 14.0, 15.0
+    found = script.problems(story(cards))
+    assert [p.code for p in found] == ['duration']
+
+
+def test_a_legacy_story_is_exempt_and_says_why():
+    assert script.exempt_reason({'id': 'dhara31'})
+    assert script.exempt_reason({'id': 'a-new-story'}) is None
+    loaded = json.loads(DHARA31.read_text(encoding='utf-8'))
+    assert script.problems(loaded) == []
+
+
+# ---- the repairer ---------------------------------------------------------
+
+def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
+    loaded = json.loads(FIXTURE.read_text(encoding='utf-8'))
+    before = [script.card_text(c) for c in loaded['cards']]
+    quote_before = [c for c in loaded['cards'] if c['type'] == 'law']
+    assert [p.code for p in script.problems(loaded)] == ['split', 'banned', 'banned']
+
+    changed = repair.run(loaded, write=False, log=None)
+    after = [script.card_text(c) for c in changed['cards']]
+
+    assert script.problems(changed) == []
+    # the fragment is now the start of the card after it, word for word
+    assert after[0] == 'घरको चामल सकियो, अनि उसले ऋण गर्नुपर्यो।'
+    assert before[0] + ' ' + before[1] == after[0]
+    # the legal words are the everyday ones, and nothing else in the line moved
+    assert 'हरेक मान्छेलाई खाना चाहिन्छ।' in after
+    assert 'मतलब खाना दया होइन, हक हो।' in after
+    # the quote card is the same object, field for field
+    assert [c for c in changed['cards'] if c['type'] == 'law'] == quote_before
+
+
+def test_a_quote_that_does_not_match_the_article_stops_the_run():
+    loaded = json.loads(FIXTURE.read_text(encoding='utf-8'))
+    law = [c for c in loaded['cards'] if c['type'] == 'law'][0]
+    law['beats'][-1]['text'] = '"प्रत्येक नागरिकलाई खाना पाउने हक हुनेछ।"'
+    with pytest.raises(Exception) as err:
+        repair.run(loaded, write=False, log=None)
+    assert 'STOP' in str(err.value)
+    assert 'does not match the printed article' in str(err.value)
+    # and it did not touch the quote on the way out
+    assert law['beats'][-1]['text'] == '"प्रत्येक नागरिकलाई खाना पाउने हक हुनेछ।"'
+
+
+def test_the_repairer_stops_after_two_rounds_and_says_what_is_left():
+    cards = seven()
+    cards[0]['beats'][-1]['text'] = 'धारा ३६ ले के भन्छ?'   # needs a person to rewrite
+    with pytest.raises(Exception) as err:
+        repair.run(story(cards), write=False, log=None)
+    message = str(err.value)
+    assert 'still not written for a class 6' in message
+    assert 'opens on the article number' in message
+
+
+def test_the_repairer_never_adds_a_word_of_its_own():
+    """Every word in the repaired script was in the script before it, apart from the
+    everyday swaps the rule names."""
+    loaded = json.loads(FIXTURE.read_text(encoding='utf-8'))
+    before = ' '.join(script.card_text(c) for c in loaded['cards'])
+    changed = repair.run(loaded, write=False, log=None)
+    after = ' '.join(script.card_text(c) for c in changed['cards'])
+    allowed = set()
+    for word, plainer in script.BANNED:
+        allowed.add(plainer)
+    before_words = set(before.replace('।', ' ').replace('?', ' ').split())
+    for word in after.replace('।', ' ').replace('?', ' ').split():
+        assert word in before_words or any(word.startswith(a) for a in allowed), word

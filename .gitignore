@@ -1,0 +1,13 @@
+node_modules/
+out/
+.cache/
+footage-scan/
+__pycache__/
+*.pyc
+*.mp4
+*.mkv
+*.mov
+.env
+.vault/
+.DS_Store
+models/

@@ -1,0 +1,205 @@
+{
+  "id": "dhara36",
+  "title": "धारा ३६ - खाद्य सम्बन्धी हक",
+  "voice": "voice.ogg",
+  "voice_end": 33.24,
+  "voice_stale": "voice.ogg still says the 2026-12-17 script; the approved class 6 text has no voice yet",
+  "fps": 30,
+  "band": 960,
+  "article": {
+    "number": "धारा ३६",
+    "ghost": "३६",
+    "heading": "खाद्य सम्बन्धी हक",
+    "citation": "नेपालको संविधान · भाग ३ · धारा ३६(१)"
+  },
+  "cards": [
+    {
+      "type": "phrase",
+      "in": 0.11,
+      "beats": [
+        {
+          "text": "भोक लाग्यो, तर खाना छैन।",
+          "at": 0.24,
+          "move": "hero_slam"
+        },
+        {
+          "text": "त्यसबेला के हुन्छ?",
+          "at": 2.5,
+          "move": "rise_settle"
+        }
+      ],
+      "out": 4.02
+    },
+    {
+      "type": "phrase",
+      "in": 4.15,
+      "beats": [
+        {
+          "text": "नेपालको संविधान भन्छ —",
+          "at": 4.28,
+          "move": "rise_settle"
+        },
+        {
+          "text": "खाना पाउनु पनि तिम्रो हक हो।",
+          "at": 6.14,
+          "move": "word_chain"
+        }
+      ],
+      "out": 8.86
+    },
+    {
+      "type": "phrase",
+      "in": 8.99,
+      "beats": [
+        {
+          "text": "हक भनेको के?",
+          "at": 9.12,
+          "move": "word_chain"
+        },
+        {
+          "text": "हक भनेको तिमीले पाउनैपर्ने कुरा।",
+          "at": 10.58,
+          "move": "cut_hard"
+        }
+      ],
+      "out": 12.9
+    },
+    {
+      "type": "phrase",
+      "in": 13.03,
+      "beats": [
+        {
+          "text": "भोकले ज्यानै जान लाग्यो भने",
+          "at": 13.16,
+          "move": "cut_hard"
+        },
+        {
+          "text": "सरकारले बचाउनुपर्छ।",
+          "at": 15.42,
+          "move": "hero_slam"
+        }
+      ],
+      "out": 16.54
+    },
+    {
+      "type": "phrase",
+      "in": 16.67,
+      "beats": [
+        {
+          "text": "यो कसैको दया होइन।",
+          "at": 16.8,
+          "move": "hero_slam"
+        }
+      ],
+      "out": 18.72
+    },
+    {
+      "type": "law",
+      "in": 18.85,
+      "beats": [
+        {
+          "text": "संविधानको धारा ३६:",
+          "at": 18.98,
+          "move": "rise_settle"
+        },
+        {
+          "text": "\"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।\"",
+          "at": 20.44,
+          "move": "word_chain",
+          "tone": "red"
+        }
+      ],
+      "out": 23.16,
+      "kicker": "धारा ३६(१)",
+      "source": "नेपालको संविधान · भाग ३ · धारा ३६(१)"
+    },
+    {
+      "type": "phrase",
+      "in": 23.29,
+      "beats": [
+        {
+          "text": "मतलब,",
+          "at": 23.42,
+          "move": "word_chain"
+        },
+        {
+          "text": "नेपालमा हरेक मान्छेलाई खानाको हक छ।",
+          "at": 24.08,
+          "move": "cut_hard"
+        }
+      ],
+      "out": 26.8
+    },
+    {
+      "type": "phrase",
+      "in": 26.93,
+      "beats": [
+        {
+          "text": "कसैले \"आफै कमाउ\" भन्यो भने भन्नु —",
+          "at": 27.06,
+          "move": "cut_hard"
+        },
+        {
+          "text": "धारा ३६ ले खानाको हक दिएको छ।",
+          "at": 30.12,
+          "move": "hero_slam"
+        }
+      ],
+      "out": 33.24
+    },
+    {
+      "type": "end",
+      "in": 33.44,
+      "out": 34.64
+    }
+  ],
+  "sound": {
+    "hits": [
+      {
+        "kind": "whoosh",
+        "at": 4.15,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 8.99,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 13.03,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 16.67,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 18.85,
+        "gain": 0.22
+      },
+      {
+        "kind": "subdrop",
+        "at": 18.85,
+        "gain": 0.4
+      },
+      {
+        "kind": "whoosh",
+        "at": 23.29,
+        "gain": 0.22
+      },
+      {
+        "kind": "whoosh",
+        "at": 26.93,
+        "gain": 0.22
+      },
+      {
+        "kind": "subdrop",
+        "at": 33.44,
+        "gain": 0.4
+      }
+    ]
+  }
+}
