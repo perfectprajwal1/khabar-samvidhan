@@ -68,12 +68,18 @@ def test_a_94_character_clause_steps_down_to_fit_the_band():
     """
     import importlib.util
 
+    from pipeline import timing
+    saved = timing.voice_seconds          # verify_articles patches it at import time
     spec = importlib.util.spec_from_file_location(
         'verify_articles', str(ROOT / 'scripts' / 'verify_articles.py'))
     va = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(va)
     quote = ('प्रत्येक नागरिकलाई आफ्नो वा सार्वजनिक सरोकारको कुनै पनि विषयको सूचना माग्ने र '
              'पाउने हक हुनेछ ।')
-    ok, blocks, detail = va.card_holds(va.load_writer(), quote)
+    try:
+        # the card is laid without a take, the way verify_articles lays it
+        ok, blocks, detail = va.card_holds(va.load_writer(), quote)
+    finally:
+        timing.voice_seconds = saved
     assert ok, detail
     assert blocks == 1

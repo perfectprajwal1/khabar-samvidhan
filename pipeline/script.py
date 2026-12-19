@@ -378,7 +378,8 @@ def problems(story):
                 'card %d opens by naming the right ("%s"). The opening is the moment it is '
                 'needed; the right is what the viewer ends up understanding, not where the reel '
                 'starts.' % (cards.index(talk[0]) + 1, first)))
-        elif any(meta in first for meta in ('आज हामी', 'संविधानले', 'मौलिक हक', 'कुरा गर्छौं')):
+        elif any(meta in first for meta in ('आज हामी', 'संविधानले', 'मौलिक हक', 'कुरा गर्छौं',
+                                            'हाम्रो संविधानमा')):
             found.append(Problem(
                 'opening', cards.index(talk[0]),
                 'card %d is a line about the video, not a moment from the viewer\'s day ("%s").'

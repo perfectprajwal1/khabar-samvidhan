@@ -99,3 +99,31 @@ def test_an_article_number_with_no_spoken_form_stops_instead_of_blank():
     assert script_mod.lead_line('२४') == 'धारा चौबीस, हाम्रो संविधानमा यस्तो छ।'
     with pytest.raises(story_mod.StoryError):
         script_mod.lead_line('४७')
+
+
+def test_the_writer_repairs_an_opening_that_names_the_article(monkeypatch, tmp_path):
+    """Forced bad opening: the writer asks for a new first line and writes it into the story."""
+    monkeypatch.setenv('GEMINI_API_KEY', 'key')
+    article = dict(ARTICLE, why='काममा भेदभाव')
+    bad = ['धारा चौबीस, हाम्रो संविधानमा यस्तो छ।',
+           'तिमी काममा गयौ, तिमीलाई पर बस्न भने।',
+           'यसो गर्न पाइन्छ त?',
+           'भेदभाव भनेको उस्तै अवस्थामा फरक व्यवहार गर्नु हो।',
+           'तिमीलाई जातकै कारण काममा छुट्याउन पाइँदैन।',
+           'यो कुरा सबैले जान्नुपर्छ।',
+           'तिमीलाई पनि त्यही हक छ।',
+           'यस्तो बेला तिमी कसरी साथ दिन सक्छौ?']
+
+    def fake_ask(prompt, key):
+        if 'पहिलो वाक्य' in prompt:                  # the opening retry
+            return {'line': 'तिमीलाई जात सोधेर काम दिएनन्?'}, 'model'
+        return {'cards': bad, 'caption': 'क्याप्सन।'}, 'model'
+
+    monkeypatch.setattr(write_script, 'ask', fake_ask)
+    monkeypatch.setattr(write_script, 'ask_steps', lambda art, key: [])
+    out = tmp_path / 'dhara24'
+    write_script.main([str(out), '--article', json.dumps(article, ensure_ascii=False)])
+    story = json.loads((out / 'story.json').read_text(encoding='utf-8'))
+    first = story['cards'][0]['beats'][0]['text']
+    assert 'धारा' not in first and 'हाम्रो संविधानमा' not in first, first
+    assert first == 'तिमीलाई जात सोधेर काम दिएनन्?'

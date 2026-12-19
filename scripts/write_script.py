@@ -36,6 +36,7 @@ PROMPT = """तपाईं नेपालको संविधानबार
 - कानुनी वा औपचारिक शब्द प्रयोग नगर्नुहोस्: खाद्य, सम्बन्धी, नागरिक, अर्थात्, तथा, बमोजिम, प्रत्येक, सुनिश्चित, मौलिक, प्रदान। त्यसको सट्टा खाना, मान्छे, मतलब, हरेक जस्ता सजिलो शब्द लेख्नुहोस्।
 - पहिलो कार्ड सिधै हेर्ने मान्छेलाई सम्बोधन गर्नुपर्छ ("तिमी", "तिम्रो") वा प्रश्न हुनुपर्छ। धारा नम्बर, हकको नाम ("...को हक"), वा "आज हामी..." जस्तो वाक्य पहिलो कार्डमा कहिल्यै नलेख्नुहोस्।
 - कसैलाई आफ्नो जात वा आफूले भोगेको अपमान खुलाउन नलगाऊ, र "सहमत भए कमेन्ट गर" जस्तो कुरा नलेख्नुहोस्।
+- पहिलो कार्डमा "हाम्रो संविधानमा" भन्ने वाक्य पनि नलेख्नुहोस्: त्यो पनि धारा नम्बर सुनाएजस्तै हो।
 - अन्तिम कार्ड प्रश्नले सकिनुपर्छ: "तिमीलाई यस्तो भयो भने के गर्छौ?" जस्तो, जसको जवाफ सुन्ने मान्छेले मनमा दिन सक्छ। "कमेन्ट गर्नुहोस्" वा "सहमत हुनुहुन्छ?" जस्तो कुरा नलेख्नुहोस्।
 - अन्तिमभन्दा अघिल्लो कार्ड पूरा वाक्य (।) ले सकिनुपर्छ, र त्यसले हकलाई उसको आफ्नै दिनमा फर्काउँछ।
 - जम्मा ७ वा ८ कार्ड, र सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
@@ -150,6 +151,50 @@ def ask_steps(article, key, ask_fn=None):
             steps.append({'text': text, 'from': source})
     print('steps (%s): %d' % (model, len(steps)))
     return steps[:3]
+
+
+OPENING_PROMPT = """तपाईं नेपालको संविधानको धारा {number} बारे छोटो भिडियोको पहिलो वाक्य लेख्दै हुनुहुन्छ।
+पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
+
+पहिलो वाक्यले हेर्ने मान्छेलाई आफ्नै जीवनको त्यो क्षण सम्झाउनुपर्छ, र "तिमी" भन्नुपर्छ।
+धारा नम्बर, हकको नाम, वा "हाम्रो संविधानमा" भन्ने वाक्य कहिल्यै नलेख्नुहोस्।
+एउटा छोटो वाक्य वा प्रश्न लेख्नुहोस्। दस शब्दभन्दा बढी नहोस्।
+JSON मात्र फर्काउनुहोस्: {{"line": "तिमीलाई जात सोधेर काम दिएनन्?"}}
+"""
+
+
+def opening_retry(story, article, key, ask_fn=None):
+    """One model request for the first line, when the opening breaks the rule.
+
+    main 2026-12-19: the repairer cannot write an opening, so a script that opened on the
+    article number stopped the run. This asks for that one line and replaces that one card,
+    the same way close_retry does for the last line.
+    """
+    ask_fn = ask_fn or ask
+    cards = story.get('cards') or []
+    talk = [c for c in cards if c.get('type') != 'end' and script_mod.card_text(c)]
+    if not talk:
+        print('opening retry: there is no spoken card to rewrite')
+        return False
+    first = talk[0]
+    prompt = OPENING_PROMPT.format(number=article.get('number'))
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('opening retry: no model answered (%s)' % str(exc)[:160])
+        return False
+    line = str((data or {}).get('line') or '').strip()
+    refused = ('धारा', 'हाम्रो संविधानमा', 'अधिकार', 'हक')
+    if (not line or any(b in line for b in refused) or len(line.split()) > 12
+            or not ('तिमी' in line or line.rstrip().endswith('?'))):
+        print('opening retry: the model did not return a usable first line: %r' % line[:80])
+        return False
+    first['beats'] = [{'text': line, 'at': float((first.get('beats') or [{}])[0].get('at') or 0.1)}]
+    placeholder_times(cards)
+    if story.get('sound') is not None:
+        story['sound'] = {'hits': sound_hits(cards)}
+    print('opening retry (%s): %s' % (model, line))
+    return True
 
 
 def close_retry(story, article, key, ask_fn=None):
@@ -473,7 +518,9 @@ def main(argv=None):
             fixed = False
             # one card at a time, and never the quote: the explanation line the repairer cannot
             # write, or the closing question when the last card is a statement
-            if 'explain' in codes and script_mod.unexplained(loaded):
+            if 'opening' in codes:
+                fixed = opening_retry(loaded, article, key)
+            elif 'explain' in codes and script_mod.unexplained(loaded):
                 fixed = explain_retry(loaded, article, key)
             elif 'close' in codes:
                 fixed = close_retry(loaded, article, key)
