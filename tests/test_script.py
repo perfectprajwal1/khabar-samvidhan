@@ -200,8 +200,9 @@ def test_the_explanation_retry_writes_only_the_card_after_the_quote():
         {'type': 'phrase', 'beats': [{'text': 'पुरानो कार्ड', 'at': 0.1}]},
         {'type': 'end', 'beats': [{'text': 'अन्त्य', 'at': 0.1}]},
     ]}
-    quote_before = [dict(b) for b in story['cards'][1]['beats']]
-    first_before = [dict(b) for b in story['cards'][0]['beats']]
+    # the retry re-times the story, so the times move; the words are what must not change
+    quote_before = [b['text'] for b in story['cards'][1]['beats']]
+    first_before = [b['text'] for b in story['cards'][0]['beats']]
 
     def fake_ask(prompt, key):
         return ({'word': 'उपयुक्त', 'line': 'उपयुक्त भनेको बस्न लायक घर हो।'}, 'fake-model')
@@ -209,8 +210,8 @@ def test_the_explanation_retry_writes_only_the_card_after_the_quote():
     article = {'number': '३७', 'heading': 'आवासको हक', 'quote': 'उपयुक्त आवास'}
     assert mod.explain_retry(story, article, 'k', ask_fn=fake_ask) is True
     assert story['cards'][2]['beats'][0]['text'] == 'उपयुक्त भनेको बस्न लायक घर हो।'
-    assert story['cards'][1]['beats'] == quote_before, 'the quote was rewritten'
-    assert story['cards'][0]['beats'] == first_before, 'a card before the quote was rewritten'
+    assert [b['text'] for b in story['cards'][1]['beats']] == quote_before, 'the quote was rewritten'
+    assert [b['text'] for b in story['cards'][0]['beats']] == first_before, 'a card before the quote was rewritten'
 
 
 def test_the_explanation_retry_refuses_a_line_that_does_not_explain():
@@ -222,10 +223,10 @@ def test_the_explanation_retry_refuses_a_line_that_does_not_explain():
     spec.loader.exec_module(mod)
     story = {'cards': [{'type': 'law', 'beats': []},
                        {'type': 'phrase', 'beats': [{'text': 'पुरानो', 'at': 0.1}]}]}
-    before = [dict(b) for b in story['cards'][1]['beats']]
+    before = [b['text'] for b in story['cards'][1]['beats']]
     article = {'number': '३७', 'heading': 'आवासको हक', 'quote': 'x'}
     assert mod.explain_retry(story, article, 'k', ask_fn=lambda p, k: ({'line': 'यो राम्रो छ।'}, 'm')) is False
-    assert story['cards'][1]['beats'] == before
+    assert [b['text'] for b in story['cards'][1]['beats']] == before
 
 
 def test_writing_a_loaded_story_keeps_the_voice_reference_relative(tmp_path):
@@ -253,3 +254,24 @@ def test_writing_a_loaded_story_keeps_the_voice_reference_relative(tmp_path):
     again = _json.loads((d / 'story.json').read_text(encoding='utf-8'))
     assert again['voice'] == 'voice.ogg', again['voice']
     story_mod.load(str(d / 'story.json'))          # and it loads a second time
+
+
+def test_the_explanation_retry_re_times_the_story():
+    """The retry writes a line into a card in the middle of the reel. Its beat has to land
+    inside that card's window, or the story does not load (that stopped the third run)."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    article = {'number': '३७', 'clause': 'धारा ३७(१)', 'heading': 'आवासको हक',
+               'quote': 'प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ।'}
+    lines = ['एक', 'दुई', 'तीन', 'चार', 'पाँच', 'छ']
+    story = mod.build_story('dhara99', article, lines, 'क्याप्सन')
+    assert mod.explain_retry(story, article, 'k',
+                             ask_fn=lambda p, k: ({'line': 'उपयुक्त भनेको बस्न लायक घर हो।'}, 'm'))
+    for card in story['cards']:
+        for beat in card.get('beats') or []:
+            assert card['in'] - 0.01 <= beat['at'] <= card['out'] + 0.01, (card, beat)
