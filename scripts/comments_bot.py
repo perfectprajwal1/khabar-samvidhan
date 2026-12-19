@@ -173,31 +173,63 @@ def reply(comment_id, token, platform, text):
     return api('POST', '%s/comments' % comment_id, {'message': text}, token)
 
 
+def page_identity(token):
+    """The Page, and a token that may speak as the Page.
+
+    main 2026-12-19: FB_PAGE_TOKEN holds a person's token, so /me answers with the person.
+    The Page and its own token come from /me/accounts; when that list is not allowed, the Page
+    is read by id, which returns its own token when the person can manage it. A reply has to be
+    made as the Page, so the Page's token is the one the rest of the run uses.
+    """
+    page_id = os.environ.get('FB_PAGE_ID', '').strip() or PAGE_ID
+    pages = []
+    try:
+        acc = api('GET', 'me/accounts', {'fields': 'id,name,access_token', 'limit': 100}, token)
+        pages = [p for p in (acc.get('data') or []) if p.get('access_token')]
+    except ApiError as e:
+        log('facebook: /me/accounts not readable (%s); reading the Page by id' % e)
+    if pages:
+        pick = next((p for p in pages if str(p.get('id')) == page_id), None)
+        if pick is None and len(pages) == 1:
+            pick = pages[0]
+        if pick is None:
+            raise ApiError(None, '%d pages and none is %s' % (len(pages), page_id))
+        return {'id': str(pick.get('id')), 'name': str(pick.get('name') or ''),
+                'token': pick['access_token']}
+    me = api('GET', 'me', {'fields': 'id,name'}, token)
+    if str(me.get('id')) == page_id:
+        return {'id': page_id, 'name': str(me.get('name') or ''), 'token': token}
+    res = api('GET', page_id, {'fields': 'id,name,access_token'}, token)
+    if not res.get('access_token'):
+        raise ApiError(None, 'no Page token for %s: this token cannot manage the Page' % page_id)
+    return {'id': str(res.get('id') or page_id), 'name': str(res.get('name') or ''),
+            'token': res['access_token']}
+
+
 def channel_identity(token, platform):
-    """Who this token speaks for, and the token the rest of the run should use.
+    """Who the run speaks for, and the token the rest of the run should use.
 
     main 2026-12-19: username is deprecated on /me (error 12), so the account is read by id
-    alone. And the token in FB_PAGE_TOKEN may be a person's token rather than the Page's: /me
-    then answers with the person, and the Page and its own token come from /me/accounts. A
-    reply has to be made as the Page, so the Page's token is the one used afterwards.
+    alone. IG_TOKEN holds a person's token too, so the Instagram account is the one linked to
+    the Page, found through instagram_business_account; a real Instagram account token is used
+    as it is.
     """
-    if platform == 'instagram':
+    if platform == 'facebook':
+        return page_identity(token)
+    try:
         me = api('GET', 'me', {'fields': 'id'}, token)
+        api('GET', '%s/media' % me.get('id'), {'fields': 'id', 'limit': 1}, token)
         return {'id': str(me.get('id')), 'name': '', 'token': token}
-    me = api('GET', 'me', {'fields': 'id,name,category'}, token)
-    if me.get('category'):
-        return {'id': str(me.get('id')), 'name': str(me.get('name') or ''), 'token': token}
-    page_id = os.environ.get('FB_PAGE_ID', '').strip() or PAGE_ID
-    acc = api('GET', 'me/accounts', {'fields': 'id,name,access_token', 'limit': 100}, token)
-    pages = [p for p in (acc.get('data') or []) if p.get('access_token')]
-    pick = next((p for p in pages if str(p.get('id')) == page_id), None)
-    if pick is None and len(pages) == 1:
-        pick = pages[0]
-    if pick is None:
-        raise ApiError(None, 'token is a person, and no Page token was returned for it '
-                             '(%d page(s) with a token; wanted %s)' % (len(pages), page_id))
-    return {'id': str(pick.get('id')), 'name': str(pick.get('name') or ''),
-            'token': pick['access_token']}
+    except ApiError as e:
+        if e.permission:
+            raise
+        log('instagram: token is not an Instagram account (%s); using the Page\'s linked one' % e)
+    page = page_identity(token)
+    res = api('GET', page['id'], {'fields': 'instagram_business_account{id}'}, page['token'])
+    iga = (res.get('instagram_business_account') or {}).get('id')
+    if not iga:
+        raise ApiError(None, 'no instagram_business_account on Page %s' % page['id'])
+    return {'id': str(iga), 'name': '', 'token': page['token']}
 
 
 def recent_items(token, platform, self_id):
