@@ -6,7 +6,8 @@
 
 main 2026-12-19: the reels close on one line asking for the word khabarminute, so a person who
 comments it is asking a question. This answers them in public, under their comment, with the
-page link, and it never sends a private message: that needs Meta's review and is a later step.
+line in REPLY_TEXT, and it never sends a private message: that needs Meta's review and is a
+later step.
 
 The word and its Devanagari form are read from assets/gate.json, the same file the reel close
 uses, so the promise on the card and the bot's match cannot drift apart.
@@ -37,11 +38,9 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / 'assets' / 'comments_state.json'
 GATE = ROOT / 'assets' / 'gate.json'
 
-# main 2026-12-19: the one place the reply is written. Short, polite Nepali, and the link to
-# the page that carries every article covered so far. Change it here and nowhere else.
-REPLY_TEXT = ('धन्यवाद! यो भिडियोमा नेपालको संविधानको धारा र त्यसको सरल अर्थ समेटिएको छ। '
-              'सबै धारा र पूरा विवरण यहाँ पढ्न सक्नुहुन्छ: '
-              'https://perfectprajwal1.github.io/khabar-samvidhan/')
+# main 2026-12-19: the one place the reply is written, and the wording he approved. Change it
+# here and nowhere else.
+REPLY_TEXT = 'खबर मिनेट फलो गर्नुस् र कमेन्टमा khabarminute लेख्नुस्।'
 
 GRAPH = 'https://graph.facebook.com'
 IG_GRAPH = 'https://graph.instagram.com'   # where an Instagram-login token (IG...) is valid
@@ -51,7 +50,8 @@ TIMEOUT = 30
 RECENT_MEDIA = 25          # how many of the newest posts per platform a run looks at
 COMMENT_PAGE = 50          # comments read per post
 MAX_AGE_DAYS = 7           # older comments are left alone: the promise is for new ones
-MAX_REPLIES_PER_RUN = 20   # a burst on an old post cannot turn into a mass reply
+MAX_REPLIES_PER_RUN = 50   # a burst on an old post cannot turn into a mass reply
+DAILY_CAP = 300            # replies per day, counted in the state file (Nepal time)
 # Errors that mean "this token may not do this": stop the platform for the run, never retry.
 PERMISSION_CODES = {10, 190, 200, 272, 803}
 
@@ -154,6 +154,23 @@ def diagnose(token):
             log('DIAG %s -> 200 %s' % (path, json.dumps(res, ensure_ascii=False)[:200]))
         except ApiError as e:
             log('DIAG %s -> status %s, code %s: %s' % (path, e.status, e.code, e.message))
+
+
+def nepal_day():
+    return (now_utc() + datetime.timedelta(hours=5, minutes=45)).strftime('%Y-%m-%d')
+
+
+def daily_left(state):
+    today = nepal_day()
+    day = state.get('daily') or {}
+    if day.get('day') != today:
+        state['daily'] = {'day': today, 'replies': 0}
+    return DAILY_CAP - int((state.get('daily') or {}).get('replies') or 0)
+
+
+def count_reply(state):
+    day = state.setdefault('daily', {'day': nepal_day(), 'replies': 0})
+    day['replies'] = int(day.get('replies') or 0) + 1
 
 
 def load_json(path, default):
@@ -324,15 +341,15 @@ def recent_items(token, platform, self_id):
 def comments_of_item(token, platform, item_id):
     # Instagram comments carry text and timestamp; Facebook comments carry message and
     # created_time. Asking one platform for the other's fields is an error, not an empty list.
-    fields = ('id,text,from,timestamp,username' if platform == 'instagram'
-              else 'id,message,from,created_time,like_count')
+    fields = ('id,text,from,timestamp,username,parent_id' if platform == 'instagram'
+              else 'id,message,from,created_time,like_count,parent{id}')
     res = api('GET', '%s/comments' % item_id, {'fields': fields, 'limit': COMMENT_PAGE}, token)
     return res.get('data') or []
 
 
 def run_platform(platform, token, state, accepted, dry):
     """One platform's pass. Returns (answered, skipped, stopped_because)."""
-    answered = skipped = 0
+    answered = skipped = seen_comments = 0
     # The host is chosen per platform: an Instagram-login token stays on graph.instagram.com,
     # and every Facebook call goes back to graph.facebook.com after an Instagram pass.
     BASE[0] = IG_GRAPH if (platform == 'instagram' and token.startswith('IG')) else GRAPH
@@ -367,6 +384,7 @@ def run_platform(platform, token, state, accepted, dry):
             skipped += 1
             continue
 
+        seen_comments += len(comments)
         for c in comments:
             cid = str(c.get('id'))
             text = c.get('text') or c.get('message') or ''
@@ -374,8 +392,14 @@ def run_platform(platform, token, state, accepted, dry):
             sender = str(sender) if sender is not None else ''
             who = c.get('username') or (c.get('from') or {}).get('name') or ''
 
-            if state.get('answered', {}).get(cid):
-                continue
+            answered_map = state.get('answered') or {}
+            parent = c.get('parent_id') or (c.get('parent') or {}).get('id')
+            parent = str(parent) if parent is not None else ''
+            our_replies = {str(v.get('reply_id')) for v in answered_map.values() if v.get('reply_id')}
+            if answered_map.get(cid):
+                continue      # already answered
+            if parent and (parent in answered_map or parent in our_replies):
+                continue      # a reply to our own reply, not a fresh ask
             if sender == me['id'] or (me['name'] and who and str(who).casefold()
                                       == str(me['name']).casefold()):
                 continue      # the channel's own comment
@@ -387,6 +411,9 @@ def run_platform(platform, token, state, accepted, dry):
                 skipped += 1
                 log('  old comment, left alone: %s' % cid)
                 continue
+            if daily_left(state) <= 0:
+                log('  daily cap reached (%d), nothing more today' % DAILY_CAP)
+                break
             if answered >= MAX_REPLIES_PER_RUN:
                 log('  run cap reached (%d), the rest waits for the next run'
                     % MAX_REPLIES_PER_RUN)
@@ -422,10 +449,12 @@ def run_platform(platform, token, state, accepted, dry):
                 'platform': platform, 'at': iso(now_utc()),
                 'reply_id': str((res or {}).get('id') or '')}
             answered += 1
-            log('  replied to %s (%s)' % (cid, who or 'unknown'))
+            count_reply(state)
+            log('  replied: %s %s (%s)' % (platform, cid, who or 'unknown'))
 
         if not dry and item['count'] is not None:
             seen[key] = {'comments': item['count'], 'at': iso(now_utc())}
+    log('%s: %d comment(s) read in all' % (platform, seen_comments))
     return answered, skipped, None
 
 
