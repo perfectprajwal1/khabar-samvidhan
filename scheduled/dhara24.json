@@ -5,7 +5,7 @@
   "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
   "due_utc": "2026-12-20T02:15:00Z",
   "due_npt": "2026-12-20 08:00",
-  "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो।",
+  "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
   "lines": [
     "तिमी काम गर्ने ठाउँमा सबैसँगै बसेर खाजा खाँदै थियौ।",
     "तिम्रो जात थाहा पाएपछि उनीहरूले भने, तिमी अलग बस।",
@@ -18,28 +18,23 @@
   ],
   "posts": [
     {
-      "service": "youtube",
+      "service": "facebook",
       "channel": "Khabar Minute",
-      "id": "6b2630e426775268ff344ad9",
-      "status": "scheduled"
+      "id": "6b269a31bd21f8f7dd24fe4b",
+      "status": "sent"
     },
     {
       "service": "tiktok",
       "channel": "khabarminute",
-      "id": "6b2630bda35e6e409da97ecb",
-      "status": "scheduled"
+      "id": "6b269a2671b6616dbb00bcd6",
+      "status": "sending"
     },
     {
-      "service": "facebook",
+      "service": "youtube",
       "channel": "Khabar Minute",
-      "id": "6b2630be26775268ff34384c",
+      "id": "6b269a26b93d5bf2fbac2c99",
       "status": "scheduled"
     }
   ],
-  "pull": "python3 scripts/unpost.py --slug dhara24",
-  "pulled": [
-    "youtube",
-    "tiktok",
-    "facebook"
-  ]
+  "pull": "python3 scripts/unpost.py --slug dhara24"
 }

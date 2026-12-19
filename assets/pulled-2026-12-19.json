@@ -21,8 +21,9 @@
       "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
       "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
       "title": "धारा २४ - छुवाछूत तथा भेदभाव विरुद्धको हक",
-      "due": "2026-12-19T13:15:00Z",
-      "deleted_buffer_id": "6b2630bda35e6e409da97ecb"
+      "due": null,
+      "deleted_buffer_id": "6b2630bda35e6e409da97ecb",
+      "restored_note": "posted on arrival at 2026-12-19 ~20:40 NPT; the 19:00 slot had passed"
     },
     {
       "slug": "dhara24",
@@ -32,8 +33,9 @@
       "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
       "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
       "title": "धारा २४ - छुवाछूत तथा भेदभाव विरुद्धको हक",
-      "due": "2026-12-19T13:15:00Z",
-      "deleted_buffer_id": "6b2630be26775268ff34384c"
+      "due": null,
+      "deleted_buffer_id": "6b2630be26775268ff34384c",
+      "restored_note": "posted on arrival at 2026-12-19 ~20:40 NPT; the 19:00 slot had passed"
     },
     {
       "slug": "dhara21",
@@ -68,5 +70,6 @@
       "due": "2026-12-21T02:15:00Z",
       "deleted_buffer_id": "6b265fe487352906be19495a"
     }
-  ]
+  ],
+  "restored_at": "2026-12-19T14:55:00Z"
 }

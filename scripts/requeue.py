@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Put the reels that were pulled on 2026-12-19 back into Buffer, exactly as they were.
 
-    python3 scripts/requeue.py --manifest scheduled/pulled-2026-12-19.json --dry
-    python3 scripts/requeue.py --manifest scheduled/pulled-2026-12-19.json
+    python3 scripts/requeue.py --manifest assets/pulled-2026-12-19.json --dry
+    python3 scripts/requeue.py --manifest assets/pulled-2026-12-19.json
 
 pk via main 2026-12-19: nothing goes out from his account until he says so, so every post was
 pulled with scripts/unpost.py before it went live. This puts them back: same caption (with the

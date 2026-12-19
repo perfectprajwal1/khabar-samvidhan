@@ -5,7 +5,7 @@
   "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50472574688.mp4",
   "due_utc": "2026-12-20T13:15:00Z",
   "due_npt": "2026-12-20 19:00",
-  "caption": "झगडा वा चोटपटक लाग्दा प्रहरीले खबर नदिए के गर्ने? आफ्नो अधिकारबारे थाहा पाउन यो भिडियो हेर्नुहोस्। धारा २१(१), नेपालको संविधान।",
+  "caption": "झगडा वा चोटपटक लाग्दा प्रहरीले खबर नदिए के गर्ने? आफ्नो अधिकारबारे थाहा पाउन यो भिडियो हेर्नुहोस्। धारा २१(१), नेपालको संविधान। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
   "lines": [
     "तिम्रो साथी झगडामा नमज्जाले पिटियो भने के हुन्छ?",
     "उसले प्रहरीकहाँ गएर उजुरी पनि हाल्यो।",
@@ -22,26 +22,21 @@
     {
       "service": "tiktok",
       "channel": "khabarminute",
-      "id": "6b265e7e26775268ff451f8f",
+      "id": "6b269a3a7424fca923e5f621",
       "status": "scheduled"
     },
     {
       "service": "facebook",
       "channel": "Khabar Minute",
-      "id": "6b265e7f4d1fecd24aa3297d",
+      "id": "6b269a3abd21f8f7dd24fea0",
       "status": "scheduled"
     },
     {
       "service": "youtube",
       "channel": "Khabar Minute",
-      "id": "6b265fe487352906be19495a",
+      "id": "6b269a3b7424fca923e5f622",
       "status": "scheduled"
     }
   ],
-  "pull": "python3 scripts/unpost.py --slug dhara21",
-  "pulled": [
-    "tiktok",
-    "facebook",
-    "youtube"
-  ]
+  "pull": "python3 scripts/unpost.py --slug dhara21"
 }
