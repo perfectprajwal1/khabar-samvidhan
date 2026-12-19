@@ -646,3 +646,36 @@ def test_a_prepped_face_strip_is_not_scaled_again(tmp_path):
     assert composite.is_prepped(str(strip), 960)
     assert 'scale=' not in plan['graph'].split('[cards]')[0]
     assert 'pad=1080:1920:0:960' in plan['graph']
+
+
+def test_the_markers_are_switched_off_and_the_bed_stays(tmp_path, monkeypatch):
+    """main 2026-12-19: pk heard the markers on the ३७ post and asked for voice only.
+
+    The hits stay in the story; HITS_GAIN decides whether they reach the mix. Off, a story
+    with a hit must mix to the same bytes as a story with none at all, and a number above
+    zero must bring the hit back.
+    """
+    import wave
+    import numpy as np
+    from pipeline import audio
+
+    cards = [card(**{'in': 0.0, 'out': 13.0, 'beats': [line('एउटा', at=0.1)]})]
+    hit = {'kind': 'subdrop', 'at': 2.0, 'gain': 0.9}
+
+    def mix(name, sound):
+        path = write_story(tmp_path, cards, sound=sound)
+        tl = timing.build(path, align_voice=False)
+        out = str(tmp_path / name)
+        audio.build(tl, out)
+        w = wave.open(out, 'rb')
+        return np.frombuffer(w.readframes(w.getnframes()), dtype=np.int16)
+
+    assert audio.HITS_GAIN == 0.0, 'the markers are off for the reels'
+    with_hits = mix('a.wav', {'hits': [hit]})
+    without = mix('b.wav', {'hits': []})
+    assert np.array_equal(with_hits, without), \
+        'with the markers off the mix is the same as a story that has none'
+
+    monkeypatch.setattr(audio, 'HITS_GAIN', 1.0)
+    back = mix('c.wav', {'hits': [hit]})
+    assert not np.array_equal(back, without), 'a number above zero brings the marker back'

@@ -8,8 +8,9 @@ to clear. The recipe is the approved reel's:
         17 dB under the voice RMS, ducking 4 dB under speech with a 150 ms release,
         lifting 4 dB over the spans the story marks in "lifts", with a pink noise
         floor about 30 dB under the voice so a pause never reaches zero
-  hits  riser, thump, tick, kick, subdrop, stamp, sweep, big, clock; each one placed
-        at the time the story gives it
+  hits  riser, thump, tick, kick, subdrop, stamp, sweep, big, clock, whoosh; the story
+        still carries them, but HITS_GAIN is 0, so none of them reach the mix (main
+        2026-12-19: pk asked for voice and bed only, no markers)
   gaps  the story can cut the bed and the hits for a beat of air
 """
 import os
@@ -19,6 +20,13 @@ import wave
 import numpy as np
 
 SR = 48000
+
+# main 2026-12-19: pk listened to the धारा ३७ Instagram post and asked for the sound effects
+# off - no whoosh at a card change, no subdrop at the close, no tick, riser, stamp or clock.
+# The bed, the pink floor, the duck and the lifts are untouched, and the story keeps writing
+# its hits, so this is a level rather than a deletion: a number above zero brings every marker
+# back at that fraction of the gain the story gives it.
+HITS_GAIN = 0.0
 
 
 def _hp(x, fc):
@@ -249,9 +257,10 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
     bed *= 10 ** (-(duck * g) / 20.0)
 
     hits = np.zeros(N, np.float32)
-    for hit in timeline.hits:
-        gain = hit.get('gain', DEFAULT_GAIN.get(hit['kind'], 0.4))
-        v.place(hits, build_hit(v, hit), hit['at'], gain)
+    if HITS_GAIN > 0:
+        for hit in timeline.hits:
+            gain = hit.get('gain', DEFAULT_GAIN.get(hit['kind'], 0.4)) * HITS_GAIN
+            v.place(hits, build_hit(v, hit), hit['at'], gain)
 
     # the story's gaps: a beat of air. The bed and the hits go quiet, 50 ms down, held,
     # 50 ms back up; the pink floor keeps running, because the floor is what stops a
