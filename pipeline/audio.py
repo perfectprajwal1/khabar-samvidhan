@@ -230,6 +230,14 @@ def build(timeline, out_wav, voice_wav_path=None, seed=7):
     # duck 4 dB under speech, 150 ms release, never to zero
     e = _env_db(voice)
     speech = (e > vrms - 8).astype(np.float32)
+    # main 2026-12-19: the bed is sized from the timeline and the envelope from the take, and
+    # the take can be a sample shorter than the timeline. The duck then indexed past the end
+    # and killed the whole mix (IndexError: index 1633920 out of bounds for size 1633920).
+    # The mask is padded to the bed's length, never the bed cut to the mask's.
+    if len(speech) < N:
+        speech = np.pad(speech, (0, N - len(speech)))
+    elif len(speech) > N:
+        speech = speech[:N]
     rel = np.exp(-1.0 / (SR * 0.15))
     g = np.ones(N, np.float32)
     cur = 1.0
