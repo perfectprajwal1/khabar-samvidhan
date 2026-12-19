@@ -176,7 +176,9 @@ def instagram_identity(token):
     to missing permissions". An IGAA token's id is the one /me returns (28366...), so it is
     read from the token and checked against the username, never assumed.
     """
-    me = request(IG + '/me', token, params={'fields': 'user_id,username,id'})
+    # the same call the comment bot makes, on the same host: fields id,username. Asking
+    # for user_id as well made Meta answer "Object with ID 'me' does not exist".
+    me = request(IG + '/me', token, params={'fields': 'id,username'})
     if isinstance(me.get('data'), list) and len(me['data']) == 1:
         me = me['data'][0]
     aid = str(me.get('user_id') or me.get('id') or '')
