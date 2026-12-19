@@ -82,6 +82,17 @@ EXPLAIN_PROMPT = """तपाईं नेपालको संविधान�
 """
 
 
+def write_story(story):
+    """Write a loaded story back to its own file.
+
+    story.load() resolves `voice` to a real path, so dumping that dict writes the resolved path
+    into the file and the next load joins it twice (stories/dhara24/stories/dhara24/voice.ogg).
+    That is how the second proof run died, after the explanation retry had already worked.
+    repair._write is the writer that keeps the reference relative.
+    """
+    repair._write(story)
+
+
 def explain_retry(story, article, key, ask_fn=None):
     """One model request for the one card the repairer cannot write.
 
@@ -208,7 +219,7 @@ def main(argv=None):
         if not explain_retry(loaded, article, key):
             print(exc)
             return 1
-        path.write_text(json.dumps(loaded, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        write_story(loaded)
         try:
             repair.run(story_mod.load(path), write=True)
         except story_mod.StoryError as again:

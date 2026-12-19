@@ -226,3 +226,30 @@ def test_the_explanation_retry_refuses_a_line_that_does_not_explain():
     article = {'number': '३७', 'heading': 'आवासको हक', 'quote': 'x'}
     assert mod.explain_retry(story, article, 'k', ask_fn=lambda p, k: ({'line': 'यो राम्रो छ।'}, 'm')) is False
     assert story['cards'][1]['beats'] == before
+
+
+def test_writing_a_loaded_story_keeps_the_voice_reference_relative(tmp_path):
+    """story.load() resolves `voice`; writing that back nests the path and the next load dies.
+    That is what stopped the second proof run, after the explanation retry had worked."""
+    import importlib.util
+    import json as _json
+    from pathlib import Path
+    from pipeline import story as story_mod
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    d = tmp_path / 'dhara99'
+    d.mkdir()
+    (d / 'voice.ogg').write_bytes(b'')
+    story = {'id': 'dhara99', 'voice': 'voice.ogg', 'fps': 30, 'band': 960,
+             'cards': [{'type': 'phrase', 'in': 0.0, 'out': 1.0,
+                        'beats': [{'text': 'एक', 'at': 0.1}]}]}
+    (d / 'story.json').write_text(_json.dumps(story, ensure_ascii=False), encoding='utf-8')
+    loaded = story_mod.load(str(d / 'story.json'))
+    assert loaded['voice'].endswith('voice.ogg')
+    mod.write_story(loaded)
+    again = _json.loads((d / 'story.json').read_text(encoding='utf-8'))
+    assert again['voice'] == 'voice.ogg', again['voice']
+    story_mod.load(str(d / 'story.json'))          # and it loads a second time
