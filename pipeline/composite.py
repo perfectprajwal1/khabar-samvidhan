@@ -134,10 +134,13 @@ def plan(build, cards, mix, presenter, out, start=0, n=None, audio=True):
             except Exception:               # noqa: BLE001 - fall back to the old path
                 taller = False
         if taller:
-            chain = ('[0:v]fps=%d,scale=%d:-2,crop=%d:%d:0:0,setsar=1,'
+            # the face has to fill band..HEIGHT, not band..band+clip: scale it to that height
+            # and crop the width, so there is no black strip under the chin
+            face_h = HEIGHT - band
+            chain = ('[0:v]fps=%d,scale=-2:%d,crop=%d:%d:0:0,setsar=1,'
                      'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
                      'setpts=PTS-STARTPTS[face]'
-                     % (fps, WIDTH, WIDTH, band, hold, duration))
+                     % (fps, face_h, WIDTH, face_h, hold, duration))
         elif is_prepped(presenter, band):
             chain = ('[0:v]fps=%d,setsar=1,tpad=stop_mode=clone:stop_duration=%.3f,'
                      'trim=duration=%.3f,setpts=PTS-STARTPTS[face]'
