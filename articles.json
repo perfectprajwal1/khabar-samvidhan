@@ -20,7 +20,11 @@
       "quote": "अपराध पीडितलाई आफू पीडित भएको मुद्दाको अनुसन्धान तथा कारबाही सम्बन्धी जानकारी पाउने हक हुनेछ ।",
       "page": 11,
       "blocks": 2,
-      "verified": "read on the page image and matches word for word"
+      "verified": "read on the page image and matches word for word",
+      "clauses": [
+        "अपराध पीडितलाई आफू पीडित भएको मुद्दाको अनुसन्धान तथा कारबाही सम्बन्धी जानकारी पाउने हक हुनेछ ।",
+        "अपराध पीडितलाई कानून बमोजिम सामाजिक पुनःस्थापना र क्षतिपूर्ति सहितको न्याय पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "२२",
@@ -30,7 +34,11 @@
       "quote": "पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिइने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।",
       "page": 12,
       "blocks": 2,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिइने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।",
+        "उपधारा (१) बमोजिमको कार्य कानून बमोजिम दण्डनीय हुनेछ र त्यस्तो व्यवहारबाट पीडित व्यक्तिलाई कानून बमोजिम क्षतिपूर्ति पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "२३",
@@ -70,7 +78,11 @@
       "quote": "धर्ममा आस्था राख्ने प्रत्येक व्यक्तिलाई आफ्नो आस्था अनुसार धर्मको अवलम्बन, अभ्यास र संरक्षण गर्ने स्वतन्त्रता हुनेछ ।",
       "page": 13,
       "blocks": 2,
-      "verified": "read on the page image and matches word for word"
+      "verified": "read on the page image and matches word for word",
+      "clauses": [
+        "धर्ममा आस्था राख्ने प्रत्येक व्यक्तिलाई आफ्नो आस्था अनुसार धर्मको अवलम्बन, अभ्यास र संरक्षण गर्ने स्वतन्त्रता हुनेछ ।",
+        "प्रत्येक धार्मिक सम्प्रदायलाई धार्मिक स्थल तथा धार्मिक गुठी सञ्चालन र संरक्षण गर्ने हक हुनेछ ।"
+      ]
     },
     {
       "number": "२७",
@@ -108,7 +120,11 @@
       "quote": "प्रत्येक नागरिकलाई स्वच्छ र स्वस्थ वातावरणमा बाँच्न पाउने हक हुनेछ ।",
       "page": 14,
       "blocks": 1,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक नागरिकलाई स्वच्छ र स्वस्थ वातावरणमा बाँच्न पाउने हक हुनेछ ।",
+        "वातावरणीय प्रदूषण वा ह्रासबाट हुने क्षतिबापत पीडितलाई प्रदूषकबाट कानून बमोजिम क्षतिपूर्ति पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "३१",
@@ -118,7 +134,14 @@
       "quote": "प्रत्येक नागरिकलाई आधारभूत शिक्षामा पहुँचको हक हुनेछ ।",
       "page": 15,
       "blocks": 1,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक नागरिकलाई आधारभूत शिक्षामा पहुँचको हक हुनेछ ।",
+        "प्रत्येक नागरिकलाई राज्यबाट आधारभूत तहसम्मको शिक्षा अनिवार्य र निःशुल्क तथा माध्यमिक तहसम्मको शिक्षा निःशुल्क पाउने हक हुनेछ ।",
+        "अपाङ्गता भएका र आर्थिक रूपले विपन्न नागरिकलाई कानून बमोजिम निःशुल्क उच्च शिक्षा पाउने हक हुनेछ ।",
+        "दृष्टिविहीन नागरिकलाई ब्रेललिपि तथा बहिरा र स्वर वा बोलाइ सम्बन्धी अपाङ्गता भएका नागरिकलाई सांकेतिक भाषाको माध्यमबाट कानून बमोजिम निःशुल्क शिक्षा पाउने हक हुनेछ ।",
+        "नेपालमा बसोबास गर्ने प्रत्येक नेपाली समुदायलाई कानून बमोजिम आफ्नो मातृभाषामा शिक्षा पाउने र त्यसका लागि विद्यालय तथा शैक्षिक संस्था खोल्ने र सञ्चालन गर्ने हक हुनेछ ।"
+      ]
     },
     {
       "number": "३२",
@@ -128,7 +151,12 @@
       "quote": "प्रत्येक व्यक्ति र समुदायलाई आफ्नो भाषा प्रयोग गर्ने हक हुनेछ ।",
       "page": 15,
       "blocks": 1,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक व्यक्ति र समुदायलाई आफ्नो भाषा प्रयोग गर्ने हक हुनेछ ।",
+        "प्रत्येक व्यक्ति र समुदायलाई आफ्नो समुदायको सांस्कृतिक जीवनमा सहभागी हुन पाउने हक हुनेछ ।",
+        "नेपालमा बसोबास गर्ने प्रत्येक नेपाली समुदायलाई आफ्नो भाषा, लिपि, संस्कृति, सांस्कृतिक सम्पदा र सम्पदाको संवर्धन र संरक्षण गर्ने हक हुनेछ ।"
+      ]
     },
     {
       "number": "३३",
@@ -138,7 +166,11 @@
       "quote": "प्रत्येक नागरिकलाई रोजगारीको हक हुनेछ । रोजगारीको शर्त, अवस्था र बेरोजगार सहायता संघीय कानून बमोजिम हुनेछ ।",
       "page": 15,
       "blocks": 2,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक नागरिकलाई रोजगारीको हक हुनेछ । रोजगारीको शर्त, अवस्था र बेरोजगार सहायता संघीय कानून बमोजिम हुनेछ ।",
+        "प्रत्येक नागरिकलाई रोजगारीको छनौट गर्न पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "३४",
@@ -168,7 +200,12 @@
       "quote": "प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।",
       "page": 16,
       "blocks": 1,
-      "verified": "read on the page image and matches word for word"
+      "verified": "read on the page image and matches word for word",
+      "clauses": [
+        "प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।",
+        "प्रत्येक नागरिकलाई खाद्यवस्तुको अभावमा जीवन जोखिममा पर्ने अवस्थाबाट सुरक्षित हुने हक हुनेछ ।",
+        "प्रत्येक नागरिकलाई कानून बमोजिम खाद्य सम्प्रभुताको हक हुनेछ ।"
+      ]
     },
     {
       "number": "३७",
@@ -178,7 +215,11 @@
       "quote": "प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ ।",
       "page": 16,
       "blocks": 1,
-      "verified": "read on the page image and matches word for word"
+      "verified": "read on the page image and matches word for word",
+      "clauses": [
+        "प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ ।",
+        "कानून बमोजिम बाहेक कुनै पनि नागरिकलाई निजको स्वामित्वमा रहेको वासस्थानबाट हटाइने वा अतिक्रमण गरिने छैन ।"
+      ]
     },
     {
       "number": "३८",
@@ -188,7 +229,12 @@
       "quote": "प्रत्येक महिलालाई लैङ्गिक भेदभाव विना समान वंशीय हक हुनेछ ।",
       "page": 16,
       "blocks": 1,
-      "verified": "read on the page image and matches word for word"
+      "verified": "read on the page image and matches word for word",
+      "clauses": [
+        "प्रत्येक महिलालाई लैङ्गिक भेदभाव विना समान वंशीय हक हुनेछ ।",
+        "प्रत्येक महिलालाई सुरक्षित मातृत्व र प्रजनन स्वास्थ्य सम्बन्धी हक हुनेछ ।",
+        "महिला विरुद्ध धार्मिक, सामाजिक, सांस्कृतिक परम्परा, प्रचलन वा अन्य कुनै आधारमा शारीरिक, मानसिक, यौनजन्य, मनोवैज्ञानिक वा अन्य कुनै किसिमको हिंसाजन्य कार्य वा शोषण गरिने छैन । त्यस्तो कार्य कानून बमोजिम दण्डनीय हुनेछ र पीडितलाई कानून बमोजिम क्षतिपूर्ति पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "३९",
@@ -198,7 +244,19 @@
       "quote": "प्रत्येक बालबालिकालाई आफ्नो पहिचान सहित नामकरण र जन्मदर्ताको हक हुनेछ ।",
       "page": 17,
       "blocks": 1,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक बालबालिकालाई आफ्नो पहिचान सहित नामकरण र जन्मदर्ताको हक हुनेछ ।",
+        "प्रत्येक बालबालिकालाई परिवार तथा राज्यबाट शिक्षा, स्वास्थ्य, पालन पोषण, उचित स्याहार, खेलकूद, मनोरञ्जन तथा सर्वाङ्गीण व्यक्तित्व विकासको हक हुनेछ ।",
+        "प्रत्येक बालबालिकालाई प्रारम्भिक बाल विकास तथा बाल सहभागिताको हक हुनेछ ।",
+        "कुनै पनि बालबालिकालाई कलकारखाना, खानी वा यस्तै अन्य जोखिमपूर्ण काममा लगाउन पाइने छैन ।",
+        "कुनै पनि बालबालिकालाई बाल विवाह, गैरकानूनी ओसारपसार र अपहरण गर्न वा बन्धक राख्न पाइने छैन ।",
+        "कुनै पनि बालबालिकालाई सेना, प्रहरी वा सशस्त्र समूहमा भर्ना वा प्रयोग गर्न वा सांस्कृतिक वा धार्मिक प्रचलनका नाममा कुनै पनि माध्यम वा प्रकारले दुव्र्यवहार, उपेक्षा वा शारीरिक, मानसिक, यौनजन्य वा अन्य कुनै प्रकारको शोषण गर्न वा अनुचित प्रयोग गर्न पाइने छैन ।",
+        "कुनै पनि बालबालिकालाई घर, विद्यालय वा अन्य जुनसुकै स्थान र अवस्थामा शारीरिक, मानसिक वा अन्य कुनै किसिमको यातना दिन पाइने छैन ।",
+        "प्रत्येक बालबालिकालाई बाल अनुकूल न्यायको हक हुनेछ ।",
+        "असहाय, अनाथ, अपाङ्गता भएका, द्वन्द्वपीडित, विस्थापित एवं जोखिममा रहेका बालबालिकालाई राज्यबाट विशेष संरक्षण र सुविधा पाउने हक हुनेछ ।",
+        "उपधारा (४), (५), (६) र (७) विपरीतका कार्य कानून बमोजिम दण्डनीय हुनेछन् र त्यस्तो कार्यबाट पीडित बालबालिकालाई पीडकबाट कानून बमोजिम क्षतिपूर्ति पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "४०",
@@ -246,7 +304,11 @@
       "quote": "प्रत्येक उपभोक्तालाई गुणस्तरीय वस्तु तथा सेवा प्राप्त गर्ने हक हुनेछ ।",
       "page": 19,
       "blocks": 1,
-      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom"
+      "verified": "character for character the same as the raw OCR of its page, and read at page scale when it was transcribed; not yet re-read at zoom",
+      "clauses": [
+        "प्रत्येक उपभोक्तालाई गुणस्तरीय वस्तु तथा सेवा प्राप्त गर्ने हक हुनेछ ।",
+        "गुणस्तरहीन वस्तु वा सेवाबाट क्षति पुगेको व्यक्तिलाई कानून बमोजिम क्षतिपूर्ति पाउने हक हुनेछ ।"
+      ]
     },
     {
       "number": "४५",

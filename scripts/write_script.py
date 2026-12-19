@@ -331,7 +331,7 @@ def build_story(story_id, article, lines, caption, steps=None):
     gate_on = script_mod.gate()
     if gate_on.get('enabled'):
         # the gate replaces the close line: one ask, on the last card, after the explanation
-        last['text'] = str(gate_on.get('card') or last['text'])
+        last['text'] = str(gate_on.get('line') or last['text'])
     elif 'कमेन्ट' not in str(last['text']):
         last['text'] = str(last['text']).rstrip() + ' कमेन्ट गर्नुस।'
     if steps:

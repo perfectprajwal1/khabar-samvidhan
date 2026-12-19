@@ -267,7 +267,10 @@ def main(argv=None):
 
     caption = str(story.get('caption') or '')
     gate_on = script_mod.gate()
-    promises = (gate_on.get('promise') or {}) if gate_on.get('enabled') else {}
+    gate_line = str(gate_on.get('line') or '').strip() if gate_on.get('enabled') else ''
+    if gate_line and gate_line not in caption:
+        # main 2026-12-19: one sentence on the card, in every caption and in the reply.
+        caption = (caption.rstrip() + ' ' + gate_line).strip()
     url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
     when = None if args.now else due_time()
     due = when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if when else None
@@ -283,7 +286,7 @@ def main(argv=None):
     posted = []
     failed = []
     for service, channel_id, name in live:
-        text = caption + ((' ' + promises[service]) if promises.get(service) else '')
+        text = caption
         inp = post_input(service, channel_id, text, url, str(story.get('title') or ''),
                          due_at=due)
         try:

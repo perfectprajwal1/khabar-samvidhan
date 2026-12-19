@@ -5,9 +5,10 @@
     python3 scripts/comments_bot.py --dry-run  # logs what it would reply to, writes nothing
 
 main 2026-12-19: the reels close on one line asking for the word khabarminute, so a person who
-comments it is asking a question. This answers them in public, under their comment, with the
-line in REPLY_TEXT, and it never sends a private message: that needs Meta's review and is a
-later step.
+comments it is asking a question. This answers them in public, under their comment: the clause
+and the Law Commission link for a comment carrying the word, the gate's own line for any other
+comment. It never sends a private message: that needs Meta's review and is a later step. It
+answers nothing at all while assets/gate.json has enabled false, unless --force is passed.
 
 The word and its Devanagari form are read from assets/gate.json, the same file the reel close
 uses, so the promise on the card and the bot's match cannot drift apart.
@@ -38,9 +39,8 @@ ROOT = Path(__file__).resolve().parent.parent
 STATE = ROOT / 'assets' / 'comments_state.json'
 GATE = ROOT / 'assets' / 'gate.json'
 
-# main 2026-12-19: the one place the reply is written, and the wording he approved. Change it
-# here and nowhere else.
-REPLY_TEXT = 'खबर मिनेट फलो गर्नुस्। संविधानको धारा पढ्न कमेन्टमा khabarminute लेख्नुस्।'
+# main 2026-12-19: one sentence, in assets/gate.json, and it is the same sentence the reel
+# card and every caption carry. Nothing here writes its own wording.
 
 GRAPH = 'https://graph.facebook.com'
 IG_GRAPH = 'https://graph.instagram.com'   # where an Instagram-login token (IG...) is valid
@@ -60,6 +60,93 @@ PERMISSION_CODES = {10, 190, 200, 272, 803}
 BASE = [GRAPH]
 
 WORDS = ['khabarminute', 'खबरमिनेट']
+
+ARTICLES = ROOT / 'articles.json'
+STORIES = ROOT / 'stories'
+NEPALI = '०१२३४५६७८९'
+
+_GATE = None
+
+
+def gate():
+    global _GATE
+    if _GATE is None:
+        try:
+            _GATE = json.loads(GATE.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            _GATE = {}
+    return _GATE
+
+
+def gate_line():
+    return str(gate().get('line') or '').strip()
+
+
+def gate_link():
+    return str(gate().get('link') or '').strip()
+
+
+def flat(value):
+    return re.sub(r'\s+', ' ', unicodedata.normalize('NFC', str(value or ''))).strip()
+
+
+def number_of(value):
+    """The article number in a story's own label: it holds "धारा ३७", the bank holds "३७"."""
+    found = re.search(r"[०-९]+", str(value or ""))
+    return found.group(0) if found else ""
+
+
+def articles_by_number():
+    try:
+        data = json.loads(ARTICLES.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    bank = data.get('articles') if isinstance(data, dict) else data
+    return {str(a.get('number')): a for a in (bank or []) if isinstance(a, dict)}
+
+
+def article_for_caption(caption):
+    """The article a post is about, from the caption the reel was posted with.
+
+    A post's caption starts with the story's own line, and stories/ holds every story. A post
+    that matches no story answers with the link and no article text: the wrong article under
+    someone's comment is worse than a short answer.
+    """
+    want = flat(caption)
+    if not want:
+        return ''
+    best = ''
+    longest = -1
+    for path in sorted(STORIES.glob('*/story.json')):
+        try:
+            story = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        own = flat(story.get('caption'))
+        if not own or not want.startswith(own[:40]):
+            continue
+        if len(own) > longest:
+            best = number_of((story.get('article') or {}).get('number'))
+            longest = len(own)
+    return best
+
+
+def article_reply(number):
+    """What a person who commented the word gets, in public: the clause, then the link."""
+    link = gate_link()
+    parts = []
+    art = articles_by_number().get(number_of(number)) if number else None
+    if art:
+        lines = art.get('clauses') or ([art.get('quote')] if art.get('quote') else [])
+        lines = [str(x).strip() for x in lines if str(x).strip()]
+        clause = str(art.get('clause') or '').strip()
+        if lines:
+            parts.append(('%s — %s' % (clause, lines[0])) if clause else lines[0])
+            for i, extra in enumerate(lines[1:], start=2):
+                parts.append('(%s) %s' % (NEPALI[i % 10], extra))
+    if link:
+        parts.append(link)
+    return '\n'.join(parts)
 
 
 def now_utc():
@@ -321,10 +408,11 @@ def recent_items(token, platform, self_id):
     """Newest posts per platform, each with its comment count: one call, not one per post."""
     if platform == 'instagram':
         res = api('GET', '%s/media' % self_id,
-                  {'fields': 'id,timestamp,comments_count', 'limit': RECENT_MEDIA}, token)
+                  {'fields': 'id,timestamp,comments_count,caption',
+                   'limit': RECENT_MEDIA}, token)
     else:
         res = api('GET', '%s/posts' % self_id,
-                  {'fields': 'id,created_time,comments.summary(true).limit(0){id}',
+                  {'fields': 'id,created_time,message,comments.summary(true).limit(0){id}',
                    'limit': RECENT_MEDIA}, token)
     items = []
     for it in res.get('data') or []:
@@ -334,7 +422,8 @@ def recent_items(token, platform, self_id):
         else:
             count = ((it.get('comments') or {}).get('summary') or {}).get('total_count')
             stamp = it.get('created_time')
-        items.append({'id': str(it.get('id')), 'count': count, 'at': stamp})
+        items.append({'id': str(it.get('id')), 'count': count, 'at': stamp,
+                      'caption': it.get('caption') or it.get('message') or ''})
     return items
 
 
@@ -405,7 +494,15 @@ def run_platform(platform, token, state, accepted, dry):
                 continue      # the channel's own comment
             if not text.strip() or emoji_only(text):
                 continue      # an emoji, a sticker, a heart: nothing to answer
-            if not has_word(text, accepted):
+            wants = has_word(text, accepted)
+            body = ''
+            if wants:
+                # they already asked: the answer is the clause and the link, never the ask
+                body = article_reply(article_for_caption(item.get('caption')))
+            if not body:
+                body = gate_line()
+            if not body:
+                log('  no line in assets/gate.json, nothing to say to %s' % cid)
                 continue
             if too_old(c.get('timestamp') or c.get('created_time')):
                 skipped += 1
@@ -433,11 +530,11 @@ def run_platform(platform, token, state, accepted, dry):
                 continue
 
             if dry:
-                log('  would reply to %s (%s): %s' % (cid, who or 'unknown', text.strip()[:80]))
+                log('  would reply to %s (%s) with %r' % (cid, who or 'unknown', body[:120]))
                 answered += 1
                 continue
             try:
-                res = reply(cid, token, platform, REPLY_TEXT)
+                res = reply(cid, token, platform, body)
             except ApiError as e:
                 if e.permission:
                     log('%s: permission error replying to %s: %s' % (platform, cid, e))
@@ -474,7 +571,20 @@ def main():
     ap = argparse.ArgumentParser(description='Reply publicly to comment-gate comments.')
     ap.add_argument('--dry-run', action='store_true',
                     help='log what would be replied to and write nothing')
+    ap.add_argument('--force', action='store_true',
+                    help='reply even when assets/gate.json has enabled false')
     args = ap.parse_args()
+
+    if not gate_line():
+        log('SUMMARY nothing done: assets/gate.json has no line')
+        return 0
+    if not gate().get('enabled') and not args.force:
+        # main 2026-12-19: the gate is off until pk says go, and the bot is not the way
+        # around that. A scheduled run logs what it would say and writes nothing.
+        if not args.dry_run:
+            log('gate: enabled is false in assets/gate.json, so this run only logs '
+                '(pass --force to reply anyway)')
+        args.dry_run = True
 
     accepted = words()
     state = load_json(STATE, {'answered': {}, 'seen': {}})

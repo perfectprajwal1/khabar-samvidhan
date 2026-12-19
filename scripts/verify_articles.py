@@ -119,6 +119,21 @@ def main(argv=None):
         if not str(art.get('clause') or '').strip():
             failures.append('%s: no clause label' % number)
             continue
+        # main 2026-12-19: the gate answers a comment with every clause of the article, so
+        # every one of them has to be in the source text too, and the first is the quote.
+        clauses = art.get('clauses')
+        if clauses is not None:
+            if not isinstance(clauses, list) or not clauses:
+                failures.append('%s: clauses is not a non-empty list' % number)
+                continue
+            if str(clauses[0]) != quote:
+                failures.append('%s: the first clause is not the quote' % number)
+                continue
+            missing = [c for c in clauses if str(c) not in text]
+            if missing:
+                failures.append('%s: a clause is not in the source text: %r'
+                                % (number, str(missing[0])[:40]))
+                continue
         ok, blocks, detail = card_holds(ws, quote)
         if not ok:
             failures.append('%s: the law card cannot set the clause (%s)' % (number, detail))
