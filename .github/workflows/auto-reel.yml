@@ -148,6 +148,23 @@ jobs:
           cat host.log
           grep -E '^(url|file)=' host.log >> "$GITHUB_OUTPUT"
 
+      - name: 8c. Put this article on the channel page
+        # main 2026-12-19: the page is the link in the bio. Every reel adds its article, with
+        # the article's own text, the plain meaning, the steps where the article gives them,
+        # and this reel's link. Newest first is the page's own ordering.
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/cover.py "stories/${{ steps.pick.outputs.slug }}" \
+            --reel "${{ steps.host.outputs.url }}"
+          python3 scripts/site.py
+          python3 scripts/host_page.py site/index.html
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add assets/covered.json site/index.html
+          git commit -m "page: article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || true
+
       - name: 9. Publish, only when it is armed
         if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
         run: |
