@@ -229,6 +229,15 @@ def merge_for_timing(story, cards, write=True, log=print):
         # name, not a line of the script (main 2026-12-18: a cascade put two cards there).
         if any(k in script_mod.QUOTE_TYPES or k == 'end' for k in kinds):
             continue
+        # main 2026-12-20: the line that announces the quote is its own card by rule. Merging
+        # it into the card before it made a reel that passed the sync gate and then failed the
+        # script rule (धारा ३०, run 50520971840, after a 46-minute Kaggle join). The take has to
+        # give that line a real pause; the card structure is not where this gets fixed.
+        if (i + 1 < len(story['cards'])
+                and story['cards'][i + 1].get('type') in script_mod.QUOTE_TYPES):
+            _log_say(log, '  card %d announces the quote and stays its own card, so the take '
+                          'has to give it a real pause; it is not merged' % (i + 1))
+            continue
         a, b = _merge(story, i - 1)
         merged.append('card %d would not fit its window; it is now part of card %d: "%s"'
                       % (i + 1, i, script_mod.card_text(b)))

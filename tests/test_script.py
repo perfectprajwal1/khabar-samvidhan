@@ -927,3 +927,24 @@ def test_a_whoosh_left_in_the_hole_between_two_cards_is_put_back_on_the_cut():
     assert any(h['kind'] == 'subdrop' for h in story['sound']['hits']), 'the subdrop was lost'
     story_mod._check_sound('test', story['sound'], cards)
     assert not repair.sound_on_cuts(story), 'a second pass should move nothing'
+
+
+def test_the_line_that_announces_the_quote_is_never_merged_away():
+    """धारा ३०, run 50520971840: the sync gate merged the announcement into the card before it,
+    the reel rendered, and step 7 refused it because the card before the quote no longer said
+    the announcement. The take has to give that line a pause; a merge is not the fix."""
+    from pipeline import script as script_mod
+
+    cards = [
+        {'type': 'phrase', 'in': 0.0, 'out': 3.0,
+         'beats': [{'text': 'घर नजिकैको नदीमा फोहोर फाल्यो भने के हुन्छ?', 'at': 0.2}]},
+        {'type': 'phrase', 'in': 3.0, 'out': 6.0,
+         'beats': [{'text': script_mod.lead_line('३०'), 'at': 3.2}]},
+        {'type': 'law', 'in': 6.0, 'out': 10.0,
+         'beats': [{'text': '"हरेक नागरिकलाई सफा वातावरणको हक हुनेछ ।"', 'at': 6.2}]},
+        {'type': 'end', 'in': 10.0, 'out': 11.0, 'beats': []},
+    ]
+    story = {'id': 'dhara99', 'article': {'number': '३०'}, 'cards': cards, 'sound': {'hits': []}}
+    before = [script_mod.card_text(c) for c in cards]
+    assert repair.merge_for_timing(story, [1], write=False, log=lambda m: None) == []
+    assert [script_mod.card_text(c) for c in story['cards']] == before
