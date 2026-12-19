@@ -88,3 +88,30 @@ def test_the_watchdog_starts_an_idle_chain(monkeypatch):
     monkeypatch.setenv('LAST_RUN_STATUS', 'failure')
     monkeypatch.setenv('LAST_RUN_AT', (now - datetime.timedelta(hours=3)).isoformat())
     assert chain.main(['watchdog']) == 0
+
+
+def test_a_youtube_slot_does_not_block_the_general_lane(ledger):
+    """main 2026-12-20: YouTube takes one post a day, and those 8 AM slots are its own lane.
+    A reel queued for YouTube must not stop the chain building and posting on TikTok, Facebook
+    and Instagram - that limit held the chain still with 26 hours of runway."""
+    ledger([{'article': '२४', 'posted': ['youtube'], 'due': [],
+             'youtube_due': ['2026-12-20T02:15:00Z']}])      # 08:00 NPT, YouTube only
+    now = at(19, 23, 45)                                      # 23:45 NPT on the 19th
+    assert chain.next_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'
+
+
+def test_youtube_posts_queue_into_the_next_free_8am_however_far_out(ledger):
+    ledger([{'article': '२४', 'posted': ['youtube'], 'youtube_due': ['2026-12-20T02:15:00Z']},
+            {'article': '२१', 'posted': ['youtube'], 'youtube_due': ['2026-12-21T02:15:00Z']}])
+    now = at(19, 23, 45)
+    assert chain.next_youtube_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-22 08:00'
+
+
+def test_a_ledger_row_can_carry_both_lanes(ledger):
+    """२१ has a 7 PM post for TikTok and Facebook and an 8 AM post for YouTube; only the 7 PM
+    one is a general slot."""
+    ledger([{'article': '२१', 'posted': ['facebook', 'tiktok', 'youtube'],
+             'due': ['2026-12-20T13:15:00Z'], 'youtube_due': ['2026-12-21T02:15:00Z']}])
+    now = at(19, 23, 45)
+    assert chain.next_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'
+    assert chain.next_youtube_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'

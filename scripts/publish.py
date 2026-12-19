@@ -27,6 +27,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+# chain.py sits beside this file; running it as a script puts that directory on the path
+# already, and this line makes the module importable the same way from a test.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pipeline import script as script_mod, story as story_mod  # noqa: E402
 import chain  # noqa: E402  (scripts/chain.py: the slots and the hold rules)
@@ -45,6 +48,7 @@ LEDGER = ROOT / 'assets' / 'posted.json'
 # main 2026-12-19: main reads every reel before it goes live. Each post is put at least this
 # far out, so there is a window to read the script and pull the post. Silence means it posts.
 LEAD_HOURS = 2
+NPT_LANE = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 SCHEDULED = ROOT / 'scheduled'
 MUTATION = ('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { '
             '... on PostActionSuccess { post { id status } } ... on MutationError { message } } }')
@@ -130,11 +134,22 @@ def due_time(now=None):
     return max(chain.next_slot(now), earliest)
 
 
+def youtube_due_time(now=None):
+    """The next free 8 AM slot on YouTube's own lane, never less than LEAD_HOURS away.
+
+    main 2026-12-20: YouTube takes one post a day, so it cannot share the general slot and it
+    cannot be the clock the whole chain waits on. Each reel goes into the next free 8 AM
+    YouTube slot, however far out that is.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return chain.next_youtube_slot(now + datetime.timedelta(hours=LEAD_HOURS))
+
+
 def report_path(slug):
     return SCHEDULED / ('%s.json' % slug)
 
 
-def write_report(story, slug, number, url, when, posted):
+def write_report(story, slug, number, url, when, posted, youtube_when=None):
     """What was scheduled, in one file, so a person can read the reel before it posts.
 
     Written for main: the script line by line, the hosted URL, the exact Buffer time, the post
@@ -148,6 +163,8 @@ def write_report(story, slug, number, url, when, posted):
             'url': url,
             'due_utc': when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
             'due_npt': npt.strftime('%Y-%m-%d %H:%M'),
+            'youtube_due_npt': (youtube_when.astimezone(NPT_LANE).strftime('%Y-%m-%d %H:%M')
+                                if youtube_when else ''),
             'caption': str(story.get('caption') or ''),
             'lines': lines,
             'posts': [{'service': s, 'channel': n, 'id': i, 'status': st}
@@ -182,16 +199,21 @@ def unrecord(number, services):
         row['posted'] = [s for s in (row.get('posted') or []) if s not in services]
         if not row['posted']:
             row['due'] = []
+            row['youtube_due'] = []
     LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
-def record(number, posted=(), unknown=(), due=None):
+def record(number, posted=(), unknown=(), due=None, lane='general'):
     """Write the ledger straight after each service, so a crash cannot re-post.
 
     main 2026-12-19 (GLM audit): the row used to be written once after the whole loop. A
     transport error on Facebook and a crash before the write left TikTok posted and unrecorded,
     and the next run posted it again. One write per service, and an unknown outcome is recorded
     as unknown: it is never retried automatically, because a retry could double-post.
+
+    main 2026-12-20: a YouTube slot is written to `youtube_due`, not `due`. It is a different
+    lane - one post a day, queued as far ahead as it needs to be - and the chain's general
+    slots must not count it.
     """
     data = ledger()
     rows = data.setdefault('posts', [])
@@ -201,8 +223,9 @@ def record(number, posted=(), unknown=(), due=None):
     else:
         row = {'article': number, 'posted': [], 'unknown': [], 'due': []}
         rows.append(row)
+    field = 'youtube_due' if lane == 'youtube' else 'due'
     if due:
-        row['due'] = sorted(set(row.get('due') or []) | {due})
+        row[field] = sorted(set(row.get(field) or []) | {due})
     row['posted'] = sorted(set(row.get('posted') or []) | set(posted))
     row['unknown'] = sorted(set(row.get('unknown') or []) | set(unknown))
     row['unknown'] = [u for u in row['unknown'] if u not in row['posted']]
@@ -276,11 +299,19 @@ def main(argv=None):
         caption = (caption.rstrip() + ' ' + gate_line).strip()
     url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
     when = None if args.now else due_time()
-    due = when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if when else None
+    yt_when = None if args.now else youtube_due_time()
+    npt = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
+
+    def _due(at):
+        return at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if at else None
+
+    due = _due(when)
+    yt_due = _due(yt_when)
     if due:
-        print('scheduled for %s (%s Nepal time)'
-              % (due, when.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=45)))
-                 .strftime('%Y-%m-%d %H:%M')))
+        print('scheduled for %s (%s Nepal time)' % (due, when.astimezone(npt).strftime('%Y-%m-%d %H:%M')))
+    if yt_due and yt_due != due:
+        print('youtube goes to its own slot %s (%s Nepal time)'
+              % (yt_due, yt_when.astimezone(npt).strftime('%Y-%m-%d %H:%M')))
     if args.dry:
         print('would post article %s to %s as "%s"' % (number, ', '.join(s for s, _, _ in live),
                                                       caption[:60]))
@@ -290,8 +321,9 @@ def main(argv=None):
     failed = []
     for service, channel_id, name in live:
         text = caption
+        lane_due = yt_due if service == 'youtube' else due
         inp = post_input(service, channel_id, text, url, str(story.get('title') or ''),
-                         due_at=due)
+                         due_at=lane_due)
         try:
             answer = gql(key, MUTATION, {'input': inp})
             result = (answer.get('data') or {}).get('createPost') or {}
@@ -314,10 +346,21 @@ def main(argv=None):
                 except Exception as exc:        # noqa: BLE001 - the read-back is a nicety
                     print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
                 posted.append((service, name, post['id'], status))
-                record(number, [service], due=due)   # straight away, before the next service
+                record(number, [service], due=lane_due,
+                       lane='youtube' if service == 'youtube' else 'general')   # straight away, before the next service
                 print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
             else:
-                why = str(result.get('message') or answer.get('errors') or 'no post in the answer')
+                message = str(result.get('message') or '')
+                errors = str(answer.get('errors') or '')
+                if message or errors:
+                    # main 2026-12-20: Buffer said why it would not take it - YouTube's one a
+                    # day limit was the first of these - so nothing was created and the
+                    # channel can be tried again later. That is a failure, not an unknown.
+                    why = (message or errors)[:200]
+                    failed.append((service, why))
+                    print('PUBLISH FAILED on %s: %s' % (service, why))
+                    continue
+                why = 'no post in the answer'
                 # main 2026-12-19: an answer that parsed but carried no post left no record, so
                 # a later run could send the same post twice. It is an unknown, like a
                 # transport error, and unknowns are never retried.
@@ -334,7 +377,8 @@ def main(argv=None):
         return 1
     print('posted article %s to %s' % (number, ', '.join(s for s, _n, _i, _st in posted)))
     if when:
-        write_report(story, Path(args.story_dir).name, number, url, when, posted)
+        write_report(story, Path(args.story_dir).name, number, url, when, posted,
+                     youtube_when=yt_when)
     for service, why in failed:
         print('not posted to %s: %s' % (service, why))
     return 0

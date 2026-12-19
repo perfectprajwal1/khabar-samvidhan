@@ -85,3 +85,22 @@ def test_the_close_retry_replaces_a_statement_with_a_question():
     assert not mod.close_retry(story2, article, 'k',
                                ask_fn=lambda p, k: ({'line': 'यो नियम सबैको लागि हो।'}, 'm'))
     assert story2['cards'][1]['beats'][0]['text'] == 'यो नियम सबैको लागि हो।'
+
+
+def test_youtube_goes_to_the_next_free_8am_not_the_general_slot(monkeypatch):
+    """main 2026-12-20: one YouTube post a day, queued as far out as it needs to be, so the
+    reel is not lost and the chain is not held by it."""
+    publish = load_publish()
+    now = datetime.datetime(2026, 12, 19, 18, 0, tzinfo=datetime.timezone.utc)   # 23:45 NPT
+    seen = {}
+
+    def fake_youtube(now=None):
+        seen['asked'] = now
+        return datetime.datetime(2026, 12, 22, 2, 15, tzinfo=datetime.timezone.utc)
+
+    monkeypatch.setattr(publish.chain, 'next_youtube_slot', fake_youtube)
+    npt = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
+    assert publish.youtube_due_time(now).astimezone(npt).strftime('%Y-%m-%d %H:%M') \
+        == '2026-12-22 08:00'
+    assert seen['asked'] == now + datetime.timedelta(hours=publish.LEAD_HOURS), \
+        'the slot has to be at least the lead away, so main can pull it'

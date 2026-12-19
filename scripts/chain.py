@@ -33,6 +33,12 @@ NPT = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 SLOT_HOURS = (8, 19)          # 8 AM and 7 PM Nepal time, pk's own slots
 SLOTS_PER_DAY = len(SLOT_HOURS)
 QUEUE_HORIZON = datetime.timedelta(hours=26)   # build only while a slot is within this
+# main 2026-12-20: YouTube takes one post a day per channel, and that limit is not the clock
+# the whole chain waits on. Its posts go into their own 8 AM lane, as far ahead as they need
+# to be; the slots above are TikTok, Facebook and Instagram, and the chain holds only when
+# none of those is free within the horizon.
+YOUTUBE_HOUR = 8
+YOUTUBE_LANE_DAYS = 60
 
 
 def ledger():
@@ -55,7 +61,8 @@ def _when(value):
 
 
 def taken_slots(data):
-    """Every slot already spoken for: a scheduled post, or one that went out."""
+    """Every slot already spoken for on the general lane: a scheduled post, or one that went
+    out. YouTube's own 8 AM slots live in `youtube_due` and are not counted here."""
     out = []
     for row in data.get('posts') or []:
         for due in row.get('due') or []:
@@ -63,6 +70,31 @@ def taken_slots(data):
             if at:
                 out.append(at)
     return out
+
+
+def taken_youtube_days(data):
+    """The days YouTube already has a post on. One a day per channel."""
+    out = set()
+    for row in data.get('posts') or []:
+        for due in row.get('youtube_due') or []:
+            at = _when(due)
+            if at:
+                out.add(at.astimezone(NPT).strftime('%Y-%m-%d'))
+    return out
+
+
+def next_youtube_slot(now=None):
+    """The first free 8 AM YouTube slot at or after `now`, however far out that is."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    taken = taken_youtube_days(ledger())
+    day = now.astimezone(NPT).date()
+    for _ in range(YOUTUBE_LANE_DAYS):
+        at = datetime.datetime.combine(day, datetime.time(YOUTUBE_HOUR, 0), tzinfo=NPT)
+        if at >= now and at.strftime('%Y-%m-%d') not in taken:
+            return at
+        day = day + datetime.timedelta(days=1)
+    raise SystemExit('CHAIN STOPPED: no free YouTube slot in the next %d days.'
+                     % YOUTUBE_LANE_DAYS)
 
 
 def next_slot(now=None):
@@ -96,11 +128,16 @@ def queue_depth(now=None):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='The chain\'s start and hold rules.')
-    ap.add_argument('what', choices=('next-slot', 'should-start', 'watchdog', 'waiting'))
+    ap.add_argument('what', choices=('next-slot', 'next-youtube-slot', 'should-start',
+                                     'watchdog', 'waiting'))
     args = ap.parse_args(argv)
 
     if args.what == 'next-slot':
         at = next_slot()
+        print(at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+        return 0
+    if args.what == 'next-youtube-slot':
+        at = next_youtube_slot()
         print(at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
         return 0
     if args.what == 'waiting':
