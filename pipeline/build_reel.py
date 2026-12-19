@@ -105,6 +105,12 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
                 'The words come in on the times the aligner found, so this is a word list '
                 'that cannot be matched to the drawn text, or a merge that pulled a word '
                 'too far forward.' % '\n  '.join(word_problems))
+    # main 2026-12-20: the card structure is final here, so every whoosh goes on the cut that
+    # exists now. apply_alignment re-attaches a whoosh to the boundary the aligner found, and a
+    # card's displayed window starts 120 ms before its first word, so the two are not the same
+    # time; the धारा २८ build was refused at step 7 for a whoosh 0.37 s off its cut.
+    if repair_mod.sound_on_cuts(story):
+        tl.hits = sorted((story.get('sound') or {}).get('hits') or [], key=lambda h: h['at'])
     covered = []
     for card in story['cards']:
         covered.extend(moves.hold_spans(card, tl.fps))

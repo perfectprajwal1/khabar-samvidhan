@@ -902,3 +902,28 @@ def test_the_explain_retry_must_name_a_word_the_quote_uses(tmp_path, monkeypatch
 
     assert ws.explain_retry(story, article, 'k', ask_fn=right) is True
     assert script_mod.explained_from_quote(story)
+
+
+def test_a_whoosh_left_in_the_hole_between_two_cards_is_put_back_on_the_cut():
+    """धारा २८, run 50514277677: the aligner re-attached every whoosh to the card boundary it
+    found (3.67 s) while the card's displayed window starts at 4.04 s, so step 7 refused the
+    reel with "the whoosh at 3.67 s is 0.37 s off the nearest cut". Once the structure is
+    final the whooshes go on the cuts that exist now, and a second pass changes nothing."""
+    from pipeline import story as story_mod
+
+    cards = [
+        {'type': 'phrase', 'in': 0.28, 'out': 3.77, 'beats': [{'text': 'क', 'at': 0.4}]},
+        {'type': 'phrase', 'in': 4.04, 'out': 7.26, 'beats': [{'text': 'ख', 'at': 4.16}]},
+        {'type': 'end', 'in': 7.26, 'out': 8.4, 'beats': []},
+    ]
+    story = {'cards': cards,
+             'sound': {'hits': [{'kind': 'whoosh', 'at': 3.67, 'gain': 0.22},
+                                {'kind': 'subdrop', 'at': 7.26, 'gain': 0.4}]}}
+    with pytest.raises(story_mod.StoryError):
+        story_mod._check_sound('test', story['sound'], cards)
+    assert repair.sound_on_cuts(story)
+    whooshes = [h['at'] for h in story['sound']['hits'] if h['kind'] == 'whoosh']
+    assert whooshes == [4.04, 7.26], whooshes
+    assert any(h['kind'] == 'subdrop' for h in story['sound']['hits']), 'the subdrop was lost'
+    story_mod._check_sound('test', story['sound'], cards)
+    assert not repair.sound_on_cuts(story), 'a second pass should move nothing'

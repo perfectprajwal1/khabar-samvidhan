@@ -73,10 +73,21 @@ def _swap_unless_defined(pattern, plainer, text):
     return ''.join(out)
 
 
-def _sound(story):
-    """Whooshes sit on cuts. After a card is merged the old cuts are gone, so they are
-    put back on the cuts that are there now."""
+def sound_on_cuts(story):
+    """Whooshes sit on cuts. Returns whether a whoosh had to be moved.
+
+    main 2026-12-19: after a card is merged the old cuts are gone, so they are put back on
+    the cuts that are there now.
+
+    main 2026-12-20: the aligner re-attaches a whoosh to the card boundary it found, and a
+    card's displayed window starts 120 ms before its first word, so on a take whose pause
+    sits between those two times the whoosh is left in the hole between two cards. The
+    धारा २८ build was refused for it - "the whoosh at 3.67 s is 0.37 s off the nearest cut
+    (4.04 s)" - and every whoosh in that story was 0.08 to 0.63 s off its cut. Once the
+    structure is final, the whooshes go on the cuts that exist now.
+    """
     sound = story.setdefault('sound', {})
+    before = [(h.get('kind'), float(h.get('at') or 0.0)) for h in (sound.get('hits') or [])]
     hits = [h for h in (sound.get('hits') or []) if h.get('kind') != 'whoosh']
     cards = story['cards']
     for card in cards[1:]:
@@ -88,6 +99,13 @@ def _sound(story):
         if any(float(c['in']) - 1e-6 <= at <= float(c['out']) + 1e-6 for c in cards):
             inside.append(hit)
     sound['hits'] = sorted(inside, key=lambda h: h['at'])
+    after = [(h.get('kind'), float(h.get('at') or 0.0)) for h in sound['hits']]
+    return before != after
+
+
+def _sound(story):
+    """The old name for sound_on_cuts, for the repair paths that do not use the answer."""
+    sound_on_cuts(story)
 
 
 def _write(story):
