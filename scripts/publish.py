@@ -32,11 +32,16 @@ from pipeline import script as script_mod, story as story_mod  # noqa: E402
 # The news reels' channels, from khabar-brain-open/assets/auto_post.json on 2026-12-18.
 PLATFORMS = ['tiktok', 'youtube', 'facebook']
 AI_LABEL = True          # the news reels post with the AI label on; this channel is AI-voiced too
-HOST_BASE = ''           # where the mp4 is served from; empty means publish cannot work
+YOUTUBE_CATEGORY_ID = '25'   # YouTube category 25 is News & Politics; Buffer refuses a post with none
+# Where the mp4 is served from: the same host the news reels use, khabar-brain-open's `reels`
+# branch on GitHub Pages (khabar-brain-open/scripts/host_reel.sh). The reel is committed there
+# under its own run-*.mp4 name, so this base plus the file name is the URL Buffer fetches.
+HOST_BASE = 'https://perfectprajwal1.github.io/khabar-brain-open'
 API = 'https://api.buffer.com/graphql'
 LEDGER = ROOT / 'assets' / 'posted.json'
 MUTATION = ('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { '
             '... on PostActionSuccess { post { id status } } ... on MutationError { message } } }')
+READ_BACK = ('query ReadPost($id: PostId!) { post(input: {id: $id}) { id status } }')
 
 
 def gql(key, query, variables=None):
@@ -79,9 +84,40 @@ def ledger():
     return json.loads(LEDGER.read_text(encoding='utf-8')) if LEDGER.is_file() else {'posts': []}
 
 
+def post_input(service, channel_id, caption, url, title=''):
+    """One createPost payload for one channel.
+
+    Buffer keys metadata by the channel's own service and refuses any other key
+    ("Metadata key \"tiktok\" does not match the channel service \"youtube\""), and it allows
+    one metadata key per request. So the payload is built per service rather than once for all
+    three, which is what the news chain's single-shape payload did.
+    """
+    meta = {}
+    if service == 'tiktok':
+        meta['tiktok'] = {'isAiGenerated': AI_LABEL}
+    elif service == 'youtube':
+        meta['youtube'] = {'title': (title or '')[:100], 'categoryId': YOUTUBE_CATEGORY_ID,
+                           'isAiGenerated': AI_LABEL}
+    elif service == 'facebook':
+        meta['facebook'] = {'type': 'reel'}
+    inp = {'text': caption, 'channelId': channel_id, 'schedulingType': 'automatic',
+           'mode': 'shareNow', 'aiAssisted': AI_LABEL,
+           'assets': [{'video': {'url': url}}]}
+    if meta:
+        inp['metadata'] = meta
+    return inp
+
+
 def record(number, posted):
+    """Merge into the article's row, so a partial post that is finished later stays one row."""
     data = ledger()
-    data.setdefault('posts', []).append({'article': number, 'posted': posted})
+    rows = data.setdefault('posts', [])
+    for row in rows:
+        if row.get('article') == number:
+            row['posted'] = sorted(set(row.get('posted') or []) | set(posted))
+            break
+    else:
+        rows.append({'article': number, 'posted': sorted(set(posted))})
     LEDGER.parent.mkdir(parents=True, exist_ok=True)
     LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
@@ -106,8 +142,12 @@ def main(argv=None):
     if script_mod.problems(story):
         print('PUBLISH STOPPED: the script fails the class 6 rule.')
         return 1
-    if any(p.get('article') == number for p in ledger().get('posts', [])):
-        print('PUBLISH STOPPED: article %s has posted before.' % number)
+    already = set()
+    for p in ledger().get('posts', []):
+        if p.get('article') == number:
+            already.update(p.get('posted') or [])
+    if already and not (set(PLATFORMS) - already):
+        print('PUBLISH STOPPED: article %s has posted to every channel.' % number)
         return 1
     if not HOST_BASE:
         print('PUBLISH STOPPED: HOST_BASE is empty, so there is no public https URL for the '
@@ -121,8 +161,13 @@ def main(argv=None):
     live, skipped = targets(channels(key))
     for s in skipped:
         print('skipped %s' % s)
+    if already:
+        # A partial post is never repeated on the channel that already took it.
+        live = [t for t in live if t[0] not in already]
+        print('already posted for article %s: %s; this run posts %s'
+              % (number, ', '.join(sorted(already)), ', '.join(t[0] for t in live) or 'nothing'))
     if not live:
-        print('PUBLISH STOPPED: no live channel in the Buffer account.')
+        print('PUBLISH STOPPED: no live channel left to post to.')
         return 1
 
     caption = str(story.get('caption') or '')
@@ -133,27 +178,47 @@ def main(argv=None):
         return 0
 
     posted = []
-    for service, channel_id, _name in live:
-        inp = {'text': caption, 'channelId': channel_id, 'schedulingType': 'automatic',
-               'mode': 'shareNow', 'aiAssisted': AI_LABEL,
-               'assets': [{'video': {'url': url}}],
-               'metadata': {'tiktok': {'isAiGenerated': AI_LABEL}}}
-        if service == 'youtube':
-            inp['metadata']['youtube'] = {'title': str(story.get('title') or '')[:100]}
+    failed = []
+    for service, channel_id, name in live:
+        inp = post_input(service, channel_id, caption, url, str(story.get('title') or ''))
         try:
             answer = gql(key, MUTATION, {'input': inp})
             result = (answer.get('data') or {}).get('createPost') or {}
-            if result.get('post'):
-                posted.append(service)
+            if not result.get('post') and service == 'youtube' and inp.get('metadata', {}).get('youtube'):
+                # Buffer may refuse the title field. Post the description rather than lose the
+                # channel, and say the title did not go. Same fallback as the news chain.
+                why = str(result.get('message') or answer.get('errors'))[:160]
+                inp = post_input(service, channel_id, caption, url, '')
+                inp.pop('metadata', None)
+                answer = gql(key, MUTATION, {'input': inp})
+                result = (answer.get('data') or {}).get('createPost') or {}
+                print('youtube title refused (%s); posted without it' % why)
+            post = result.get('post') or {}
+            if post.get('id'):
+                status = post.get('status') or ''
+                try:
+                    back = gql(key, READ_BACK, {'id': post['id']})
+                    seen = ((back.get('data') or {}).get('post') or {})
+                    status = seen.get('status') or status
+                except Exception as exc:        # noqa: BLE001 - the read-back is a nicety
+                    print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
+                posted.append((service, name, post['id'], status))
+                print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
             else:
-                print('PUBLISH FAILED on %s: %s' % (service, (result.get('message') or '')[:200]))
-        except Exception as exc:            # noqa: BLE001
-            print('PUBLISH FAILED on %s: %s' % (service, str(exc)[:200]))
+                why = str(result.get('message') or answer.get('errors') or 'no post in the answer')
+                failed.append((service, why[:200]))
+                print('PUBLISH FAILED on %s: %s' % (service, why[:200]))
+        except Exception as exc:            # noqa: BLE001 - a transport error is an unknown outcome
+            failed.append((service, 'transport error, outcome unknown: %s' % str(exc)[:160]))
+            print('PUBLISH UNKNOWN on %s: transport error, outcome unknown: %s'
+                  % (service, str(exc)[:160]))
     if not posted:
         print('PUBLISH FAILED: nothing was posted.')
         return 1
-    record(number, posted)
-    print('posted article %s to %s' % (number, ', '.join(posted)))
+    record(number, [s for s, _n, _i, _st in posted])
+    print('posted article %s to %s' % (number, ', '.join(s for s, _n, _i, _st in posted)))
+    for service, why in failed:
+        print('not posted to %s: %s' % (service, why))
     return 0
 
 

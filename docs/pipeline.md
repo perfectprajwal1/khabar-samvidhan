@@ -300,3 +300,22 @@ call, into `out/<id>/segments/`, and then joins them with the mastered mix in on
 A slice already on disk holding the right frame count is skipped, so an interrupted build resumes
 where it stopped rather than re-encoding the whole reel; the gates still run on the joined file at
 the end.
+
+## Publishing
+
+The reel is hosted where the news reels are hosted: khabar-brain-open's `reels` branch on
+GitHub Pages (`khabar-brain-open/scripts/host_reel.sh`). The mp4 is committed there under its
+own `run-<id>.mp4` name, so the URL is `https://perfectprajwal1.github.io/khabar-brain-open/run-<id>.mp4`,
+and the file served must hash the same as the local reel before Buffer is given it.
+
+`scripts/publish.py` posts that URL to the three channels the Buffer account has, with
+`shareNow` and the AI label on. Two things Buffer refuses, learned on 2026-12-19:
+
+- **Metadata is per channel.** One `metadata` key only, and it must be the channel's own
+  service. The news chain's single `{'tiktok': ...}` shape is refused for YouTube and
+  Facebook.
+- **YouTube needs a title and a category** (`metadata.youtube.categoryId`, `'25'` is News &
+  Politics). A post with neither is refused.
+
+A channel that already took the reel is never posted again: `assets/posted.json` keeps the
+services per article, and a run posts only the ones still missing.
