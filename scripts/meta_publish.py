@@ -35,7 +35,7 @@ GATE = ROOT / 'assets' / 'gate.json'
 VERSION = os.environ.get('META_API_VERSION', 'v25.0')
 IG = 'https://graph.instagram.com/' + VERSION
 TH = 'https://graph.threads.com/v1.0'
-IG_ID = os.environ.get('IG_ACCOUNT_ID', '17841423978484959')
+IG_USERNAME = os.environ.get('IG_USERNAME', 'khabarminutenepal')
 THREADS_USERNAME = os.environ.get('THREADS_USERNAME', 'khabarminutenepal')
 THREADS_LIMIT = 500
 NETWORKS = ('instagram', 'threads')
@@ -168,9 +168,29 @@ def fit_threads(text, limit=THREADS_LIMIT):
 
 
 # ---- the two networks ------------------------------------------------------------------
+def instagram_identity(token):
+    """The account this token speaks for, asked of Meta.
+
+    main 2026-12-19: the first live run used the Facebook-login account id (17841...) with an
+    Instagram-login token, and Meta answered "object ... does not exist, cannot be loaded due
+    to missing permissions". An IGAA token's id is the one /me returns (28366...), so it is
+    read from the token and checked against the username, never assumed.
+    """
+    me = request(IG + '/me', token, params={'fields': 'user_id,username,id'})
+    if isinstance(me.get('data'), list) and len(me['data']) == 1:
+        me = me['data'][0]
+    aid = str(me.get('user_id') or me.get('id') or '')
+    name = str(me.get('username') or '')
+    if not aid:
+        raise MetaError('the Instagram token answers no account id')
+    if name and name.lower() != IG_USERNAME.lower():
+        raise MetaError('the Instagram token belongs to %s, not %s' % (name, IG_USERNAME))
+    return aid, name
+
+
 def publish_instagram(token, aid, caption, url):
-    if str(aid) != IG_ID:
-        raise MetaError('the Instagram token belongs to %s, not the configured account' % aid)
+    aid, name = instagram_identity(token)
+    print('instagram: token speaks for %s (%s)' % (name or '?', aid))
     container = request(IG + '/' + aid + '/media', token,
                         data={'media_type': 'REELS', 'video_url': url,
                               'caption': caption, 'share_to_feed': 'true'})
@@ -250,7 +270,7 @@ def run(story_dir, url, dry=False, networks=NETWORKS):
         receipt(number, network, stage='before_publish', url=url)
         try:
             if network == 'instagram':
-                pid = publish_instagram(token, IG_ID, caption, url)
+                pid = publish_instagram(token, None, caption, url)
             else:
                 pid = publish_threads(token, request(TH + '/me', token,
                                                      params={'fields': 'id'})['id'],
