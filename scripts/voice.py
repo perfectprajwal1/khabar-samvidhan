@@ -48,6 +48,29 @@ def synth(text, key, model):
         return json.loads(r.read())
 
 
+def trim_tail(path, keep=0.25):
+    """Cut the silence the take ends on, keeping a short pad.
+
+    The aligner puts the last card on the voice, so a take with eight seconds of tail makes that
+    card span the silence instead of its own words: the build then stops on "316% off the
+    speaking rate". Trimming the tail changes no word and no timing inside the speech.
+    """
+    path = Path(path)
+    out = path.with_suffix('.trim.ogg')
+    try:
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(path), '-af',
+                        'areverse,silenceremove=start_periods=1:start_silence=%.2f:'
+                        'start_threshold=-45dB,areverse' % keep,
+                        '-c:a', 'libvorbis', '-q:a', '4', str(out)], check=True)
+    except subprocess.CalledProcessError:
+        print('voice: the tail could not be trimmed; keeping the take as it came')
+        return False
+    if out.is_file() and out.stat().st_size > 0:
+        os.replace(out, path)
+        return True
+    return False
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Voice a story with one Gemini TTS request.')
     ap.add_argument('story_dir')
@@ -102,7 +125,17 @@ def main(argv=None):
         if data.pop('voice_stale', None) is not None:
             path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
                             encoding='utf-8')
-        print('voiced with %s: %.1f s -> %s' % (model, seconds, target))
+        trimmed = trim_tail(target)
+        if trimmed:
+            probe = subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                    'format=duration', '-of', 'csv=p=0', str(target)],
+                                   capture_output=True, text=True)
+            try:
+                seconds = float(probe.stdout.strip())
+            except ValueError:
+                pass
+        print('voiced with %s: %.1f s%s -> %s'
+              % (model, seconds, ', tail trimmed' if trimmed else '', target))
         return 0
 
     print('VOICE STOPPED: no TTS model answered (%s)' % last)

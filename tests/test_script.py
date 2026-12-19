@@ -325,3 +325,31 @@ def test_a_short_clause_stays_one_block():
     spec.loader.exec_module(mod)
     quote = 'प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।'
     assert mod.quote_beats(quote, fits=lambda t: True) == [quote]
+
+
+def test_the_take_loses_its_tail_of_silence(tmp_path):
+    """The aligner puts the last card on the voice. A take that ends on eight seconds of silence
+    makes that card span the silence, and the build stops on "316% off the speaking rate"."""
+    import importlib.util
+    import subprocess
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'voice', str(Path(__file__).resolve().parent.parent / 'scripts' / 'voice.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    src = tmp_path / 'take.ogg'
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i',
+                    'sine=frequency=300:duration=1.0', '-f', 'lavfi', '-i',
+                    'anullsrc=r=24000:cl=mono:d=6.0', '-filter_complex',
+                    '[0:a][1:a]concat=n=2:v=0:a=1[a]', '-map', '[a]', '-c:a', 'libvorbis',
+                    str(src)], check=True)
+    before = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                   'format=duration', '-of', 'csv=p=0', str(src)],
+                                  capture_output=True, text=True).stdout)
+    assert mod.trim_tail(src) is True
+    after = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                  'format=duration', '-of', 'csv=p=0', str(src)],
+                                 capture_output=True, text=True).stdout)
+    assert before - after > 4.0, (before, after)
+    assert after > 0.9, after
