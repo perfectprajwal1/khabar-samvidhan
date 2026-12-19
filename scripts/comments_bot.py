@@ -375,16 +375,15 @@ def private_reply(ig_id, comment_id, token, text):
                 'message': json.dumps({'text': text})}, token)
 
 
-def dm_text(number):
-    """The DM: the follow ask first, then the same clause text and link as the public reply.
+def dm_ask():
+    """Step one of the DM: the follow ask only. No clause, no link."""
+    return str(gate_config().get('dm_follow') or '').strip()
 
-    main 2026-12-19: the follow line lives in assets/gate.json with the public line, so the
-    wording stays in one file. No promises and no explanation, only the ask and the clause.
-    """
-    follow = str(gate_config().get('dm_follow') or '').strip()
-    body, had_clause = article_reply(number)
-    parts = [part for part in (follow, body) if part]
-    return '\n\n'.join(parts), had_clause
+
+def dm_clause(number):
+    """Step two: the same clause text and link as the public reply, sent after they answer."""
+    body, _ = article_reply(number)
+    return body
 
 
 def page_token(page_id, token):
@@ -589,9 +588,9 @@ def run_platform(platform, token, state, accepted, dry):
                 log('  would reply to %s (%s): %s' % (cid, who or 'unknown', text.strip()[:80]))
                 # A dry run sends nothing, so the DM half is shown whatever the DM switch says.
                 if platform == 'instagram' and has_word(text, accepted):
-                    preview, _ = dm_text(article_for_caption(item.get('text')))
-                    if preview:
-                        log('  would DM %s: %s' % (cid, preview.replace('\n', ' / ')))
+                    log('  would DM %s (follow ask): %s' % (cid, dm_ask()))
+                    log('  would send the clause only after they answer: %s'
+                        % dm_clause(article_for_caption(item.get('text'))).replace('\n', ' / '))
                 answered += 1
                 continue
             try:
@@ -617,16 +616,21 @@ def run_platform(platform, token, state, accepted, dry):
             answered += 1
             count_reply(state)
             log('  replied: %s %s (%s)' % (platform, cid, who or 'unknown'))
-            # The DM half. Off unless assets/gate.json says dm_enabled; the master enabled
-            # switch already stops this whole run before it gets here.
+            # Step one of the DM half. Off unless assets/gate.json says dm_enabled; the
+            # master enabled switch already stops this whole run before it gets here.
             if platform == 'instagram' and gate_config().get('dm_enabled') \
                     and has_word(text, accepted):
-                message, _ = dm_text(article_for_caption(item.get('text')))
-                if message:
+                ask = dm_ask()
+                if ask:
                     try:
-                        sent = private_reply(me['id'], cid, token, message)
-                        state['answered'][cid]['dm_id'] = str((sent or {}).get('id') or '')
-                        log('  DM sent for %s' % cid)
+                        sent = private_reply(me['id'], cid, token, ask)
+                        entry = state['answered'][cid]
+                        entry['dm_state'] = 'asked'
+                        entry['dm_at'] = iso(now_utc())
+                        entry['dm_recipient'] = str((sent or {}).get('recipient_id') or '')
+                        entry['dm_message_id'] = str((sent or {}).get('message_id') or '')
+                        entry['dm_number'] = article_for_caption(item.get('text'))
+                        log('  DM ask sent for %s' % cid)
                     except ApiError as e:
                         # The public reply already stands; a refused DM is reported, not retried.
                         log('%s: DM failed on %s: %s' % (platform, cid, e))
@@ -635,6 +639,69 @@ def run_platform(platform, token, state, accepted, dry):
             seen[key] = {'comments': item['count'], 'at': iso(now_utc())}
     log('%s: %d comment(s) read in all' % (platform, seen_comments))
     return answered, skipped, None
+
+
+def follow_ups(me, token, state, dry):
+    """Step two of the DM half: the clause, once they answer the ask.
+
+    Meta gives no follow status, so their answer is the gate. A follow-up is only allowed
+    within 24 hours of their reply, so the conversation is read every run: the ask's
+    recipient id is matched to a conversation, and a message from them after the ask is the
+    trigger. One clause per person, ever: the state file records it before the next run.
+    """
+    answered_map = state.get('answered') or {}
+    waiting = {cid: e for cid, e in answered_map.items()
+               if e.get('dm_state') == 'asked' and e.get('dm_recipient')}
+    if not waiting:
+        return 0
+    sent = 0
+    by_recipient = {}
+    for cid, entry in waiting.items():
+        by_recipient.setdefault(str(entry['dm_recipient']), cid)
+    try:
+        convs = api('GET', '%s/conversations' % me['id'],
+                    {'platform': 'instagram', 'fields': 'id,participants,updated_time',
+                     'limit': 50}, token).get('data') or []
+    except ApiError as e:
+        log('instagram: cannot read conversations: %s' % e)
+        return 0
+    for conv in convs:
+        who = [str((p or {}).get('id')) for p in (conv.get('participants') or {}).get('data', [])]
+        cid = next((by_recipient[w] for w in who if w in by_recipient), None)
+        if not cid:
+            continue
+        entry = answered_map[cid]
+        if entry.get('dm_state') != 'asked':
+            continue
+        try:
+            msgs = api('GET', '%s/messages' % conv['id'],
+                       {'fields': 'id,from,message,created_time', 'limit': 25},
+                       token).get('data') or []
+        except ApiError as e:
+            log('instagram: cannot read a conversation: %s' % e)
+            continue
+        answered_us = [m for m in msgs
+                       if str((m.get('from') or {}).get('id')) == str(entry['dm_recipient'])]
+        if not answered_us:
+            continue
+        number = entry.get('dm_number') or ''
+        body = dm_clause(number)
+        if not body:
+            continue
+        if dry:
+            log('  would send the clause to %s: %s' % (cid, body.replace('\n', ' / ')))
+            continue
+        try:
+            api('POST', '%s/messages' % me['id'],
+                {'recipient': json.dumps({'id': entry['dm_recipient']}),
+                 'message': json.dumps({'text': body})}, token)
+            entry['dm_state'] = 'clause_sent'
+            entry['dm_clause_at'] = iso(now_utc())
+            sent += 1
+            log('  clause sent after their answer: %s' % cid)
+        except ApiError as e:
+            log('instagram: clause failed for %s: %s' % (cid, e))
+    return sent
 
 
 def prune(state):
@@ -694,6 +761,14 @@ def main():
         total_skipped += skipped
         if why:
             stopped.append('%s: %s' % (platform, why))
+
+    # The second DM step runs on the Instagram pass's identity, once per run.
+    if gate_config().get('dm_enabled'):
+        try:
+            ig_me = channel_identity(tokens['instagram'], 'instagram')
+            follow_ups(ig_me, ig_me['token'], state, args.dry_run)
+        except ApiError as e:
+            log('instagram: DM follow-ups skipped: %s' % e)
 
     if not args.dry_run:
         prune(state)

@@ -28,10 +28,12 @@ def main(path):
             print()
             continue
         number = cb.article_for_caption(caption)
-        text, had_clause = cb.dm_text(number)
-        print('  article: %s (clause found: %s)' % (number or 'none', had_clause))
-        print('  DM text, verbatim:')
-        for line in text.split('\n'):
+        print('  article: %s' % (number or 'none'))
+        print('  step 1, the DM right after the comment, verbatim:')
+        for line in cb.dm_ask().split('\n'):
+            print('    | %s' % line)
+        print('  step 2, sent only after they answer the DM, verbatim:')
+        for line in cb.dm_clause(number).split('\n'):
             print('    | %s' % line)
         print()
     return 0

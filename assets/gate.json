@@ -11,5 +11,5 @@
   "limits": "Instagram and Facebook: one private message per comment, within 7 days, which is Meta's limit. No private message is sent yet, so the public reply is the answer until one is proven to an account with no role on the app.",
   "dm_enabled": false,
   "dm_follow": "पहिले khabarminutenepal लाई फलो गर्नुहोस्।",
-  "dm_note": "The DM half: one private reply per comment, within 7 days, off until dm_enabled is true. dm_follow is the ask it opens with; the clause and link are the same as the public reply."
+  "dm_note": "The DM half, in two steps. dm_follow is the private reply sent off the comment: the follow ask only, no clause, no link. The clause and link go in a second message, only after the person answers, within 24 hours of their answer. Off until dm_enabled is true; the master enabled switch still stops everything."
 }
