@@ -181,3 +181,37 @@ def test_the_receipt_commit_step_runs_after_a_failure():
     assert keep, 'the receipts are never committed'
     assert 'always()' in str(keep[0].get('if')), \
         'a failed run must still commit its receipt, or the next run cannot tell what it did'
+
+
+def test_a_read_is_a_get_with_the_token_in_the_query(monkeypatch):
+    """A token in the body made every read a POST; Meta refuses a POST to /me."""
+    import urllib.request as urlreq
+    m = mod()
+    seen = {}
+
+    class Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def read(self):
+            return b'{"id": "1"}'
+
+    def fake_urlopen(req, timeout=None):
+        seen['method'] = req.get_method()
+        seen['url'] = req.full_url
+        seen['body'] = req.data
+        return Resp()
+
+    monkeypatch.setattr(urlreq, 'urlopen', fake_urlopen)
+    m.request(m.FB + '/me', 'TOKEN', params={'fields': 'id'})
+    assert seen['method'] == 'GET'
+    assert 'access_token=TOKEN' in seen['url'] and 'fields=id' in seen['url']
+    assert seen['body'] is None
+
+    m.request(m.FB + '/123/media', 'TOKEN', data={'media_type': 'REELS'})
+    assert seen['method'] == 'POST'
+    assert b'access_token=TOKEN' in seen['body'], 'a write carries the token in the body'
+    assert 'access_token' not in seen['url']

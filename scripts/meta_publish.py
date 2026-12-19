@@ -57,14 +57,22 @@ def redact(text):
 
 
 def request(url, token, data=None, params=None):
-    """One call. The token travels in the body, never in a log line."""
+    """One call. The token travels in the query on a read and in the body on a write.
+
+    main 2026-12-19: a token in the body made every read a POST, and Meta answers a POST to
+    /me with "Unsupported post request. Object with ID 'me' does not exist" - which is what
+    three proof runs reported. A call that passes no data is a GET, and its token goes in the
+    query, exactly as comments_bot.py sends it.
+    """
+    query = dict(params or {})
     body = dict(data or {})
+    method = 'POST' if data is not None else 'GET'
     if token:
-        body['access_token'] = token
-    if params:
-        url += ('&' if '?' in url else '?') + urllib.parse.urlencode(params)
+        (body if method == 'POST' else query)['access_token'] = token
+    if query:
+        url += ('&' if '?' in url else '?') + urllib.parse.urlencode(query)
     payload = urllib.parse.urlencode(body).encode() if body else None
-    req = urllib.request.Request(url, data=payload, method='POST' if body else 'GET',
+    req = urllib.request.Request(url, data=payload, method=method,
                                  headers={'User-Agent': 'khabar-samvidhan'})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
