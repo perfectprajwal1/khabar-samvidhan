@@ -255,6 +255,14 @@ class Composer:
             size, _ = fit_block(text, max_size or tier, max_lines, weight, min_size=min_size)
         img, lines, box, lead = layout(text, size, weight, colour, max_lines)
         h = img.height
+        # main 2026-12-19: the picker chooses the size by line count, and a line is taller than
+        # 1.16 of its size, so a block that fits the line cap can still be taller than the band.
+        # The size steps down until the drawn block fits; the text is never shortened.
+        floor = int(min_size or FLOOR)
+        while h > self.band - 12 - 24 and size > floor:
+            size = max(floor, size - 2)
+            img, lines, box, lead = layout(text, size, weight, colour, max_lines)
+            h = img.height
         if h > self.band - floor_y - 40:
             # too tall to sit under the kicker: start below the channel mark instead, so
             # the mark stays on every card (pk, 2026-12-17). Only if it cannot fit even

@@ -57,3 +57,23 @@ def test_a_kicker_on_the_badge_is_caught():
     comp2 = type('C', (), {'boxes': [('mark', 84, 88, 79, 50, 0.0, 1e9),
                                      ('kicker', 80, 100, 300, 40, 0.0, 0.0)]})()
     assert compose.overlaps(comp2) == []
+
+
+def test_a_94_character_clause_steps_down_to_fit_the_band():
+    """धारा २७'s whole clause fits the law card at a smaller size, not by shortening it.
+
+    The size picker chooses by line count, and a line is taller than 1.16 of its size, so
+    this clause fitted the line cap and still drew 986 px tall in a 960 px band. It was
+    marked unusable in the bank because of it.
+    """
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        'verify_articles', str(ROOT / 'scripts' / 'verify_articles.py'))
+    va = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(va)
+    quote = ('प्रत्येक नागरिकलाई आफ्नो वा सार्वजनिक सरोकारको कुनै पनि विषयको सूचना माग्ने र '
+             'पाउने हक हुनेछ ।')
+    ok, blocks, detail = va.card_holds(va.load_writer(), quote)
+    assert ok, detail
+    assert blocks == 1
