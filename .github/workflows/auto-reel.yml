@@ -116,8 +116,9 @@ jobs:
           git push origin main || true
 
       - name: 8b. Host the reel where Buffer can fetch it
+        # Hosting is not publishing: the mp4 and its URL exist so a person can watch the reel
+        # before anything goes to the accounts. It runs whenever the checks passed.
         id: host
-        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |

@@ -72,7 +72,8 @@ def main(argv):
         run(['git', 'remote', 'add', 'origin', clone_url], cwd=str(work))
     shutil.copy(reel, work / name)
     (work / 'README.md').write_text('Finished reels, served by GitHub Pages for Buffer to fetch.\n')
-    run(['git', 'add', '--', name, 'README.md'], cwd=str(work))
+    # -f: the branch's .gitignore keeps mp4s out, and the reel is the point of this branch
+    run(['git', 'add', '-f', '--', name, 'README.md'], cwd=str(work))
     run(['git', '-c', 'user.name=samvidhan bot',
          '-c', 'user.email=bot@users.noreply.github.com',
          'commit', '-q', '-m', 'Finished reel %s' % name], cwd=str(work))
