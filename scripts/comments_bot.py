@@ -221,12 +221,16 @@ def channel_identity(token, platform):
     """
     if platform == 'facebook':
         return page_identity(token)
+    # Which family the token is, so a wrong paste is named in the log instead of guessed at.
+    log('instagram: token family %s' % ('Instagram login (IGAA)' if token.startswith('IG')
+                                        else 'Facebook login (EAA)'))
     if token.startswith('IG'):
         BASE[0] = IG_GRAPH
         me = api('GET', 'me', {'fields': 'id,username'}, token)
         return {'id': str(me.get('id')), 'name': str(me.get('username') or ''), 'token': token}
     try:
         me = api('GET', 'me', {'fields': 'id'}, token)
+        log('instagram: /me is %s' % me.get('id'))
         api('GET', '%s/media' % me.get('id'), {'fields': 'id', 'limit': 1}, token)
         return {'id': str(me.get('id')), 'name': '', 'token': token}
     except ApiError as e:
