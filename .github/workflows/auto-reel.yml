@@ -154,6 +154,30 @@ jobs:
           python3 scripts/publish.py "stories/${{ steps.pick.outputs.slug }}" \
             "out/${{ steps.pick.outputs.slug }}/run-${{ github.run_id }}.mp4"
 
+      - name: 9b. Record what was scheduled, and push it
+        # The ledger says which slot is taken, so the next run does not reuse it, and
+        # scheduled/<slug>.json is what a person reads before the post goes live: the script
+        # line by line, the hosted URL, the exact time on each channel, and the id to pull.
+        if: ${{ always() && hashFiles('scheduled/*.json') != '' }}
+        run: |
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add assets/posted.json scheduled
+          git commit -m "scheduled: article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || true
+          echo "### Scheduled, not yet live" >> "$GITHUB_STEP_SUMMARY"
+          for f in scheduled/*.json; do
+            python3 - "$f" >> "$GITHUB_STEP_SUMMARY" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+print('- article %s, %s' % (d['article'], d['url']))
+print('- posts at %s Nepal time (%s)' % (d['due_npt'], d['due_utc']))
+for p in d['posts']:
+    print('  - %s %s id `%s`' % (p['service'], p['channel'], p['id']))
+print('- pull: `%s`' % d['pull'])
+PY
+          done
+
       - name: Publish is unarmed
         if: ${{ !(vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes')) }}
         run: |

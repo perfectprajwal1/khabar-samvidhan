@@ -42,6 +42,10 @@ YOUTUBE_CATEGORY_ID = '25'   # YouTube category 25 is News & Politics; Buffer re
 HOST_BASE = 'https://perfectprajwal1.github.io/khabar-samvidhan'
 API = 'https://api.buffer.com/graphql'
 LEDGER = ROOT / 'assets' / 'posted.json'
+# main 2026-12-19: main reads every reel before it goes live. Each post is put at least this
+# far out, so there is a window to read the script and pull the post. Silence means it posts.
+LEAD_HOURS = 2
+SCHEDULED = ROOT / 'scheduled'
 MUTATION = ('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { '
             '... on PostActionSuccess { post { id status } } ... on MutationError { message } } }')
 READ_BACK = ('query ReadPost($id: PostId!) { post(input: {id: $id}) { id status } }')
@@ -113,6 +117,66 @@ def post_input(service, channel_id, caption, url, title='', due_at=None):
     if meta:
         inp['metadata'] = meta
     return inp
+
+
+def due_time(now=None):
+    """The posting slot, but never less than LEAD_HOURS away.
+
+    The slot is what keeps the two reels a day at 8 AM and 7 PM. The lead is what gives main
+    time to read the script and pull the post before it goes live.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    earliest = now + datetime.timedelta(hours=LEAD_HOURS)
+    return max(chain.next_slot(now), earliest)
+
+
+def report_path(slug):
+    return SCHEDULED / ('%s.json' % slug)
+
+
+def write_report(story, slug, number, url, when, posted):
+    """What was scheduled, in one file, so a person can read the reel before it posts.
+
+    Written for main: the script line by line, the hosted URL, the exact Buffer time, the post
+    id on each channel, and the command that pulls it back out.
+    """
+    lines = [script_mod.card_text(c) for c in story['cards'] if c.get('type') != 'end']
+    lines = [line for line in lines if line]
+    npt = when.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=45)))
+    data = {'slug': slug, 'article': number,
+            'clause': str((story.get('article') or {}).get('citation') or ''),
+            'url': url,
+            'due_utc': when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'),
+            'due_npt': npt.strftime('%Y-%m-%d %H:%M'),
+            'caption': str(story.get('caption') or ''),
+            'lines': lines,
+            'posts': [{'service': s, 'channel': n, 'id': i, 'status': st}
+                      for s, n, i, st in posted],
+            'pull': 'python3 scripts/unpost.py --slug %s' % slug}
+    SCHEDULED.mkdir(parents=True, exist_ok=True)
+    path = report_path(slug)
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('')
+    print('SCHEDULED FOR %s Nepal time, %s' % (data['due_npt'], data['url']))
+    for line in lines:
+        print('   ' + line)
+    for p in data['posts']:
+        print('   %s %s id %s' % (p['service'], p['channel'], p['id']))
+    print('   pull it with: %s' % data['pull'])
+    return path
+
+
+def unrecord(number, services):
+    """Take the channels back off the ledger when a scheduled post is pulled, so the article
+    can be posted again once it is fixed."""
+    data = ledger()
+    for row in data.get('posts', []):
+        if row.get('article') != number:
+            continue
+        row['posted'] = [s for s in (row.get('posted') or []) if s not in services]
+        if not row['posted']:
+            row['due'] = []
+    LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
 
 
 def record(number, posted=(), unknown=(), due=None):
@@ -194,11 +258,12 @@ def main(argv=None):
 
     caption = str(story.get('caption') or '')
     url = HOST_BASE.rstrip('/') + '/' + reel.name
-    due = None if args.now else chain.next_slot().astimezone(datetime.timezone.utc) \
-        .strftime('%Y-%m-%dT%H:%M:%SZ')
+    when = None if args.now else due_time()
+    due = when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if when else None
     if due:
         print('scheduled for %s (%s Nepal time)'
-              % (due, chain.next_slot().strftime('%Y-%m-%d %H:%M')))
+              % (due, when.astimezone(datetime.timezone(datetime.timedelta(hours=5, minutes=45)))
+                 .strftime('%Y-%m-%d %H:%M')))
     if args.dry:
         print('would post article %s to %s as "%s"' % (number, ', '.join(s for s, _, _ in live),
                                                       caption[:60]))
@@ -246,6 +311,8 @@ def main(argv=None):
         print('PUBLISH FAILED: nothing was posted.')
         return 1
     print('posted article %s to %s' % (number, ', '.join(s for s, _n, _i, _st in posted)))
+    if when:
+        write_report(story, Path(args.story_dir).name, number, url, when, posted)
     for service, why in failed:
         print('not posted to %s: %s' % (service, why))
     return 0
