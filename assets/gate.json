@@ -8,5 +8,8 @@
     "khabarminute",
     "खबरमिनेट"
   ],
-  "limits": "Instagram and Facebook: one private message per comment, within 7 days, which is Meta's limit. No private message is sent yet, so the public reply is the answer until one is proven to an account with no role on the app."
+  "limits": "Instagram and Facebook: one private message per comment, within 7 days, which is Meta's limit. No private message is sent yet, so the public reply is the answer until one is proven to an account with no role on the app.",
+  "dm_enabled": false,
+  "dm_follow": "पहिले khabarminutenepal लाई फलो गर्नुहोस्।",
+  "dm_note": "The DM half: one private reply per comment, within 7 days, off until dm_enabled is true. dm_follow is the ask it opens with; the clause and link are the same as the public reply."
 }

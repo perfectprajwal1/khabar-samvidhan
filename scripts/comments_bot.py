@@ -7,8 +7,10 @@
 main 2026-12-19: the reels close on one line asking for the word khabarminute, so a person who
 comments it is asking a question. Every new comment is answered in public, under itself: one
 carrying the word gets that post's article clauses and the Law Commission link, any other gets
-the gate's own line. It never sends a private message: that needs Meta's review and is a later
-step. Nothing is answered while assets/gate.json has enabled false, unless --force is passed.
+the gate's own line. The DM half is Instagram's private reply, the only direct message Meta allows off a
+comment: one per comment, within 7 days. It is off until assets/gate.json has
+dm_enabled true, and the master enabled switch turns it off with the public replies.
+Nothing is answered while assets/gate.json has enabled false, unless --force is passed.
 
 The word and its Devanagari form are read from assets/gate.json, the same file the reel close
 uses, so the promise on the card and the bot's match cannot drift apart.
@@ -366,6 +368,25 @@ def reply(comment_id, token, platform, text):
     return api('POST', '%s/comments' % comment_id, {'message': text}, token)
 
 
+def private_reply(ig_id, comment_id, token, text):
+    """Instagram's private reply: the one DM Meta allows off a comment, once, within 7 days."""
+    return api('POST', '%s/messages' % ig_id,
+               {'recipient': json.dumps({'comment_id': comment_id}),
+                'message': json.dumps({'text': text})}, token)
+
+
+def dm_text(number):
+    """The DM: the follow ask first, then the same clause text and link as the public reply.
+
+    main 2026-12-19: the follow line lives in assets/gate.json with the public line, so the
+    wording stays in one file. No promises and no explanation, only the ask and the clause.
+    """
+    follow = str(gate_config().get('dm_follow') or '').strip()
+    body, had_clause = article_reply(number)
+    parts = [part for part in (follow, body) if part]
+    return '\n\n'.join(parts), had_clause
+
+
 def page_token(page_id, token):
     """The Page's own token, asked for on its own: a bad request here must not fail a read."""
     try:
@@ -566,6 +587,11 @@ def run_platform(platform, token, state, accepted, dry):
 
             if dry:
                 log('  would reply to %s (%s): %s' % (cid, who or 'unknown', text.strip()[:80]))
+                # A dry run sends nothing, so the DM half is shown whatever the DM switch says.
+                if platform == 'instagram' and has_word(text, accepted):
+                    preview, _ = dm_text(article_for_caption(item.get('text')))
+                    if preview:
+                        log('  would DM %s: %s' % (cid, preview.replace('\n', ' / ')))
                 answered += 1
                 continue
             try:
@@ -591,6 +617,19 @@ def run_platform(platform, token, state, accepted, dry):
             answered += 1
             count_reply(state)
             log('  replied: %s %s (%s)' % (platform, cid, who or 'unknown'))
+            # The DM half. Off unless assets/gate.json says dm_enabled; the master enabled
+            # switch already stops this whole run before it gets here.
+            if platform == 'instagram' and gate_config().get('dm_enabled') \
+                    and has_word(text, accepted):
+                message, _ = dm_text(article_for_caption(item.get('text')))
+                if message:
+                    try:
+                        sent = private_reply(me['id'], cid, token, message)
+                        state['answered'][cid]['dm_id'] = str((sent or {}).get('id') or '')
+                        log('  DM sent for %s' % cid)
+                    except ApiError as e:
+                        # The public reply already stands; a refused DM is reported, not retried.
+                        log('%s: DM failed on %s: %s' % (platform, cid, e))
 
         if not dry and item['count'] is not None:
             seen[key] = {'comments': item['count'], 'at': iso(now_utc())}
