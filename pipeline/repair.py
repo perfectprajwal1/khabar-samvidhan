@@ -177,6 +177,37 @@ def merge_for_timing(story, cards, write=True, log=print):
     return merged
 
 
+def drop_longest(story):
+    """Drop the longest body card when the reel is simply too long.
+
+    main 2026-12-19: the writer sometimes answers with nine cards and 41 s of speech, and
+    merging two cards cannot shorten what the words themselves take. The card that goes is the
+    longest one that is not the quote, not the card straight after it (that one explains the
+    quote) and not the close. The previous card keeps the dropped card's window, so the
+    timeline stays whole.
+    """
+    cards = story['cards']
+    spoken = [c for c in cards if c.get('type') != 'end' and script_mod.card_text(c)]
+    if len(spoken) <= script_mod.SPOKEN_CARDS[0]:
+        return None
+    law_at = next((i for i, c in enumerate(cards) if c.get('type') in script_mod.QUOTE_TYPES),
+                  None)
+    keep = set()
+    if law_at is not None:
+        keep = {law_at, law_at + 1}
+    cands = [(len(script_mod.card_text(c).split()), i) for i, c in enumerate(cards)
+             if c.get('type') != 'end' and script_mod.card_text(c) and i not in keep]
+    if not cands:
+        return None
+    words, i = max(cands)
+    dropped = cards.pop(i)
+    if i > 0 and cards[i - 1].get('type') != 'end':
+        cards[i - 1]['out'] = dropped['out']
+    _sound(story)
+    return ('card %d was %d words; it is dropped so the reel fits its length'
+            % (i + 1, words))
+
+
 def run(story, rounds=MAX_ROUNDS, write=True, log=print):
     """Check, repair, check again. Returns the repaired story, or raises with what is
     still wrong after `rounds` repairs."""
@@ -187,6 +218,12 @@ def run(story, rounds=MAX_ROUNDS, write=True, log=print):
         if script_mod.exempt_reason(story):
             return story
         changes = _round(story, found, log)
+        # too long, and merging did not make it fit: drop the longest body card
+        over = [p for p in script_mod.problems(story) if p.code in ('duration', 'count')]
+        if over:
+            dropped = drop_longest(story)
+            if dropped:
+                changes = list(changes) + [dropped]
         if not changes:
             break
         for line in changes:

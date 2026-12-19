@@ -398,3 +398,38 @@ def test_no_word_times_means_the_aligner_keeps_its_own_path(tmp_path):
     story = {'voice': str(tmp_path / 'voice.ogg'),
              'cards': [{'type': 'phrase', 'beats': [{'text': 'एक दुई', 'at': 0.1}]}]}
     assert align.heard_words(story) is None
+
+
+def test_a_script_that_is_too_long_loses_its_longest_body_card():
+    """The writer answered with nine cards and 41 s. Merging cannot shorten the words, so the
+    longest body card goes; the quote and the card after it stay, and so does the close."""
+    from pipeline import repair
+
+    def phrase(text, a, b):
+        return {'type': 'phrase', 'in': a, 'out': b, 'beats': [{'text': text, 'at': a + 0.1}]}
+
+    long_line = ('चियापसलमा साथीसँग एउटै ग्लासमा पानी खान पाएनौ के कसैले तिमीलाई अलग्गै बस भनेर '
+                 'टोक्यो र तिमीले केही भन्न सकेनौ')
+    story = {'id': 'x', 'cards': [
+        phrase('साथीसँग चिया पसलमा सँगै बस्न पाइएन?', 0.0, 2.0),
+        phrase(long_line, 2.0, 8.0),
+        phrase('एउटै ग्लासमा पानी पिउन रोकियो?', 8.0, 10.0),
+        {'type': 'law', 'in': 10.0, 'out': 20.0, 'kicker': 'धारा २४(१)',
+         'beats': [{'text': 'संविधानको धारा २४:', 'at': 10.1},
+                   {'text': '"कुनै पनि व्यक्तिलाई भेदभाव गरिने छैन ।"', 'at': 11.0}]},
+        phrase('उत्पत्ति भनेको जन्मिएको ठाउँ हो।', 20.0, 22.0),
+        phrase('हामी सबै मिलेर बस्नुपर्छ।', 22.0, 24.0),
+        phrase('यो हाम्रो अधिकार हो।', 24.0, 26.0),
+        phrase('अरूलाई पनि त्यही अधिकार छ।', 26.0, 28.0),
+        {'type': 'end', 'in': 28.0, 'out': 29.2},
+    ]}
+    quote_before = [b['text'] for b in story['cards'][3]['beats']]
+    dropped = repair.drop_longest(story)
+    assert dropped and 'dropped' in dropped
+    assert len(story['cards']) == 8
+    texts = [b['text'] for c in story['cards'] if c.get('type') == 'law' for b in c['beats']]
+    assert texts == quote_before, 'the quote was touched'
+    kinds = [c['type'] for c in story['cards']]
+    assert kinds[-1] == 'end'
+    assert 'उत्पत्ति भनेको जन्मिएको ठाउँ हो।' in [b['text'] for c in story['cards']
+                                                for b in c.get('beats') or []]
