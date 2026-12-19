@@ -541,3 +541,48 @@ def test_the_chain_from_a_model_answer_to_a_built_card_layer(tmp_path):
     tl = timing.Timeline(final, False)
     comp, layers = compose.build(final, tl)
     assert layers, 'the card layer built nothing'
+
+
+# ---- very basic language: the tighter vocabulary check -----------------------------------
+
+def _one(cards, article=None):
+    story = {'id': 'x', 'fps': 30, 'band': 960, 'voice': 'v.ogg',
+             'article': article or {'number': '२४', 'ghost': '२४', 'heading': 'h',
+                                    'citation': 'c'},
+             'cards': cards}
+    return story
+
+
+def test_a_written_nepali_line_is_a_stop():
+    """pk via main 2026-12-19: a line that reads like a document is not repaired, it is refused."""
+    from pipeline import script
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0, 'beats': [{'text': 'यो काम गरिनेछ।', 'at': 0.1}]}]
+    probs = script.problems(_one(cards))
+    assert any(p.code == 'written' for p in probs), [p.code for p in probs]
+
+
+def test_a_newspaper_word_is_swapped_for_the_everyday_one():
+    from pipeline import repair, script
+    from pipeline import story as story_mod
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0,
+              'beats': [{'text': 'राम तथा सीता आए।', 'at': 0.1}]}]
+    story = _one(cards)
+    probs = script.problems(story)
+    assert any(p.code == 'banned' for p in probs), [p.code for p in probs]
+    # the fixture is one card, so the run still stops on the card count afterwards; the swap
+    # itself happens before that, which is what this test is about
+    try:
+        repair.run(story, write=False, log=lambda *a, **k: None)
+    except story_mod.StoryError:
+        pass
+    assert 'तथा' not in script.card_text(story['cards'][0])
+    assert 'र' in script.card_text(story['cards'][0])
+
+
+def test_the_quote_card_is_exempt_from_the_written_check():
+    """The quote is the article, word for word. It may carry हुनेछ; the narration may not."""
+    from pipeline import script
+    cards = [{'type': 'law', 'in': 0.0, 'out': 2.0, 'kicker': 'धारा २४(१)',
+              'beats': [{'text': '"कुनै पनि व्यक्तिलाई भेदभाव गरिनेछैन ।"', 'at': 0.1}]}]
+    probs = script.problems(_one(cards))
+    assert not any(p.code == 'written' for p in probs), [p.message for p in probs]

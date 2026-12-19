@@ -48,6 +48,37 @@ BANNED = (
     ('सुनिश्चित', 'पक्का'),
     ('मौलिक', 'आधारभूत'),
     ('प्रदान', 'दिने'),
+    # pk via main 2026-12-19: this is awareness content in very basic language, so the words
+    # that keep slipping in from newspapers and legal writing are named here with the everyday
+    # word that says the same thing out loud.
+    ('एवं', 'र'),
+    ('द्वारा', 'बाट'),
+    ('सम्बन्धमा', 'बारेमा'),
+    ('अन्तर्गत', 'भित्र'),
+    ('अनुरूप', 'जस्तै'),
+    ('निमित्त', 'लागि'),
+    ('हेतु', 'लागि'),
+    ('प्रावधान', 'नियम'),
+    ('व्यवस्था', 'मिलाइ'),
+    ('कार्यान्वयन', 'अमल'),
+    ('संरक्षण', 'जोगाउने'),
+    ('सम्बन्धित', 'सम्बन्धित मान्छे'),
+    ('सुविधा', 'सजिलो'),
+    ('अधिकार प्राप्त', 'अधिकार पाएको'),
+    ('उपलब्ध', 'पाइने'),
+    ('आवश्यक', 'चाहिने'),
+    ('यसर्थ', 'त्यसैले'),
+    ('तसर्थ', 'त्यसैले'),
+    ('अतः', 'त्यसैले'),
+)
+
+# Written Nepali, not spoken: a line that carries one of these reads like a document, and a
+# person says the everyday sentence instead. This is a stop, not a swap: there is no single
+# word to put in its place, the line has to be written again.
+WRITTEN = (
+    'गरिनेछ', 'गरिने', 'हुनेछ', 'हुनेछन्', 'पर्नेछ', 'सकिनेछ', 'रहनेछ', 'दिइनेछ',
+    'गर्नुपर्नेछ', 'गरिनुपर्ने', 'छैनन्', 'भएकोले', 'भएकाले', 'गरिएको', 'रहेको छ',
+    'उल्लेख्य', 'प्रतिबद्ध', 'सम्बद्ध', 'निहित', 'परिलक्षित', 'सक्षम', 'अनिवार्य',
 )
 
 # The article as it is printed, so the quote can be checked rather than trusted. Read
@@ -183,6 +214,20 @@ def problems(story):
                 'explain', law_at,
                 'no card after the quote says what its hardest word means; one of them has to '
                 'say it in the shape "X भनेको ..." (for example "उपयुक्त भनेको बस्न लायक घर हो")'))
+
+    # written Nepali: a stop, not a swap. The card has to be written again in words a person
+    # says out loud, and this check says so instead of quietly rewriting law-flavoured prose.
+    for i, card in enumerate(cards):
+        if card.get('type') in QUOTE_TYPES:
+            continue
+        text = card_text(card)
+        hit = [w for w in WRITTEN if _word(w).search(text)]
+        if hit:
+            found.append(Problem(
+                'written', i,
+                'card %d reads like written Nepali, not something a person says out loud: %s. '
+                'The line has to be written again in everyday words.'
+                % (i + 1, ', '.join(hit))))
 
     # seven or eight cards, about 30 seconds
     if not (SPOKEN_CARDS[0] <= len(talk) <= SPOKEN_CARDS[1]):
