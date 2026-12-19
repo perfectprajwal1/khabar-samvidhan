@@ -485,3 +485,59 @@ def test_a_truncated_queue_raises_instead_of_looking_empty(tmp_path, monkeypatch
     except ValueError:
         return
     raise AssertionError('a truncated queue must raise, not print an empty list')
+
+
+# ---- the golden chain: writer, repair, explain, build, checks, all offline ---------------
+
+def test_the_chain_from_a_model_answer_to_a_built_card_layer(tmp_path):
+    """One offline pass of the chain the schedule runs: the model's answer becomes a story, the
+    class 6 rule repairs it, the explanation retry fills the one card it cannot, and the card
+    layer builds. The model and the voice are stubbed, so this runs on a push."""
+    import importlib.util
+    import json as _json
+    from pathlib import Path
+    from pipeline import compose, repair, script as script_rules, story as story_mod, timing
+
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    article = {'number': '३७', 'clause': 'धारा ३७(१)', 'heading': 'आवासको हक',
+               'quote': 'प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ ।',
+               'why': 'भाडाको घर चुहिन्छ'}
+    # the model's answer: a known-good class 6 script, without the explanation card
+    answer = {'cards': ['साथी, हामीलाई बस्न सुरक्षित घर चाहिन्छ कि पर्दैन?',
+                        'पानी चुहिने कोठामा हरेक महिना भाडा तिर्नु पर्छ।',
+                        'घर मालिक भन्छ, बस्ने भए यस्तै हो।',
+                        'हरेक महिना भाडा तिर्दा पनि यस्तै अन्याय सहनु पर्ने?',
+                        'कसैले पनि यस्तो अन्याय गर्न पाउँदैन।',
+                        'सुरक्षित घर पाउनु त हामी सबैको हक हो नि, कसैको दया होइन!'],
+              'caption': 'सुरक्षित घर सबैको हक हो।'}
+    story = mod.build_story('dhara37', article, answer['cards'], answer['caption'])
+    d = tmp_path / 'dhara37'
+    d.mkdir()
+    import subprocess
+    seconds = float(story['cards'][-1]['out']) - 1.0
+    subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i',
+                    'anullsrc=r=24000:cl=mono:d=%.2f' % seconds,
+                    str(d / 'voice.wav')], check=True)
+    story['voice'] = 'voice.wav'
+    path = d / 'story.json'
+    path.write_text(_json.dumps(story, ensure_ascii=False), encoding='utf-8')
+
+    loaded = story_mod.load(str(path))
+    problems = [p for p in script_rules.problems(loaded)]
+    assert any(p.code == 'explain' for p in problems), problems
+
+    assert mod.explain_retry(loaded, article, 'k',
+                             ask_fn=lambda p, k: ({'line': 'उपयुक्त भनेको बस्न लायक घर हो।'}, 'm'))
+    mod.write_story(loaded)
+    repair.run(story_mod.load(str(path)), write=True)
+
+    final = story_mod.load(str(path))
+    assert not script_rules.problems(final), script_rules.table(final)
+    # and the card layer builds from it without a render
+    tl = timing.Timeline(final, False)
+    comp, layers = compose.build(final, tl)
+    assert layers, 'the card layer built nothing'
