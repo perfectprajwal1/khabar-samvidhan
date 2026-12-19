@@ -18,6 +18,11 @@ on:
         required: false
         default: 'true'
         type: string
+      force:
+        description: 'true replies even while assets/gate.json has enabled false'
+        required: false
+        default: 'false'
+        type: string
       probe:
         description: 'true checks what the Instagram token can do and publishes nothing'
         required: false
@@ -52,10 +57,12 @@ jobs:
           DIAG: ${{ inputs.diagnose }}
           PROBE: ${{ inputs.probe }}
         run: |
+          FORCE=""
+          if [ "${{ inputs.force }}" = "true" ]; then FORCE="--force"; fi
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then
-            python3 scripts/comments_bot.py --dry-run
+            python3 scripts/comments_bot.py --dry-run $FORCE
           else
-            python3 scripts/comments_bot.py
+            python3 scripts/comments_bot.py $FORCE
           fi
 
       - name: Keep the state file
