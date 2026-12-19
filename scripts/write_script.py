@@ -126,6 +126,8 @@ def explain_retry(story, article, key, ask_fn=None):
     # reel: re-time the story so the new line sits inside its own card (the voice step
     # replaces these times with the aligner's).
     placeholder_times(cards)
+    if story.get('sound') is not None:
+        story['sound'] = {'hits': sound_hits(cards)}
     print('explain retry (%s): %s' % (model, line))
     return True
 
@@ -147,6 +149,17 @@ def placeholder_times(cards):
     end['out'] = round(end['in'] + 1.2, 2)
 
 
+def sound_hits(cards):
+    """One whoosh on every cut inside the reel, and the subdrop on the end card.
+
+    They carry absolute times, so anything that re-times the cards has to re-make them: a
+    whoosh left at an old time lands in the middle of a shot and the story does not load.
+    """
+    hits = [{'kind': 'whoosh', 'at': c['in'], 'gain': 0.22} for c in cards[1:-1]]
+    hits.append({'kind': 'subdrop', 'at': cards[-1]['in'], 'gain': 0.4})
+    return sorted(hits, key=lambda h: h['at'])
+
+
 def build_story(story_id, article, lines, caption):
     law_index = max(1, len(lines) - 2)          # two cards after it: what the word means, then the close
     cards = []
@@ -160,8 +173,6 @@ def build_story(story_id, article, lines, caption):
     cards.insert(law_index, quote)
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
     placeholder_times(cards)
-    hits = [{'kind': 'whoosh', 'at': c['in'], 'gain': 0.22} for c in cards[1:-1]]
-    hits.append({'kind': 'subdrop', 'at': cards[-1]['in'], 'gain': 0.4})
     return {
         'id': story_id,
         'title': '%s - %s' % (article['clause'].split('(')[0].strip(), article['heading']),
@@ -176,7 +187,7 @@ def build_story(story_id, article, lines, caption):
         'cards': cards,
         'caption': caption,
         'source_article': article['number'],
-        'sound': {'hits': sorted(hits, key=lambda h: h['at'])},
+        'sound': {'hits': sound_hits(cards)},
     }
 
 

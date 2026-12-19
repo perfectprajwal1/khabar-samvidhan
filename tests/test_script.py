@@ -275,3 +275,23 @@ def test_the_explanation_retry_re_times_the_story():
     for card in story['cards']:
         for beat in card.get('beats') or []:
             assert card['in'] - 0.01 <= beat['at'] <= card['out'] + 0.01, (card, beat)
+
+
+def test_the_explanation_retry_moves_the_sound_hits_with_the_cards():
+    """A whoosh carries an absolute time. Left at the old time it lands mid-shot and the story
+    does not load, which is what stopped the fourth run."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    article = {'number': '३७', 'clause': 'धारा ३७(१)', 'heading': 'आवासको हक',
+               'quote': 'प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ।'}
+    story = mod.build_story('dhara99', article, ['एक', 'दुई', 'तीन', 'चार', 'पाँच', 'छ'], 'क')
+    mod.explain_retry(story, article, 'k',
+                      ask_fn=lambda p, k: ({'line': 'उपयुक्त भनेको बस्न लायक घर हो।'}, 'm'))
+    cuts = [c['in'] for c in story['cards']]
+    for hit in story['sound']['hits']:
+        assert min(abs(hit['at'] - cut) for cut in cuts) < 0.01, (hit, cuts)
