@@ -1,0 +1,70 @@
+name: Meta publish (one reel, manual)
+
+# main 2026-12-19: a manual handle on scripts/meta_publish.py, so the Instagram and Threads
+# half can be proven on one named reel without running the whole chain. It posts only the
+# channels named, only for the story given, and it never touches Facebook: that stays on
+# Buffer. The same ledger and receipts the chain uses are what stop it posting twice.
+
+on:
+  workflow_dispatch:
+    inputs:
+      slug:
+        description: 'Story folder under stories/ (for example dhara24)'
+        required: true
+        type: string
+      url:
+        description: 'The public https URL of the mp4 (from a chain run, step 8b)'
+        required: true
+        type: string
+      networks:
+        description: 'Comma separated: instagram, threads'
+        required: false
+        default: 'instagram'
+        type: string
+      dry_run:
+        description: 'true logs what it would post and writes nothing'
+        required: false
+        default: 'true'
+        type: string
+
+permissions:
+  contents: write      # the ledger and the receipts are committed back
+
+concurrency:
+  group: meta-publish
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Tools
+        run: python3 -m pip install --user --break-system-packages pillow
+
+      - name: Post the named channels
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+        run: |
+          if [ "${{ inputs.dry_run }}" = "false" ]; then
+            python3 scripts/meta_publish.py "stories/${{ inputs.slug }}" \
+              --url "${{ inputs.url }}" --networks "${{ inputs.networks }}"
+          else
+            python3 scripts/meta_publish.py "stories/${{ inputs.slug }}" \
+              --url "${{ inputs.url }}" --networks "${{ inputs.networks }}" --dry-run
+          fi
+
+      - name: Keep the ledger and the receipts
+        if: ${{ inputs.dry_run == 'false' }}
+        run: |
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add assets/posted.json assets/meta_receipts || true
+          git diff --cached --quiet && exit 0
+          git commit -m "meta: ${{ inputs.networks }} for ${{ inputs.slug }}"
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
