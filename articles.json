@@ -1,0 +1,68 @@
+{
+  "_": "The article queue. scripts/pick_article.py takes the first unused article that has its text on file, marks it used, and prints it. An article without a quote is never picked: the reel quotes the article word for word, and a quote is copied off the Law Commission's page, never written by a machine.",
+  "source": "नेपालको संविधान, भाग ३ (मौलिक हक), नेपाल कानून आयोग, भाद्र २०८१ (Unicode) संस्करण",
+  "source_url": "https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/",
+  "used": ["२९", "३१", "३५", "३६", "३८"],
+  "articles": [
+    {
+      "number": "२४",
+      "heading": "छुवाछूत तथा भेदभाव विरुद्धको हक",
+      "why": "A child is told he cannot sit with the others at the tea shop or drink from the same glass, and he believes it is the rule.",
+      "clause": "धारा २४(१)",
+      "quote": "कुनै पनि व्यक्तिलाई निजको उत्पत्ति, जात, जाति, समुदाय, पेशा, व्यवसाय वा शारीरिक अवस्थाको आधारमा कुनै पनि निजी तथा सार्वजनिक स्थानमा कुनै प्रकारको छुवाछूत वा भेदभाव गरिने छैन ।",
+      "page": 12
+    },
+    {
+      "number": "२५",
+      "heading": "सम्पत्तिको हक",
+      "why": "Someone is told the land he has farmed for years is not really his because he has no paper for it.",
+      "clause": "धारा २५(१)",
+      "quote": "प्रत्येक नागरिकलाई कानूनको अधीनमा रही सम्पत्ति आर्जन गर्ने, भोग गर्ने, बेचबिखन गर्ने, व्यावसायिक लाभ प्राप्त गर्ने र सम्पत्तिको अन्य कारोबार गर्ने हक हुनेछ ।",
+      "page": 13
+    },
+    {
+      "number": "२६",
+      "heading": "धार्मिक स्वतन्त्रताको हक",
+      "why": "A family is told which god they may worship, or how, in their own house.",
+      "clause": "धारा २६(१)",
+      "quote": "धर्ममा आस्था राख्ने प्रत्येक व्यक्तिलाई आफ्नो आस्था अनुसार धर्मको अवलम्बन, अभ्यास र संरक्षण गर्ने स्वतन्त्रता हुनेछ ।",
+      "page": 13
+    },
+    {
+      "number": "३७",
+      "heading": "आवासको हक",
+      "why": "A family pays rent every month for a room with a leaking roof and is told that is all there is.",
+      "clause": "धारा ३७(१)",
+      "quote": "प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ ।",
+      "page": 16
+    },
+    {
+      "number": "२१",
+      "heading": "अपराध पीडितको हक",
+      "why": "Someone is hurt in a fight and the police never tell him what happened to his case.",
+      "clause": "धारा २१(१)",
+      "quote": "अपराध पीडितलाई आफू पीडित भएको मुद्दाको अनुसन्धान तथा कारवाही सम्बन्धी जानकारी पाउने हक हुनेछ ।",
+      "page": 11
+    },
+    {
+      "number": "२२",
+      "heading": "यातना विरुद्धको हक",
+      "why": "Someone is held at the police post and beaten to make him sign a statement.",
+      "clause": "धारा २२(१)",
+      "quote": "पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।",
+      "page": 12
+    },
+    {
+      "number": "२३",
+      "heading": "निवारक नजरबन्द विरुद्धको हक",
+      "why": "A man is kept in detention for weeks and his family is never told where he is.",
+      "clause": "धारा २३(२)",
+      "quote": "उपधारा (१) बमोजिम निवारक नजरबन्दमा रहेको व्यक्तिको स्थितिको बारेमा निजको परिवारका सदस्य वा निजको नातेदारलाई कानून बमोजिम तत्काल जानकारी दिनु पर्नेछ ।",
+      "page": 12
+    }
+  ],
+  "pending": {
+    "_": "Articles in Part 3 whose text is not transcribed into this file yet. They are not picked until someone copies the clause off the same PDF, so the chain can never invent law.",
+    "numbers": ["१६", "१७", "१८", "१९", "२०", "२७", "२८", "२९", "३०", "३१", "३२", "३३", "३४", "३५", "३६", "३८", "३९", "४०", "४१", "४२", "४३", "४४", "४५", "४६"]
+  }
+}

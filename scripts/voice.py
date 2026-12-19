@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Voice a story: one Gemini TTS request per reel, Sadachbia, free tier.
+
+    python3 scripts/voice.py stories/dhara24
+
+One request per run, and no retry on a rate limit: a 429 is the free tier saying stop,
+and the run stops with one line rather than spending the day's quota on attempts. The
+take is written as `voice.ogg` beside the story, which is the file the build reads.
+
+The words come from the story's own cards, in order, one line each. Nothing is added:
+the voice says the script, so the aligner can put the cards on it.
+"""
+import argparse
+import base64
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import urllib.request
+import wave
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from pipeline import script as script_mod, story as story_mod  # noqa: E402
+
+MODELS = ('gemini-2.5-flash-preview-tts', 'gemini-3.1-flash-tts-preview')
+VOICE = 'Sadachbia'
+
+
+def spoken_lines(story):
+    return [script_mod.card_text(c) for c in script_mod.spoken(story)]
+
+
+def synth(text, key, model):
+    body = {'contents': [{'parts': [{'text': text}]}],
+            'generationConfig': {'responseModalities': ['AUDIO'],
+                                 'speechConfig': {'voiceConfig': {
+                                     'prebuiltVoiceConfig': {'voiceName': VOICE}}}}}
+    url = ('https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'
+           % model)
+    req = urllib.request.Request(url, data=json.dumps(body).encode(),
+                                 headers={'Content-Type': 'application/json',
+                                          'x-goog-api-key': key})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return json.loads(r.read())
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Voice a story with one Gemini TTS request.')
+    ap.add_argument('story_dir')
+    args = ap.parse_args(argv)
+
+    key = os.environ.get('GEMINI_API_KEY', '').strip()
+    if not key:
+        print('VOICE STOPPED: GEMINI_API_KEY is not set in this run.')
+        return 1
+
+    path = Path(args.story_dir) / 'story.json'
+    story = story_mod.load(path)
+    text = '\n\n'.join(spoken_lines(story))
+    print('one request, %d words, voice %s' % (len(text.split()), VOICE))
+
+    last = None
+    for model in MODELS:
+        try:
+            out = synth(text, key, model)
+        except urllib.error.HTTPError as exc:
+            if exc.code == 429:
+                print('VOICE STOPPED: the free TTS quota answered 429 on %s. No retry; '
+                      'this reel does not build today.' % model)
+                return 1
+            last = '%s: %s %s' % (model, exc.code, exc.read()[:200].decode('utf-8', 'replace'))
+            continue
+        except Exception as exc:            # noqa: BLE001
+            last = '%s: %s' % (model, str(exc)[:200])
+            continue
+        cand = out['candidates'][0]
+        pcm = None
+        for part in cand['content']['parts']:
+            if 'inlineData' in part:
+                pcm = base64.b64decode(part['inlineData']['data'])
+        if not pcm:
+            last = '%s: no audio in the answer (%s)' % (model, cand.get('finishReason'))
+            continue
+        with tempfile.NamedTemporaryFile(suffix='.wav', delete=False) as fh:
+            wav_path = fh.name
+        with wave.open(wav_path, 'wb') as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(24000)
+            w.writeframes(pcm)
+        target = Path(args.story_dir) / 'voice.ogg'
+        subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', wav_path,
+                        '-c:a', 'libvorbis', '-q:a', '4', str(target)], check=True)
+        os.unlink(wav_path)
+        seconds = len(pcm) / 48000.0
+        # the marker the writer leaves: a story is only buildable once its voice exists
+        data = json.loads(path.read_text(encoding='utf-8'))
+        if data.pop('voice_stale', None) is not None:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
+                            encoding='utf-8')
+        print('voiced with %s: %.1f s -> %s' % (model, seconds, target))
+        return 0
+
+    print('VOICE STOPPED: no TTS model answered (%s)' % last)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

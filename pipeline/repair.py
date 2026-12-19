@@ -1,0 +1,239 @@
+# -*- coding: utf-8 -*-
+"""The repairer: the script gate's own fix, run before a story is built.
+
+pk asked "will it correct itself", and the answer has to be yes, so this is the loop
+that makes it yes:
+
+    check -> if it fails, rewrite only the failing cards -> check again -> stop at two
+
+What it can change, and nothing else:
+
+  * a card that ends mid-sentence is merged into the card after it, so the sentence is
+    whole again and not one word of it is rewritten;
+  * a legal word in the narration is swapped for the everyday word the rule names
+    (खाद्य -> खाना, नागरिक -> मान्छे, ...), in that line only;
+  * too many cards are cut down by merging the two shortest neighbours.
+
+What it cannot change, and will not pretend to:
+
+  * the quote card. It is the article, word for word; a quote that does not match the
+    printed clause is a STOP that goes to pk, not a rewrite;
+  * an opening that names the article number, or a script that is too short. Those need
+    a person to write a line, and this repairer has no model and invents no words.
+
+    python3 -m pipeline.repair stories/dhara36/story.json           # what it would change
+    python3 -m pipeline.repair stories/dhara36/story.json --write   # change it
+"""
+import argparse
+import copy
+import json
+import os
+import sys
+
+from . import script as script_mod
+from . import story as story_mod
+
+MAX_ROUNDS = 2
+
+
+def _log_say(log, message):
+    if log is not None:
+        log(message)
+
+
+def _merge(story, i):
+    """Join card i into card i+1: the sentence is made whole, the words are untouched."""
+    cards = story['cards']
+    a, b = cards[i], cards[i + 1]
+    joined = [dict(x) for x in script_mod.beats(a)] + [dict(x) for x in script_mod.beats(b)]
+    b.pop('lines', None)
+    b['beats'] = joined
+    b['in'] = a['in']
+    cards.pop(i)
+    return a, b
+
+
+def _sound(story):
+    """Whooshes sit on cuts. After a card is merged the old cuts are gone, so they are
+    put back on the cuts that are there now."""
+    sound = story.setdefault('sound', {})
+    hits = [h for h in (sound.get('hits') or []) if h.get('kind') != 'whoosh']
+    cards = story['cards']
+    for card in cards[1:]:
+        hits.append({'kind': 'whoosh', 'at': round(float(card['in']), 3), 'gain': 0.22})
+    # a hit that no longer falls inside any card would be mixed into nothing
+    inside = []
+    for hit in hits:
+        at = float(hit['at'])
+        if any(float(c['in']) - 1e-6 <= at <= float(c['out']) + 1e-6 for c in cards):
+            inside.append(hit)
+    sound['hits'] = sorted(inside, key=lambda h: h['at'])
+
+
+def _write(story):
+    """Put the repaired story back in its own file, so the file and the reel agree."""
+    data = {k: v for k, v in story.items() if k not in ('path', 'dir')}
+    data['voice'] = os.path.relpath(story['voice'], story['dir'])
+    for card in data['cards']:
+        card.pop('events', None)
+    with open(story['path'], 'w', encoding='utf-8') as fh:
+        fh.write(json.dumps(data, ensure_ascii=False, indent=2) + '\n')
+
+
+def _round(story, found, log):
+    """One round of repairs. Returns the changes it made, as sentences for the log."""
+    changes = []
+    cards = story['cards']
+
+    # the quote is never edited, and a quote that is wrong is a stop
+    hard = [p for p in found if p.code == 'quote']
+    if hard:
+        raise story_mod.StoryError(
+            'STOP: the quote card does not match the printed article, and the repairer '
+            'does not touch it.\n  %s' % '\n  '.join(p.message for p in hard))
+
+    # a legal word in the narration: the rule names the everyday word
+    for p in [p for p in found if p.code == 'banned']:
+        card = cards[p.card]
+        if card.get('type') in script_mod.QUOTE_TYPES:
+            continue
+        # main 2026-12-18: the quote is never machine-rewritten, and a merge can carry the
+        # quote into a card that is no longer typed law, so the words are checked too.
+        whole = script_mod.bare(script_mod.card_text(card))
+        if any(script_mod.bare(q) in whole for q in script_mod.OFFICIAL.values()):
+            continue
+        for beat in script_mod.beats(card):
+            text = str(beat.get('text', ''))
+            for word, plainer in script_mod.BANNED:
+                if script_mod._word(word).search(text):
+                    text = script_mod._word(word).sub(plainer, text)
+                    changes.append('card %d: "%s" -> "%s"' % (p.card + 1, word, plainer))
+            beat['text'] = text
+
+    # a card that ends mid-sentence: joined to the card after it, so nothing is cut
+    for p in sorted([p for p in found if p.code == 'split'], key=lambda p: -p.card):
+        if p.card >= len(cards) - 1:
+            continue
+        if cards[p.card + 1].get('type') == 'end':
+            if p.card == 0:
+                continue
+            before = script_mod.card_text(cards[p.card - 1])
+            a, b = _merge(story, p.card - 1)
+            changes.append('card %d ended mid-sentence ("%s"); it is now part of card %d: '
+                           '"%s"' % (p.card + 1, script_mod.card_text(a), p.card, before))
+            continue
+        a, b = _merge(story, p.card)
+        changes.append('card %d ended mid-sentence ("%s"); it is now the start of the '
+                       'card after it: "%s"'
+                       % (p.card + 1, script_mod.card_text(a), script_mod.card_text(b)))
+
+    # too many cards: the two shortest neighbours become one
+    talk = script_mod.spoken(story)
+    while len(talk) > script_mod.SPOKEN_CARDS[1]:
+        pairs = [(len(script_mod.card_text(c).split()) + len(script_mod.card_text(cards[i + 1]).split()), i)
+                 for i, c in enumerate(cards[:-1]) if cards[i + 1].get('type') != 'end']
+        if not pairs:
+            break
+        _, i = min(pairs)
+        a, b = _merge(story, i)
+        changes.append('card %d was one of %d cards; it is now part of the next one: "%s"'
+                       % (i + 1, len(talk), script_mod.card_text(b)))
+        talk = script_mod.spoken(story)
+
+    if changes:
+        _sound(story)
+    return changes
+
+
+def merge_for_timing(story, cards, write=True, log=print):
+    """A card the voice cannot fit is joined to the card before it.
+
+    main 2026-12-18: this is the fix for a timing failure, not a text one. A one-request take
+    runs its sentences together, so a card boundary can land in the middle of speech and the
+    sync gate refuses the build. Merging puts the words back in one window instead of guessing
+    a boundary the audio does not have. It never touches the quote card.
+    """
+    merged = []
+    for i in sorted(set(cards), reverse=True):
+        if i <= 0 or i >= len(story['cards']):
+            if i == 0 and len(story['cards']) > 1 and story['cards'][0].get('type') != 'end':
+                i = 1
+            else:
+                continue
+        kinds = (story['cards'][i].get('type'), story['cards'][i - 1].get('type'))
+        # never the quote card, and never the close: the end card holds the article's
+        # name, not a line of the script (main 2026-12-18: a cascade put two cards there).
+        if any(k in script_mod.QUOTE_TYPES or k == 'end' for k in kinds):
+            continue
+        a, b = _merge(story, i - 1)
+        merged.append('card %d would not fit its window; it is now part of card %d: "%s"'
+                      % (i + 1, i, script_mod.card_text(b)))
+    if merged:
+        _sound(story)
+        if write:
+            _write(story)
+        for line in merged:
+            _log_say(log, '  repaired: %s' % line)
+    return merged
+
+
+def run(story, rounds=MAX_ROUNDS, write=True, log=print):
+    """Check, repair, check again. Returns the repaired story, or raises with what is
+    still wrong after `rounds` repairs."""
+    for _ in range(rounds):
+        found = script_mod.problems(story)
+        if not found:
+            return story
+        if script_mod.exempt_reason(story):
+            return story
+        changes = _round(story, found, log)
+        if not changes:
+            break
+        for line in changes:
+            _log_say(log, '  repaired: %s' % line)
+        if write:
+            _write(story)
+
+    left = script_mod.problems(story)
+    if left:
+        raise story_mod.StoryError(
+            'the script is still not written for a %s reader after %d repair%s, so this '
+            'story does not build:\n  %s\n'
+            'These need a person to write the line; the repairer has no model and invents '
+            'no words. The rules are in docs/script-rules.md.'
+            % (script_mod.READER, rounds, '' if rounds == 1 else 's',
+               '\n  '.join(p.message for p in left)))
+    return story
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Repair a story to the class 6 script rule.')
+    ap.add_argument('story')
+    ap.add_argument('--write', action='store_true',
+                    help='write the repairs into the story file (default: show them only)')
+    args = ap.parse_args(argv)
+    try:
+        story = story_mod.load(args.story)
+    except story_mod.StoryError as exc:
+        print(exc)
+        return 2
+    why = script_mod.exempt_reason(story)
+    if why:
+        print('EXEMPT  %s: %s' % (story['id'], why))
+        return 0
+    print(script_mod.table(copy.deepcopy(story)))
+    print('')
+    try:
+        run(story, write=args.write, log=print)
+    except story_mod.StoryError as exc:
+        print(exc)
+        return 1
+    print('')
+    print(script_mod.table(story))
+    if not args.write:
+        print('\n(nothing written; add --write to keep the repairs)')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

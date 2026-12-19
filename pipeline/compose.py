@@ -46,7 +46,10 @@ DRAWN_SCALE = 1.15    # the largest a drawing may scale against its design box
 # gives it 640.
 DRAWN_MAX_W = 520
 DRAWN_WIDE_W = 640
-DRAWN_MAX_H = 340
+DRAWN_MAX_H = 288   # main 2026-12-18: 340 filled the slot to its edge and the shape read as a bowl
+# main 2026-12-18: a drawing keeps this much air above the band floor, so nothing is ever
+# cropped by the edge and nothing crowds it.
+DRAWN_MARGIN = 48
 # main 2026-12-18 (pk: "is it right", placement right, size not): an object fills at least this
 # much of the column, so a small one grows instead of reading as a bullet point.
 DRAWN_FLOOR = 0.45
@@ -584,7 +587,7 @@ class Composer:
             box = layer.img.getbbox()
             if box:
                 bottom = max(bottom, layer.y + box[3])
-        floor = self.band - (96 if card.get('type') == 'law' else 24)
+        floor = self.band - (96 if card.get('type') == 'law' else 24) - DRAWN_MARGIN
         top = max(int(self.band * 0.52), bottom + 22)
         avail = floor - top
         if avail < 70:

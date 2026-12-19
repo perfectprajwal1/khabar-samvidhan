@@ -55,6 +55,22 @@ python3 -m pipeline.composite --build out/dhara31 --presenter /path/to/face.mp4 
 with no face yet. Every other value is a path, and a path that is not there stops with a message
 naming the file and what was expected; nothing is encoded.
 
+### The face strip: crop, join, sharpen
+
+Three rules, from pk's verdict on 2026-12-19 that the lips read thick:
+
+1. **The still is the face-framed crop**, not the full portrait:
+   `python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png`.
+   The join renders 512 square, so the mouth gets more pixels when the face fills the frame.
+   `face.FACE_BOX` keeps the top of the head and the top of the shoulders.
+2. **The join runs the Real-ESRGAN pass** in the same Kaggle session, at the settings
+   khabar-brain-open uses: ESRGAN 2x blended 65/35 with a lanczos resize, grain sigma 5,
+   then 1080x1080 centre-cropped to 1080x960. It writes `esrgan_strip_1080x960.mp4`.
+3. **The composite uses that strip as delivered.** A presenter clip that is already
+   1080x960 is laid into the band without being scaled or padded again; scaling it would
+   throw the sharpening away. A 512 clip still works, and is scaled as before, but the
+   band then carries the upscale that made the lips thick.
+
 Check a story's timing without rendering anything:
 
 ```bash
@@ -284,3 +300,22 @@ call, into `out/<id>/segments/`, and then joins them with the mastered mix in on
 A slice already on disk holding the right frame count is skipped, so an interrupted build resumes
 where it stopped rather than re-encoding the whole reel; the gates still run on the joined file at
 the end.
+
+## Publishing
+
+The reel is hosted where the news reels are hosted: khabar-brain-open's `reels` branch on
+GitHub Pages (`khabar-brain-open/scripts/host_reel.sh`). The mp4 is committed there under its
+own `run-<id>.mp4` name, so the URL is `https://perfectprajwal1.github.io/khabar-brain-open/run-<id>.mp4`,
+and the file served must hash the same as the local reel before Buffer is given it.
+
+`scripts/publish.py` posts that URL to the three channels the Buffer account has, with
+`shareNow` and the AI label on. Two things Buffer refuses, learned on 2026-12-19:
+
+- **Metadata is per channel.** One `metadata` key only, and it must be the channel's own
+  service. The news chain's single `{'tiktok': ...}` shape is refused for YouTube and
+  Facebook.
+- **YouTube needs a title and a category** (`metadata.youtube.categoryId`, `'25'` is News &
+  Politics). A post with neither is refused.
+
+A channel that already took the reel is never posted again: `assets/posted.json` keeps the
+services per article, and a run posts only the ones still missing.

@@ -204,14 +204,15 @@ def test_a_strike_after_the_card_ends_is_refused(tmp_path):
 
 def test_a_hold_longer_than_30_frames_fails_the_build(tmp_path, monkeypatch):
     """A window with nothing arriving in it and nothing breathing through it is refused
-    before a frame is drawn."""
+    before a frame is drawn. The class 6 script gate is off here on purpose: this fixture
+    is one card, and that rule is a separate gate with its own tests."""
     from pipeline import build_reel, moves
     monkeypatch.setattr(moves, 'hold_spans', lambda card, fps: [])
     path = write_story(tmp_path, [{'type': 'phrase', 'in': 0.0, 'out': 13.0,
                                    'beats': [{'text': 'एउटा', 'at': 0.1}]}])
     with pytest.raises(story_mod.StoryError) as err:
         build_reel.build(str(path), out_dir=str(tmp_path / 'out'), quiet=True,
-                         align_voice=False)
+                         align_voice=False, repair=False)
     message = str(err.value)
     assert 'longer than 30 frames' in message and 'phrase' in message
 
@@ -624,3 +625,19 @@ def test_no_two_lines_of_type_are_ever_on_the_same_anchor():
                      and m.tin < line_out.tout + 1.0]
         if following:
             assert min(following) >= line_out.tout - 1e-6, (line_out.tin, line_out.tout, following)
+
+
+def test_a_prepped_face_strip_is_not_scaled_again(tmp_path):
+    """The news chain hands over an ESRGAN-sharpened 1080x960 strip. Scaling it into the band
+    again throws the sharpening away, which is the whole point of the pass."""
+    import subprocess
+    strip = tmp_path / 'strip.mp4'
+    subprocess.run(['ffmpeg', '-v', 'error', '-y', '-f', 'lavfi', '-i',
+                    'color=c=gray:s=1080x960:r=30:d=0.2', '-pix_fmt', 'yuv420p', str(strip)],
+                   check=True)
+    build = {'fps': 30, 'band': 960, 'duration': 2.0}
+    plan = composite.plan(build, str(tmp_path / 'cards'), str(tmp_path / 'mix.wav'),
+                          str(strip), str(tmp_path / 'reel.mp4'))
+    assert composite.is_prepped(str(strip), 960)
+    assert 'scale=' not in plan['graph'].split('[cards]')[0]
+    assert 'pad=1080:1920:0:960' in plan['graph']

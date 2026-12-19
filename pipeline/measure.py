@@ -39,6 +39,10 @@ def drawn_edges(story, timeline, after=LANDED):
     failure of the drawing rather than of the measurement.
     """
     comp, layers = compose.build(story, timeline)
+    # main 2026-12-19: a drawing that could not reach the readability floor draws nothing,
+    # and "nothing" without a reason reads like a broken measurement. The composer's own log
+    # carries the reason, in card order, so it travels with the measurement.
+    rules = [e.get('rule') for e in comp.drawn_log]
     plain_story = copy.deepcopy(story)
     for card in plain_story['cards']:
         card.pop('drawn', None)
@@ -55,6 +59,8 @@ def drawn_edges(story, timeline, after=LANDED):
                          fps=timeline.fps)
         b = motion.frame(plain.ground(t), plain_layers, t, card=timeline.card_at(t),
                          fps=timeline.fps)
+        index = len(out)
         out.append({'card': card.get('id'), 'kind': spec['kind'], 't': round(t, 2),
-                    'box': ink_box(a, b)})
+                    'box': ink_box(a, b),
+                    'rule': rules[index] if index < len(rules) else None})
     return out

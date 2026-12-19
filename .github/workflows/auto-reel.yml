@@ -1,0 +1,140 @@
+name: Samvidhan auto reel
+
+# Two reels a day, 8 AM and 7 PM Nepal time (02:15 and 13:15 UTC). One run makes one reel:
+# pick an article, write the script, voice it, build the cards, join the face on Kaggle,
+# check the joined file, then publish if publishing is armed.
+#
+# A reel that fails any check never publishes. The failing step prints one line naming the
+# check and its number, and the run stops there.
+#
+# Nothing here is allowed to invent law: the quote comes from articles.json, which is
+# copied off the Nepal Law Commission's PDF by a person.
+
+on:
+  schedule:
+    - cron: '15 2 * * *'
+    - cron: '15 13 * * *'
+  workflow_dispatch:
+    inputs:
+      article:
+        description: 'Article number to force (for example २४). Empty picks from the queue.'
+        required: false
+        type: string
+      publish:
+        description: 'publish only if this says yes AND the repo variable PUBLISH_ENABLED is true'
+        required: false
+        default: 'no'
+        type: string
+
+permissions:
+  contents: write      # the used marker in articles.json and the posted ledger
+
+concurrency:
+  group: samvidhan-auto-reel
+  cancel-in-progress: false
+
+jobs:
+  reel:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Tools
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          python3 -m pip install --user --break-system-packages numpy pillow kaggle
+
+      - name: 1. Pick the article
+        id: pick
+        run: |
+          python3 scripts/pick_article.py --peek > art.json
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          a = json.load(open('art.json'))
+          print('number=%s' % a['number'])
+          print('slug=dhara%s' % a['number'].translate(str.maketrans('०१२३४५६७८९', '0123456789')))
+          PY
+
+      - name: 2. Write the script, at the class 6 standard
+        run: |
+          python3 scripts/write_script.py "stories/${{ steps.pick.outputs.slug }}" \
+            --article-file art.json
+
+      - name: 3. Voice it, one request
+        run: python3 scripts/voice.py "stories/${{ steps.pick.outputs.slug }}"
+
+      - name: 4. Build the cards and the mix
+        run: |
+          python3 -m pipeline.build_reel "stories/${{ steps.pick.outputs.slug }}/story.json" \
+            --out "out/${{ steps.pick.outputs.slug }}"
+
+      - name: 5a. The presenter still is a portrait, and it is framed on the face
+        run: python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png
+
+      - name: 5. Join the presenter face on Kaggle (one session at a time)
+        run: |
+          python3 scripts/kaggle_push_bearer.py wait assets/face/presenter_face.png \
+            "stories/${{ steps.pick.outputs.slug }}/voice.ogg" \
+            "out/${{ steps.pick.outputs.slug }}/face" --max-wait-min 110
+
+      - name: 6. Composite the finished reel
+        run: |
+          python3 -m pipeline.composite --build "out/${{ steps.pick.outputs.slug }}" \
+            --presenter "out/${{ steps.pick.outputs.slug }}/face/esrgan_strip_1080x960.mp4" \
+            --out "out/${{ steps.pick.outputs.slug }}/reel.mp4"
+
+      - name: 7. Every check, on the joined file
+        run: |
+          python3 scripts/check_reel.py "stories/${{ steps.pick.outputs.slug }}" \
+            "out/${{ steps.pick.outputs.slug }}/reel.mp4"
+
+      - name: 8. Mark the article used, and keep the story
+        run: |
+          python3 scripts/pick_article.py > /dev/null
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add articles.json "stories/${{ steps.pick.outputs.slug }}"
+          git commit -m "reel: article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || true
+
+      - name: 8b. Host the reel where Buffer can fetch it
+        id: host
+        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/host_reel.py "out/${{ steps.pick.outputs.slug }}/reel.mp4" \
+            "${{ github.run_id }}" > host.log 2>&1 || { cat host.log; exit 1; }
+          cat host.log
+          grep -E '^(url|file)=' host.log >> "$GITHUB_OUTPUT"
+
+      - name: 9. Publish, only when it is armed
+        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        run: |
+          python3 scripts/publish.py "stories/${{ steps.pick.outputs.slug }}" \
+            "out/${{ steps.pick.outputs.slug }}/run-${{ github.run_id }}.mp4"
+
+      - name: Publish is unarmed
+        if: ${{ !(vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes')) }}
+        run: |
+          echo "PUBLISH NOT ARMED: the reel is built and kept, not posted." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the reel
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reel-${{ steps.pick.outputs.slug }}
+          path: |
+            out/${{ steps.pick.outputs.slug }}/reel.mp4
+            out/${{ steps.pick.outputs.slug }}/mix_final.wav
+            out/${{ steps.pick.outputs.slug }}/build.json
+            stories/${{ steps.pick.outputs.slug }}/story.json
+          retention-days: 14
+          if-no-files-found: warn
