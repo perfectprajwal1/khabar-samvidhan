@@ -23,7 +23,7 @@ def test_one_sentence_and_no_promise():
     g = gate()
     assert g['line'] == LINE
     assert g['link'] == LINK
-    assert g['enabled'] is False, 'the gate is off until pk says go'
+    assert g['enabled'] is True, 'pk turned the gate on 2026-12-19'
     assert 'promise' not in g, 'nothing may promise a message that no code sends'
     assert 'card' not in g, 'the card line is the same line, not a second one'
 

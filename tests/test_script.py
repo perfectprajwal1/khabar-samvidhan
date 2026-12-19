@@ -19,6 +19,9 @@ DHARA36 = ROOT / 'stories' / 'dhara36' / 'story.json'
 DHARA31 = ROOT / 'stories' / 'dhara31' / 'story.json'
 
 
+GATE_LINE = 'यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।'
+
+
 def card(kind, texts, start=0.0, out=3.0):
     return {'type': kind, 'in': start, 'out': out,
             'beats': [{'text': t, 'at': start + 0.2} for t in texts]}
@@ -33,8 +36,8 @@ def seven():
     2026-12-19 spec asks: the first line speaks to the viewer, the last one asks a question."""
     cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 4.0, i * 4.0 + 3.5) for i in range(7)]
     cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 3.5)
-    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? कुन धारा अर्को? कमेन्ट गर्नुस।'],
-                     24.0, 27.5)
+    # main 2026-12-19: the gate is on, so a valid close carries the ask and the word
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? %s' % GATE_LINE], 24.0, 27.5)
     cards.append({'type': 'end', 'in': 28.0, 'out': 29.0})
     return cards
 
@@ -98,7 +101,7 @@ def test_an_opening_that_names_the_article_fails():
 def test_too_many_cards_fail():
     cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 3.0, i * 3.0 + 2.5) for i in range(11)]
     cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 2.5)
-    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? कमेन्ट गर्नुस।'], 30.0, 32.5)
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? %s' % GATE_LINE], 30.0, 32.5)
     cards.append({'type': 'end', 'in': 33.0, 'out': 34.0})
     found = script.problems(story(cards))
     assert [p.code for p in found] == ['count'], [p.code for p in found]
@@ -138,6 +141,7 @@ def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
     # the fixture was written before the 2026-12-19 opening and close rules, so those two are
     # the only things left; the rules this test is about are all repaired
     assert [p.code for p in script.problems(changed)] in ([], ['opening', 'close'],
+                                                          ['close', 'opening'],
                                                           ['opening'], ['close'])
     # the fragment is now the start of the card after it, word for word
     assert after[0] == 'घरको चामल सकियो, अनि तिमीले ऋण गर्नुपर्यो।'
@@ -181,6 +185,9 @@ def test_the_repairer_never_adds_a_word_of_its_own():
     allowed = set()
     for word, plainer in script.BANNED:
         allowed.add(plainer)
+    # main 2026-12-19: the gate is on, so the repairer writes the ask onto the close. Those
+    # words are the one addition it is allowed to make, and they are the ask's own words.
+    allowed |= set(GATE_LINE.replace('।', ' ').split())
     before_words = set(before.replace('।', ' ').replace('?', ' ').split())
     for word in after.replace('।', ' ').replace('?', ' ').split():
         assert word in before_words or any(word.startswith(a) for a in allowed), word
@@ -760,10 +767,11 @@ def test_the_close_asks_a_question_and_invites_a_comment():
     # no comment ask at all
     cards2 = seven()
     cards2[-2]['beats'][0]['text'] = 'यस्तो बेला तिमी के गर्छौ?'
-    assert 'close' in [p.code for p in script.problems(story(cards2))]
+    assert 'close' in [p.code for p in script.problems(story(cards2))]   # no ask at all
     # asking for a like or a share is not the close
     cards3 = seven()
-    cards3[-2]['beats'][0]['text'] = 'यस्तो बेला तिमी के गर्छौ? लाइक गर्नुस। कमेन्ट गर्नुस।'
+    cards3[-2]['beats'][0]['text'] = ('यस्तो बेला तिमी के गर्छौ? लाइक गर्नुस। '
+                                      'यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।')
     assert 'close' in [p.code for p in script.problems(story(cards3))]
 
 
@@ -798,12 +806,17 @@ def test_a_step_that_is_not_in_the_article_fails():
 
 # ---- the comment gate, behind its switch ------------------------------------------------
 
-def test_the_gate_is_off_until_it_is_turned_on():
+def test_the_gate_is_on_and_the_close_must_carry_the_word():
+    # main 2026-12-19: pk turned the gate on. A close that does not ask for the word now
+    # stops the build; one that does passes.
     from pipeline import script
-    assert script.gate() == {'enabled': False}
+    assert script.gate().get('enabled') is True
     cards = seven()
     probs = [p.code for p in script.problems(story(cards))]
-    assert 'close' not in probs, probs          # the plain close still passes
+    assert 'close' not in probs, probs          # the close carries the ask
+    cards2 = seven()
+    cards2[-2]['beats'][0]['text'] = 'यस्तो बेला तिमी के गर्छौ? कुन धारा अर्को? कमेन्ट गर्नुस।'
+    assert 'close' in [p.code for p in script.problems(story(cards2))]
 
 
 def test_the_gate_card_is_one_ask_with_the_word(monkeypatch):

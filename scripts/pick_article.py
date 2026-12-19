@@ -73,6 +73,8 @@ def main(argv=None):
     ap.add_argument('--peek', action='store_true', help='show it without claiming it')
     ap.add_argument('--list', action='store_true', help='list what is left')
     ap.add_argument('--claim-run', default='', help='the run id this pick belongs to')
+    ap.add_argument('--article', default='',
+                    help='force this article number, used or not (a re-make)')
     ap.add_argument('--mark', default='', help='mark this article used (after the reel is kept)')
     ap.add_argument('--release', default='', help='drop this article\'s claim (the run failed)')
     args = ap.parse_args(argv)
@@ -95,6 +97,17 @@ def main(argv=None):
         return 0
 
     left = ready(queue)
+    if args.article:
+        # main 2026-12-19: a re-make names the article it re-makes. The dispatch input has
+        # promised this since the chain was written; nothing read it.
+        forced = next((a for a in queue['articles'] if a['number'] == args.article), None)
+        if forced is None:
+            print('NO SUCH ARTICLE: %s is not in articles.json' % args.article)
+            return 1
+        if not forced.get('quote'):
+            print('NO QUOTE: article %s has no clause on file' % args.article)
+            return 1
+        left = [forced]
     if args.list:
         for a in left:
             print('%s  %s  %s' % (a['number'], a['heading'], a['clause']))

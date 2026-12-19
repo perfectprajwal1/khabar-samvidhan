@@ -68,6 +68,24 @@ FPS = 30
 QUOTE_TYPES = ('law',)      # the cards that carry the article itself
 
 
+
+def fit_centred(text, tier, width, max_lines=2, weight='xb', min_size=56):
+    """A centred line, wrapped and stepped down until it fits inside `width`.
+
+    main 2026-12-19: the end card drew its heading at a fixed 96 px inside an image of
+    exactly the column width, so a long heading was drawn past that image's edges and came
+    out clipped on both sides (pk: "runs off both edges"). text_img draws at a fixed size and
+    clips at its own canvas; nothing that draws free text may skip this.
+    """
+    size = int(tier)
+    while size > min_size:
+        lines = C.wrap(text, size, weight, width - 16)
+        if len(lines) <= max_lines:
+            return size, lines
+        size -= 4
+    return int(min_size), C.wrap(text, int(min_size), weight, width - 16)
+
+
 def wrap(text, size, weight='xb', width=COL - 10):
     return C.wrap(text, size, weight, width)
 
@@ -612,11 +630,14 @@ class Composer:
                      self.L.cx, y, card['in'], card['out'], mode='rise',
                      frames=motion.RISE_FRAMES, curve='quint-out')
         if number:
-            self.add(C.text_img([(number, 96, 'xb', C.PAPER, 0)], align='center', width=self.L.cx_w),
+            nsize, nlines = fit_centred(number, 96, self.L.cx_w, max_lines=1)
+            self.add(C.text_img([(ln, nsize, 'xb', C.PAPER, 0) for ln in nlines],
+                                align='center', width=self.L.cx_w),
                      self.L.cx, y + 70, card['in'], card['out'], mode='rise',
                      frames=motion.RISE_FRAMES, curve='quint-out')
         if heading:
-            self.layers.append(Layer(C.text_img([(heading, 96, 'xb', C.PAPER, 0)],
+            size, lines = fit_centred(heading, 96, self.L.cx_w, max_lines=2)
+            self.layers.append(Layer(C.text_img([(ln, size, 'xb', C.PAPER, 0) for ln in lines],
                                                 align='center', width=self.L.cx_w),
                                      self.L.cx, y + 200, card['in'], card['out'],
                                      mode='rise', frames=motion.RISE_FRAMES,

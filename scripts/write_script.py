@@ -306,6 +306,25 @@ def sound_hits(cards):
     return sorted(hits, key=lambda h: h['at'])
 
 
+READABLE = 72          # below this a closing card reads small next to the cards before it
+
+
+def closing_line(question, line, width=850, max_lines=3, floor=READABLE):
+    """The closing card's text: the ask last, the question in front of it only if it fits.
+
+    The size ladder is the renderer's own (pipeline.cards.wrap at the column width), so this
+    decision and the card that gets drawn cannot disagree.
+    """
+    both = ('%s %s' % (str(question).strip(), line)).strip()
+    size = 110
+    while size >= floor:
+        lines = compose.C.wrap(both, size, 'xb', width)
+        if len(lines) <= max_lines:
+            return both
+        size -= 2
+    return line
+
+
 def build_story(story_id, article, lines, caption, steps=None):
     # the quote goes straight before the card that explains its hardest word, because the
     # explanation belongs on the card after the quote; failing that, two from the end.
@@ -329,9 +348,12 @@ def build_story(story_id, article, lines, caption, steps=None):
     # for nothing else. The invitation is added here so every reel ends the same way.
     last = cards[-1]['beats'][0]
     gate_on = script_mod.gate()
-    if gate_on.get('enabled'):
-        # the gate replaces the close line: one ask, on the last card, after the explanation
-        last['text'] = str(gate_on.get('line') or last['text'])
+    if gate_on.get('enabled') and str(gate_on.get('line') or '').strip():
+        # main 2026-12-19: the ask is the last thing on screen. The closing question stays in
+        # front of it only if the whole line still sets at READABLE px inside the column; at
+        # three lines the two sentences only fit at 56 px, half the size of every other card,
+        # so the question goes and the ask gets the card to itself.
+        last['text'] = closing_line(str(last['text']), str(gate_on['line']).strip())
     elif 'कमेन्ट' not in str(last['text']):
         last['text'] = str(last['text']).rstrip() + ' कमेन्ट गर्नुस।'
     if steps:

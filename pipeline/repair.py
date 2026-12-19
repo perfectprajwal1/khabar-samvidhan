@@ -140,6 +140,27 @@ def _round(story, found, log):
                        % (i + 1, len(talk), script_mod.card_text(b)))
         talk = script_mod.spoken(story)
 
+    # main 2026-12-19: the gate is on and the close does not ask for the word. The ask is one
+    # fixed sentence out of gate.json, not a word this file invents, so the repairer may write
+    # it; the same sentence is what the card, the caption and the bot carry.
+    gate_on = script_mod.gate()
+    ask = str(gate_on.get('line') or '').strip()
+    if gate_on.get('enabled') and ask:
+        for _p in [p for p in found if p.code == 'close']:
+            talk = script_mod.spoken(story)
+            if not talk:
+                continue
+            last = talk[-1]
+            before = script_mod.card_text(last)
+            beats = script_mod.beats(last)
+            if not beats:
+                continue
+            beats[0]['text'] = ask
+            for beat in beats[1:]:
+                beat['text'] = ''
+            changes.append('card %d is the close and did not ask for the word ("%s"); it now '
+                           'carries the ask: "%s"' % (cards.index(last) + 1, before, ask))
+
     if changes:
         _sound(story)
     return changes
