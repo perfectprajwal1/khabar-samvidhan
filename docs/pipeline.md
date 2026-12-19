@@ -55,6 +55,22 @@ python3 -m pipeline.composite --build out/dhara31 --presenter /path/to/face.mp4 
 with no face yet. Every other value is a path, and a path that is not there stops with a message
 naming the file and what was expected; nothing is encoded.
 
+### The face strip: crop, join, sharpen
+
+Three rules, from pk's verdict on 2026-12-19 that the lips read thick:
+
+1. **The still is the face-framed crop**, not the full portrait:
+   `python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png`.
+   The join renders 512 square, so the mouth gets more pixels when the face fills the frame.
+   `face.FACE_BOX` keeps the top of the head and the top of the shoulders.
+2. **The join runs the Real-ESRGAN pass** in the same Kaggle session, at the settings
+   khabar-brain-open uses: ESRGAN 2x blended 65/35 with a lanczos resize, grain sigma 5,
+   then 1080x1080 centre-cropped to 1080x960. It writes `esrgan_strip_1080x960.mp4`.
+3. **The composite uses that strip as delivered.** A presenter clip that is already
+   1080x960 is laid into the band without being scaled or padded again; scaling it would
+   throw the sharpening away. A 512 clip still works, and is scaled as before, but the
+   band then carries the upscale that made the lips thick.
+
 Check a story's timing without rendering anything:
 
 ```bash

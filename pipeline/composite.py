@@ -73,6 +73,24 @@ def check_paths(build, build_dir, presenter):
     return cards, mix, count
 
 
+def is_prepped(path, band=960):
+    """Is this the face strip the news chain delivers: already 1080 x band, already sharpened?
+
+    khabar-brain-open runs Real-ESRGAN over the lip-sync clip and hands the composite a
+    1080x960 strip, which it uses as delivered (compose_split.py, --face-prepped). Scaling
+    that strip again here would throw the sharpening away, so a strip this size is used
+    as delivered.
+    """
+    out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                          '-show_entries', 'stream=width,height', '-of', 'csv=p=0:s=x', path],
+                         capture_output=True, text=True)
+    try:
+        w, h = out.stdout.strip().split('x')[:2]
+        return (int(w), int(h)) == (WIDTH, int(band))
+    except (ValueError, IndexError):
+        return False
+
+
 def plan(build, cards, mix, presenter, out, start=0, n=None, audio=True):
     """The ffmpeg inputs and filter graph, as data, so it can be printed and checked.
 
@@ -101,11 +119,16 @@ def plan(build, cards, mix, presenter, out, start=0, n=None, audio=True):
             # slice shows the frame that belongs to it
             inputs += ['-ss', '%.3f' % (start / float(fps))]
         inputs += ['-i', presenter]
-        chain = ('[0:v]fps=%d,scale=w=%d:h=%d:force_original_aspect_ratio=decrease:'
-                 'force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=%s,setsar=1,'
-                 'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
-                 'setpts=PTS-STARTPTS[face]'
-                 % (fps, WIDTH, band, WIDTH, band, INK, hold, duration))
+        if is_prepped(presenter, band):
+            chain = ('[0:v]fps=%d,setsar=1,tpad=stop_mode=clone:stop_duration=%.3f,'
+                     'trim=duration=%.3f,setpts=PTS-STARTPTS[face]'
+                     % (fps, hold, duration))
+        else:
+            chain = ('[0:v]fps=%d,scale=w=%d:h=%d:force_original_aspect_ratio=decrease:'
+                     'force_divisible_by=2,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=%s,setsar=1,'
+                     'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
+                     'setpts=PTS-STARTPTS[face]'
+                     % (fps, WIDTH, band, WIDTH, band, INK, hold, duration))
     inputs += ['-framerate', str(fps), '-start_number', str(int(start)),
                '-i', os.path.join(cards, '%05d.png')]
     if audio:

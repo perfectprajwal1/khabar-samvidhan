@@ -64,6 +64,81 @@ if r.returncode == 0 and os.path.exists(W + '/lipsync_pad.mp4'):
     print('PAD_TRIM pad=%.3f (padded render and trimmed render durations printed above)' % PAD_S, flush=True)
 else:
     print('PAD_TRIM skipped: the model render did not produce lipsync_pad.mp4', flush=True)
+# main 2026-12-19: pk saw thick lips. The render is 512 square and the composite scales it
+# into a 1080-wide band, so the mouth - the part that moves most - is what the upscale
+# thickens. khabar-brain-open answers this with a Real-ESRGAN pass over the joined clip:
+# ESRGAN 2x blended 65/35 with lanczos, fine grain, resized to 1080x1080 and centre-cropped
+# to the 1080x960 strip the composite eats as delivered. Same recipe, same settings, run
+# here while the GPU is already paid for.
+sh('pip install -q spandrel', check=False)
+sh('wget -q https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth -O ' + W + '/x2.pth && ls -la ' + W + '/x2.pth', check=False)
+STRIP = r'''
+import json, subprocess, sys, time
+import numpy as np, torch, cv2
+from PIL import Image
+from spandrel import ModelLoader
+
+SRC = "__SRC__"
+OUT = "/kaggle/working/esrgan_strip_1080x960.mp4"
+W = "/kaggle/working"
+STRIP_W, STRIP_H = 1080, 960
+
+desc = ModelLoader().load_from_file(W + "/x2.pth")
+print("MODEL", desc.architecture.name, "scale", desc.scale, flush=True)
+model = desc.model.eval().cuda().half()
+
+cap = cv2.VideoCapture(SRC)
+n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+fps = cap.get(cv2.CAP_PROP_FPS) or 25
+print("FRAMES", n, "FPS", fps, flush=True)
+
+enc = subprocess.Popen(
+    ["ffmpeg", "-y", "-v", "error",
+     "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", "%dx%d" % (STRIP_W, STRIP_H), "-r", str(fps), "-i", "-",
+     "-i", SRC, "-map", "0:v", "-map", "1:a?", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+     "-pix_fmt", "yuv420p", "-c:a", "copy", "-shortest", OUT],
+    stdin=subprocess.PIPE)
+
+t0 = time.time()
+i = 0
+with torch.no_grad():
+    while True:
+        ok, frame = cap.read()
+        if not ok:
+            break
+        x = torch.from_numpy(frame[:, :, ::-1].copy()).float().div(255).permute(2, 0, 1)[None].cuda().half()
+        y = model(x).clamp(0, 1)
+        esr = (y[0].permute(1, 2, 0).float().cpu().numpy() * 255.0)
+        esr_im = Image.fromarray(esr.round().astype(np.uint8))
+        lanc = Image.fromarray(frame[:, :, ::-1]).resize((1024, 1024), Image.LANCZOS)
+        a = np.asarray(esr_im, dtype=np.float32)
+        b = np.asarray(lanc, dtype=np.float32)
+        blend = 0.65 * a + 0.35 * b
+        rng = np.random.default_rng(7 + i)
+        blend = blend + rng.normal(0, 5.0, blend.shape).astype(np.float32)
+        strip = Image.fromarray(np.clip(blend, 0, 255).astype(np.uint8))
+        strip = strip.resize((STRIP_W, STRIP_W), Image.LANCZOS).crop((0, 60, STRIP_W, 60 + STRIP_H))
+        enc.stdin.write(strip.tobytes())
+        i += 1
+        if i % 100 == 0:
+            print("frame %d/%d %.1fs" % (i, n, time.time() - t0), flush=True)
+
+cap.release()
+enc.stdin.close()
+rc = enc.wait()
+print("ENCODED", i, "frames rc", rc, flush=True)
+if i == 0:
+    print("NO_FRAMES: the clip produced no frame, so there is no strip", flush=True)
+    sys.exit(1)
+print("ESRGAN_FRAMES " + json.dumps({"frames": i, "fps": fps, "out": OUT}), flush=True)
+'''
+open(W + '/run_strip.py', 'w').write(STRIP.replace('__SRC__', W + '/lipsync.mp4'))
+if r.returncode == 0 and os.path.exists(W + '/lipsync.mp4'):
+    sh('python ' + W + '/run_strip.py', check=False)
+    sh('ls -la ' + W + '/esrgan_strip_1080x960.mp4', check=False)
+    sh('ffprobe -v error -show_entries stream=width,height,nb_frames:format=duration -of default=nw=1 ' + W + '/esrgan_strip_1080x960.mp4', check=False)
+else:
+    print('ESRGAN skipped: no lipsync.mp4 to sharpen', flush=True)
 # main 2026-12-10: the amber spoken word needs real word timing, and this GPU is already paid for.
 # Runs after the lip-sync so a whisper problem can never cost the video.
 sh('pip install -q faster-whisper', check=False)

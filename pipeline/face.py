@@ -19,6 +19,8 @@ import sys
 from PIL import Image
 
 MIN_SIDE = 512
+FACE_BOX = (76, 25, 436, 385)   # head top to chin, plus the top of the shoulders
+CROP_SIDE = 512
 TEXT_ROW_BRIGHT = 0.012     # this share of a row at near-white is a line of type, not a face
 TEXT_BAND_ROWS = 6          # that many such rows in the top third is a caption band
 BRIGHT = 215
@@ -80,10 +82,36 @@ def problems(path):
     return found
 
 
+def crop(src, dst, box=FACE_BOX, side=CROP_SIDE):
+    """The presenter still, framed closer on the face.
+
+    pk 2026-12-19: the lips read thick. The join renders 512 square and the composite
+    scales that into a 1080-wide band; the mouth is the part that moves most, so it is the
+    part that upscale thickens. A closer crop gives the mouth more of the 512 pixels. The
+    box keeps the top of the head and the top of the shoulders, because the band needs
+    enough of him to read as a person rather than a mask.
+    """
+    image = Image.open(src)
+    image.load()
+    w, h = image.size
+    left, top, right, bottom = box
+    if right > w or bottom > h or left < 0 or top < 0:
+        raise ValueError('%s is %dx%d, too small for the face box %r' % (src, w, h, box))
+    out = image.convert('RGB').crop(box).resize((side, side), Image.LANCZOS)
+    out.save(dst)
+    return dst
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Check a presenter still before the GPU run.')
     ap.add_argument('image')
+    ap.add_argument('--crop-to', default=None,
+                    help='write the face-framed still here (512x512) before checking it')
     args = ap.parse_args(argv)
+    if args.crop_to:
+        crop(args.image, args.crop_to)
+        print('cropped %s -> %s %r' % (args.image, args.crop_to, FACE_BOX))
+        args.image = args.crop_to
     found = problems(args.image)
     if found:
         print('FACE ASSET REFUSED: %s' % args.image)

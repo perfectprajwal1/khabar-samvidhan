@@ -85,7 +85,7 @@ def collect(outdir):
     got = []
     for f in files:
         name = f.get('fileName') or ''
-        if not (name.startswith('lipsync') or name.startswith('heard')):
+        if not (name.startswith('lipsync') or name.startswith('heard') or name.startswith('esrgan')):
             continue
         url = f.get('url')
         req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + token()})

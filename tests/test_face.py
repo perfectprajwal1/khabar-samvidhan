@@ -67,3 +67,22 @@ def test_a_captioned_reel_frame_is_refused(tmp_path):
     pass again, whether or not it is the one on disk."""
     found = face.problems(str(reel_frame(tmp_path / 'frame.jpg')))
     assert any('caption band' in f or 'channel mark' in f for f in found), found
+
+
+def test_the_face_crop_is_a_passable_still(tmp_path):
+    """pk 2026-12-19: the lips read thick, because the mouth had too few of the 512 pixels.
+    The closer crop must still be a portrait the check accepts."""
+    out = tmp_path / 'crop.png'
+    face.crop(str(ROOT / 'assets' / 'face' / 'esrgan_frame.png'), str(out))
+    from PIL import Image
+    assert Image.open(out).size == (face.CROP_SIDE, face.CROP_SIDE)
+    assert face.problems(str(out)) == []
+
+
+def test_the_face_crop_keeps_the_top_of_the_head_and_a_shoulder(tmp_path):
+    """A crop that fills the frame with the mouth alone stops reading as a person."""
+    left, top, right, bottom = face.FACE_BOX
+    src = Image.open(ROOT / 'assets' / 'face' / 'esrgan_frame.png')
+    w, h = src.size
+    assert top > 0 and left > 0 and right < w and bottom < h
+    assert bottom - top >= 300, 'the crop has to keep the chin and some shoulder'
