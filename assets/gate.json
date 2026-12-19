@@ -1,6 +1,6 @@
 {
-  "_": "The comment gate, on (pk via main 2026-12-19). One sentence, the same on the closing card, in every caption and in the bot's reply: \"line\". The bot accepts khabarminute in any case and खबरमिनेट in Devanagari. Turned back on 2026-12-19 18:23: pk approved the reply wording.",
-  "enabled": true,
+  "_": "The comment gate, on (pk via main 2026-12-19). One sentence, the same on the closing card, in every caption and in the bot's reply: \"line\". The bot accepts khabarminute in any case and खबरमिनेट in Devanagari. Turned back on 2026-12-19 18:23: pk approved the reply wording. Turned off again 2026-12-19 18:30: pk said nothing may go out from his account until he says otherwise.",
+  "enabled": false,
   "word": "khabarminute",
   "line": "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
   "link": "https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/",
