@@ -74,11 +74,14 @@ EXPLAIN_PROMPT = """तपाईं नेपालको संविधान�
 धाराको उद्धरण:
 "{quote}"
 
-यसमा सबैभन्दा कठिन शब्द कुन हो? त्यही शब्द नै भनेर, एक छोटो वाक्यमा अर्थ लेख्नुहोस्, यसरी:
-"उपयुक्त भनेको बस्न लायक घर हो।"
+यी शब्दहरू कक्षा ६ को विद्यार्थीलाई कठिन छन्: {words}
 
-आठ शब्दभन्दा बढी नहोस्। कानुनी शब्द नचलाउनुहोस्। JSON मात्र फर्काउनुहोस्:
-{{"word": "कठिन शब्द", "line": "X भनेको ..."}}
+हरेक शब्दको अर्थ एउटै छोटो कार्डमा लेख्नुहोस्, यसरी (दुई शब्द भए दुवै एकै कार्डमा):
+"उपयुक्त भनेको बस्न लायक घर हो।"
+"भेदभाव भनेको जातको कारणले होच्याउनु हो।"
+
+सोह्र शब्दभन्दा बढी नहोस्। कानुनी शब्द नचलाउनुहोस्। JSON मात्र फर्काउनुहोस्:
+{{"line": "X भनेको ... हो।"}}
 """
 
 
@@ -110,16 +113,22 @@ def explain_retry(story, article, key, ask_fn=None):
     if slot.get('type') == 'end':
         print('explain retry: the card after the quote is the end card')
         return False
+    words = script_mod.unexplained(story)
     prompt = EXPLAIN_PROMPT.format(number=article.get('number'), heading=article.get('heading'),
-                                   quote=article.get('quote'))
+                                   quote=article.get('quote'),
+                                   words=', '.join(words) if words else 'सबैभन्दा कठिन शब्द')
     try:
         data, model = ask_fn(prompt, key)
     except SystemExit as exc:
         print('explain retry: no model answered (%s)' % str(exc)[:160])
         return False
     line = str((data or {}).get('line') or '').strip()
-    if 'भनेको' not in line or len(line.split()) > 10:
+    if 'भनेको' not in line or len(line.split()) > 16:
         print('explain retry: the model did not return a usable "X भनेको ..." line: %r' % line[:80])
+        return False
+    if words and not all(w in line for w in words):
+        print('explain retry: the line leaves out %s: %r'
+              % (', '.join(w for w in words if w not in line), line[:80]))
         return False
     slot['beats'] = [{'text': line, 'at': 0.1}]
     # the beat times are absolute, and this card's window is somewhere in the middle of the
@@ -258,16 +267,21 @@ def main(argv=None):
         if 'hardest word' not in str(exc):
             print(exc)
             return 1
-        # one extra request, one card, and never the quote
-        if not explain_retry(loaded, article, key):
-            print(exc)
-            return 1
-        write_story(loaded)
-        try:
-            repair.run(story_mod.load(path), write=True)
-        except story_mod.StoryError as again:
-            print(again)
-            return 1
+        # one card, never the quote, and a second request only for the words still missing
+        for attempt in (1, 2):
+            if not script_mod.unexplained(loaded):
+                break
+            if not explain_retry(loaded, article, key):
+                break
+            write_story(loaded)
+            loaded = story_mod.load(path)
+            try:
+                repair.run(loaded, write=True)
+                break
+            except story_mod.StoryError as again:
+                if attempt == 2 or 'hardest word' not in str(again):
+                    print(again)
+                    return 1
     print(script_mod.table(story_mod.load(path)))
     return 0
 

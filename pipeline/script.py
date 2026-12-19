@@ -215,6 +215,30 @@ def speech_seconds(story):
     return float(talk[-1]['out']) - float(talk[0]['in'])
 
 
+def unexplained(story):
+    """The hard words the narration uses that the card after the quote does not explain.
+
+    The quote itself is exempt: it is the article, word for word. A word counts as explained
+    when the card after the quote says "X भनेको ... हो" or "X मतलब ... हो" for it, and two
+    explanations fit on the same card.
+    """
+    cards = story['cards']
+    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    if law_at is None:
+        return []
+    after = [card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end']
+    body = ' '.join(card_text(c) for c in cards if c.get('type') not in QUOTE_TYPES)
+    explained = ' '.join(after)
+    missing = []
+    for word in HARD_WORDS:
+        if not _word(word).search(body):
+            continue
+        said = re.compile(re.escape(word) + r'[^।]{0,40}(भनेको|मतलब)[^।]*हो')
+        if not said.search(explained):
+            missing.append(word)
+    return missing
+
+
 def problems(story):
     """Every way this script breaks the rule, in play order. Empty means it passes."""
     if exempt_reason(story):
@@ -324,15 +348,7 @@ def problems(story):
                 'say it in the shape "X भनेको ..." (for example "उपयुक्त भनेको बस्न लायक घर हो")'))
         else:
             # every hard word in the script gets its meaning on that card, not only the quote's
-            body = ' '.join(card_text(c) for c in cards if c.get('type') not in QUOTE_TYPES)
-            explained = ' '.join(after)
-            missing = []
-            for word in HARD_WORDS:
-                if not _word(word).search(body):
-                    continue
-                said = re.compile(re.escape(word) + r'[^।]{0,40}(भनेको|मतलब)[^।]*हो')
-                if not said.search(explained):
-                    missing.append(word)
+            missing = unexplained(story)
             if missing:
                 found.append(Problem(
                     'explain', law_at,

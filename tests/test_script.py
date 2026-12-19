@@ -657,3 +657,50 @@ def test_the_wrong_sub_clause_of_24_stops_the_run():
                                 'स्थानमा कुनै प्रकारको छुवाछूत वा भेदभाव गरिने छैन ।"', 'at': 0.1}]}]
     probs = script.problems(_one(cards))
     assert any(p.code == 'quote' for p in probs), [p.code for p in probs]
+
+
+# ---- the explanation retry covers every hard word the check named ------------------------
+
+def _hard_word_story():
+    """A card list that uses two hard words outside the quote and explains neither."""
+    law = {'type': 'law', 'in': 4.0, 'out': 8.0, 'kicker': 'धारा २४(४)',
+           'beats': [{'text': '"जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको '
+                              'भेदभाव गर्न पाइने छैन ।"', 'at': 4.1}]}
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0,
+              'beats': [{'text': 'तिम्रो काममा जातीय भेदभाव भयो भने?', 'at': 0.1}]},
+             {'type': 'phrase', 'in': 2.0, 'out': 4.0,
+              'beats': [{'text': 'यो कुरा सबैले जान्नुपर्छ।', 'at': 2.1}]},
+             law,
+             {'type': 'phrase', 'in': 8.0, 'out': 10.0,
+              'beats': [{'text': 'कसैले पनि यस्तो गर्न पाउँदैन।', 'at': 8.1}]},
+             {'type': 'phrase', 'in': 10.0, 'out': 12.0,
+              'beats': [{'text': 'तिमीलाई यस्तो भयो भने के गर्छौ?', 'at': 10.1}]},
+             {'type': 'end', 'in': 12.0, 'out': 13.0}]
+    story = _one(cards, {'number': 'धारा २४', 'ghost': '२४', 'heading': 'h', 'citation': 'c'})
+    return story
+
+
+def test_the_explanation_retry_names_every_missing_word():
+    from pipeline import script
+    story = _hard_word_story()
+    missing = script.unexplained(story)
+    assert 'भेदभाव' in missing and 'जातीय' in missing, missing
+
+
+def test_the_explanation_retry_takes_one_line_for_two_words():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    article = {'number': 'धारा २४', 'heading': 'h', 'quote': 'q'}
+    story = _hard_word_story()
+    line = 'भेदभाव भनेको जातको कारणले होच्याउनु हो, जातीय भनेको जातसँग जोडिएको कुरा हो।'
+    assert mod.explain_retry(story, article, 'k', ask_fn=lambda p, k: ({'line': line}, 'm'))
+    assert not [w for w in ('भेदभाव', 'जातीय') if w not in script_text(story)]
+
+
+def script_text(story):
+    from pipeline import script
+    return ' '.join(script.card_text(c) for c in story['cards'])
