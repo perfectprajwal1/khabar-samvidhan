@@ -43,6 +43,7 @@ REPLY_TEXT = ('धन्यवाद! यो भिडियोमा नेप�
               'https://perfectprajwal1.github.io/khabar-samvidhan/')
 
 GRAPH = 'https://graph.facebook.com'
+IG_GRAPH = 'https://graph.instagram.com'   # where an Instagram-login token (IG...) is valid
 VERSION = 'v23.0'
 PAGE_ID = '1404139492777541'   # the Khabar Minute Page; FB_PAGE_ID overrides it          # bump here when Meta retires it; the app's permissions do not change
 TIMEOUT = 30
@@ -52,6 +53,10 @@ MAX_AGE_DAYS = 7           # older comments are left alone: the promise is for n
 MAX_REPLIES_PER_RUN = 20   # a burst on an old post cannot turn into a mass reply
 # Errors that mean "this token may not do this": stop the platform for the run, never retry.
 PERMISSION_CODES = {10, 190, 200, 272, 803}
+
+# The host this run's calls go to. An Instagram-login token (it starts with IG) is only valid on
+# graph.instagram.com, so that host is chosen once, at the start of the platform's pass.
+BASE = [GRAPH]
 
 WORDS = ['khabarminute', 'खबरमिनेट']
 
@@ -89,7 +94,7 @@ def api(method, path, params, token):
     """One Graph API call. The token travels in the body or the query, never in a log line."""
     params = dict(params)
     params['access_token'] = token
-    url = '%s/%s/%s' % (GRAPH, VERSION, path.lstrip('/'))
+    url = '%s/%s/%s' % (BASE[0], VERSION, path.lstrip('/'))
     data = None
     if method == 'GET':
         url += '?' + urllib.parse.urlencode(params)
@@ -216,6 +221,10 @@ def channel_identity(token, platform):
     """
     if platform == 'facebook':
         return page_identity(token)
+    if token.startswith('IG'):
+        BASE[0] = IG_GRAPH
+        me = api('GET', 'me', {'fields': 'id,username'}, token)
+        return {'id': str(me.get('id')), 'name': str(me.get('username') or ''), 'token': token}
     try:
         me = api('GET', 'me', {'fields': 'id'}, token)
         api('GET', '%s/media' % me.get('id'), {'fields': 'id', 'limit': 1}, token)
@@ -379,7 +388,7 @@ def main():
     state = load_json(STATE, {'answered': {}, 'seen': {}})
     state.setdefault('answered', {})
     state.setdefault('seen', {})
-    before = json.dumps(state, sort_keys=True)
+    before = json.dumps(state.get('answered') or {}, sort_keys=True)
 
     tokens = {'instagram': os.environ.get('IG_TOKEN', '').strip(),
               'facebook': os.environ.get('FB_PAGE_TOKEN', '').strip()}
@@ -401,7 +410,9 @@ def main():
 
     if not args.dry_run:
         prune(state)
-        if json.dumps(state, sort_keys=True) != before:
+        # main 2026-12-19: the file is committed only when an answer was recorded. The post
+        # counts ride along with it, so a quiet run leaves the repo untouched.
+        if json.dumps(state.get('answered') or {}, sort_keys=True) != before:
             save_state(state)
             log('state: written, %d answered id(s) on file' % len(state['answered']))
         else:
