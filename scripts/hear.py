@@ -57,6 +57,9 @@ def main(argv=None):
     except Exception as exc:                     # noqa: BLE001 - the build falls back
         print('hear: no word times this run (%s: %s). The aligner uses its rate path.'
               % (type(exc).__name__, str(exc)[:160]))
+        # the message alone hid which library broke: print where it came from as well
+        import traceback
+        traceback.print_exc()
         return 0
     if not words:
         print('hear: the transcriber heard no words in %s. The aligner uses its rate path.'
