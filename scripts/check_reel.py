@@ -93,6 +93,10 @@ def main(argv=None):
         smallest_law = min(law_sizes) if law_sizes else 0
         checks.append(('quote size', bool(law_sizes) and smallest_law >= biggest_body,
                        'quote %d px, body up to %d px' % (smallest_law, biggest_body)))
+        hits = compose.overlaps(comp)
+        checks.append(('layout', not hits,
+                       'no two elements share pixels' if not hits else
+                       '%s overlaps %s on a card' % hits[0]))
     except Exception as exc:                 # noqa: BLE001 - a layout failure is a failed check
         checks.append(('quote size', False, str(exc)[:160]))
 

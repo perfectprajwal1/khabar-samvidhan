@@ -197,6 +197,7 @@ class Composer:
         self.layers = []
         self.drawn_log = []
         self.sizes = []          # (card in-time, font size, 'law' or 'body'), for the check
+        self.boxes = []          # (name, x, y, w, h) of everything drawn, for the overlap check
         self.article = story.get('article') or {}
         self.duration = timeline.duration
         self.bg = None
@@ -252,9 +253,11 @@ class Composer:
         # belongs to, so it moves when the block moves; and a phrase card does not carry one.
         if not text:
             return
-        y = KICKER_Y if above is None else max(96, int(above) - 48)
-        self.add(C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w),
-                 X, y, tin, tout, mode='rise', frames=motion.RISE_FRAMES,
+        # main 2026-12-19: the mark owns the top-left corner, so the kicker starts below it
+        y = KICKER_Y if above is None else max(MARK_CLEAR, int(above) - 48)
+        img = C.text_img([(text, size, 'b', colour, 0)], width=self.L.cx_w)
+        self.boxes.append(('kicker', X, y, img.width, img.height, tin, tout))
+        self.add(img, X, y, tin, tout, mode='rise', frames=motion.RISE_FRAMES,
                  curve='quint-out')
 
     def ghost_numeral(self, tin, tout):
@@ -325,6 +328,7 @@ class Composer:
                                                      min_size=min_size, top_floor=top_floor,
                                                      centre_at=centre_at)
         self.sizes.append((card_in, size, 'law' if tier in (LAW, RED_SIZE) else 'body'))
+        self.boxes.append(('type', X, top, img.width, img.height, start, end))
         # the line stays on screen through the pause after its own words: it dims to 50%
         # and holds, then lifts and fades out over the four frames before the next line
         # starts, so it is gone on the frame the next line lands and two lines of type are
@@ -397,7 +401,9 @@ class Composer:
             first = (card.get('beats') or [{}])[0]
             above = self.block_top(first.get('text', ''), LAW, LAW_MAX_LINES,
                                    min_size=STORY) if first.get('text') else None
-            self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
+            # no room between the mark and a tall quote: the source line carries the article
+            if above is not None and above >= MARK_CLEAR + 48:
+                self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
         beats = self.beats(card)
         for i, (beat, start, end) in enumerate(beats):
             red = beat.get('tone') == 'red'
@@ -412,8 +418,10 @@ class Composer:
                             card_out=card['out'])
         source = card.get('source') or self.article.get('citation')
         if source:
-            layer = Layer(C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w),
-                          X, self.band - 76, card['in'], card['out'],
+            src = C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w)
+            self.boxes.append(('source', X, self.band - 76, src.width, src.height,
+                               card['in'], card['out']))
+            layer = Layer(src, X, self.band - 76, card['in'], card['out'],
                           mode='rise', frames=motion.RISE_FRAMES, curve='quint-out')
             self.layers.append(moves.apply(layer, 'source_fade'))
 
@@ -659,6 +667,26 @@ BUILDERS = {
 }
 
 
+def overlaps(comp):
+    """Every pair of drawn elements that share pixels, as (name_a, name_b).
+
+    main 2026-12-19: the badge sat on top of the article label on the quote card. A check
+    that reads the boxes the layout actually used catches that class of mistake once, for
+    every card, instead of one pair at a time.
+    """
+    found = []
+    boxes = [b for b in comp.boxes if b[2] is not None]
+    for i in range(len(boxes)):
+        name_a, ax, ay, aw, ah, ain, aout = boxes[i]
+        for j in range(i + 1, len(boxes)):
+            name_b, bx, by, bw, bh, bin_, bout = boxes[j]
+            if min(aout, bout) <= max(ain, bin_):
+                continue                      # never on screen together
+            if ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah:
+                found.append((name_a, name_b))
+    return found
+
+
 def build(story, timeline):
     """The whole reel as (background, layers, composer)."""
     comp = Composer(story, timeline)
@@ -677,6 +705,7 @@ def build(story, timeline):
     # camera resamples. One layer for the whole reel, so it never blinks off in the gap
     # between two cards (pk, 2026-12-17).
     mark, mx, my = C.mark()
+    comp.boxes.append(('mark', mx, my, mark.width, mark.height, 0.0, 1e9))
     comp.layers.append(Layer(mark, mx, my, 0.0, 1e9, mode='cut', bleed=True))
     comp.bg = background(story, timeline)
     return comp, comp.layers

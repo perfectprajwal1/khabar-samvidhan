@@ -119,7 +119,26 @@ def plan(build, cards, mix, presenter, out, start=0, n=None, audio=True):
             # slice shows the frame that belongs to it
             inputs += ['-ss', '%.3f' % (start / float(fps))]
         inputs += ['-i', presenter]
-        if is_prepped(presenter, band):
+        # main 2026-12-19: the band is shorter than the face strip the Kaggle step delivers
+        # (1080x960). Scale the strip to the frame width and crop it to the band from the top,
+        # so the face keeps its size and framing instead of shrinking to fit.
+        taller = False
+        if presenter != 'placeholder':
+            try:
+                import subprocess
+                out = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+                                      '-show_entries', 'stream=width,height', '-of', 'csv=p=0',
+                                      presenter], capture_output=True, text=True).stdout
+                w, h = [int(x) for x in out.strip().split(',')[:2]]
+                taller = h > band and w >= WIDTH
+            except Exception:               # noqa: BLE001 - fall back to the old path
+                taller = False
+        if taller:
+            chain = ('[0:v]fps=%d,scale=%d:-2,crop=%d:%d:0:0,setsar=1,'
+                     'tpad=stop_mode=clone:stop_duration=%.3f,trim=duration=%.3f,'
+                     'setpts=PTS-STARTPTS[face]'
+                     % (fps, WIDTH, WIDTH, band, hold, duration))
+        elif is_prepped(presenter, band):
             chain = ('[0:v]fps=%d,setsar=1,tpad=stop_mode=clone:stop_duration=%.3f,'
                      'trim=duration=%.3f,setpts=PTS-STARTPTS[face]'
                      % (fps, hold, duration))

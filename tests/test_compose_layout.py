@@ -39,3 +39,21 @@ def test_a_clause_too_long_for_the_panel_stops_the_build():
              'cards': [card, {'type': 'end', 'in': 4.0, 'out': 5.0}]}
     with pytest.raises(StoryError):
         sizes(story)
+
+
+def test_no_two_elements_share_pixels_on_a_card():
+    """main 2026-12-19: the badge sat on the article label. The layout records every box it
+    draws, so this is checked once for every card rather than pair by pair."""
+    story = story_mod.load(str(ROOT / 'stories' / 'dhara24' / 'story.json'))
+    comp, _layers = compose.build(story, timing.Timeline(story, False))
+    assert compose.overlaps(comp) == []
+
+
+def test_a_kicker_on_the_badge_is_caught():
+    comp = type('C', (), {'boxes': [('mark', 84, 88, 79, 50, 0.0, 1e9),
+                                    ('kicker', 80, 100, 300, 40, 1.0, 3.0)]})()
+    assert compose.overlaps(comp) == [('mark', 'kicker')]
+    # the same two, but never on screen together, are not a collision
+    comp2 = type('C', (), {'boxes': [('mark', 84, 88, 79, 50, 0.0, 1e9),
+                                     ('kicker', 80, 100, 300, 40, 0.0, 0.0)]})()
+    assert compose.overlaps(comp2) == []
