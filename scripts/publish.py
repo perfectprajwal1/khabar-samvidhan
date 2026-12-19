@@ -18,6 +18,7 @@ It refuses, with one line, when:
 Nothing is sent until every one of those passes.
 """
 import argparse
+import datetime
 import json
 import os
 import sys
@@ -28,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from pipeline import script as script_mod, story as story_mod  # noqa: E402
+import chain  # noqa: E402  (scripts/chain.py: the slots and the hold rules)
 
 # The news reels' channels, from khabar-brain-open/assets/auto_post.json on 2026-12-18.
 PLATFORMS = ['tiktok', 'youtube', 'facebook']
@@ -85,7 +87,7 @@ def ledger():
     return json.loads(LEDGER.read_text(encoding='utf-8')) if LEDGER.is_file() else {'posts': []}
 
 
-def post_input(service, channel_id, caption, url, title=''):
+def post_input(service, channel_id, caption, url, title='', due_at=None):
     """One createPost payload for one channel.
 
     Buffer keys metadata by the channel's own service and refuses any other key
@@ -101,15 +103,19 @@ def post_input(service, channel_id, caption, url, title=''):
                            'isAiGenerated': AI_LABEL}
     elif service == 'facebook':
         meta['facebook'] = {'type': 'reel'}
+    # pk via main 2026-12-19: Buffer takes the reel with a scheduled time rather than posting
+    # the moment it is handed over, so reels land at sane hours instead of all at once.
     inp = {'text': caption, 'channelId': channel_id, 'schedulingType': 'automatic',
-           'mode': 'shareNow', 'aiAssisted': AI_LABEL,
+           'mode': 'customScheduled' if due_at else 'shareNow', 'aiAssisted': AI_LABEL,
            'assets': [{'video': {'url': url}}]}
+    if due_at:
+        inp['dueAt'] = due_at
     if meta:
         inp['metadata'] = meta
     return inp
 
 
-def record(number, posted=(), unknown=()):
+def record(number, posted=(), unknown=(), due=None):
     """Write the ledger straight after each service, so a crash cannot re-post.
 
     main 2026-12-19 (GLM audit): the row used to be written once after the whole loop. A
@@ -123,8 +129,10 @@ def record(number, posted=(), unknown=()):
         if row.get('article') == number:
             break
     else:
-        row = {'article': number, 'posted': [], 'unknown': []}
+        row = {'article': number, 'posted': [], 'unknown': [], 'due': []}
         rows.append(row)
+    if due:
+        row['due'] = sorted(set(row.get('due') or []) | {due})
     row['posted'] = sorted(set(row.get('posted') or []) | set(posted))
     row['unknown'] = sorted(set(row.get('unknown') or []) | set(unknown))
     row['unknown'] = [u for u in row['unknown'] if u not in row['posted']]
@@ -139,6 +147,8 @@ def main(argv=None):
     ap.add_argument('story_dir')
     ap.add_argument('reel')
     ap.add_argument('--dry', action='store_true')
+    ap.add_argument('--now', action='store_true',
+                    help='post immediately instead of into the next free slot')
     args = ap.parse_args(argv)
 
     story = story_mod.load(Path(args.story_dir) / 'story.json')
@@ -184,6 +194,11 @@ def main(argv=None):
 
     caption = str(story.get('caption') or '')
     url = HOST_BASE.rstrip('/') + '/' + reel.name
+    due = None if args.now else chain.next_slot().astimezone(datetime.timezone.utc) \
+        .strftime('%Y-%m-%dT%H:%M:%SZ')
+    if due:
+        print('scheduled for %s (%s Nepal time)'
+              % (due, chain.next_slot().strftime('%Y-%m-%d %H:%M')))
     if args.dry:
         print('would post article %s to %s as "%s"' % (number, ', '.join(s for s, _, _ in live),
                                                       caption[:60]))
@@ -192,7 +207,8 @@ def main(argv=None):
     posted = []
     failed = []
     for service, channel_id, name in live:
-        inp = post_input(service, channel_id, caption, url, str(story.get('title') or ''))
+        inp = post_input(service, channel_id, caption, url, str(story.get('title') or ''),
+                         due_at=due)
         try:
             answer = gql(key, MUTATION, {'input': inp})
             result = (answer.get('data') or {}).get('createPost') or {}
@@ -215,7 +231,7 @@ def main(argv=None):
                 except Exception as exc:        # noqa: BLE001 - the read-back is a nicety
                     print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
                 posted.append((service, name, post['id'], status))
-                record(number, [service])          # straight away, before the next service
+                record(number, [service], due=due)   # straight away, before the next service
                 print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
             else:
                 why = str(result.get('message') or answer.get('errors') or 'no post in the answer')

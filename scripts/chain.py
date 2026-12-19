@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""The chain: when to start the next reel, when to hold, and which slot it posts into.
+
+pk via main 2026-12-19: the chain runs continuously, not on two fixed slots. A run that
+finishes successfully starts the next one itself, so the next reel begins the moment the
+previous one ends; Kaggle is the slow part and the chain must not sit idle. One cron stays
+behind it as a watchdog, and it is not the normal way a run starts.
+
+The two ways this shape goes wrong, and the rules that stop them:
+
+* an unbounded chain eating articles and GPU hours while something downstream is broken:
+  a run that fails does not dispatch the next one. Nothing else needs to be said; the
+  watchdog restarts the chain only when it is actually idle.
+* building reels it cannot post: the day has SLOTS_PER_DAY posting slots. A finished reel is
+  scheduled into the next free slot, and once QUEUE_CAP reels are waiting for a slot the
+  chain stops starting new ones. It restarts by itself when a slot frees, because the
+  watchdog sees an idle chain and the queue is below the cap again.
+
+    python3 scripts/chain.py next-slot      # the slot the next finished reel posts into
+    python3 scripts/chain.py should-start   # 0 to dispatch the next run, 1 to hold
+    python3 scripts/chain.py watchdog       # 0 if a run should start now, 1 to stay quiet
+"""
+import argparse
+import datetime
+import json
+import os
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+LEDGER = ROOT / 'assets' / 'posted.json'
+NPT = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
+SLOT_HOURS = (8, 19)          # 8 AM and 7 PM Nepal time, pk's own slots
+SLOTS_PER_DAY = len(SLOT_HOURS)
+QUEUE_HORIZON = datetime.timedelta(hours=26)   # build only while a slot is within this
+
+
+def ledger():
+    if not LEDGER.is_file():
+        return {'posts': []}
+    return json.loads(LEDGER.read_text(encoding='utf-8'))
+
+
+def _when(value):
+    if not value:
+        return None
+    text = str(value).strip()
+    if text.endswith('Z'):          # 3.10's fromisoformat does not take Z; the runner's does
+        text = text[:-1] + '+00:00'
+    try:
+        at = datetime.datetime.fromisoformat(text)
+    except ValueError:
+        return None
+    return at if at.tzinfo else at.replace(tzinfo=datetime.timezone.utc)
+
+
+def taken_slots(data):
+    """Every slot already spoken for: a scheduled post, or one that went out."""
+    out = []
+    for row in data.get('posts') or []:
+        for due in row.get('due') or []:
+            at = _when(due)
+            if at:
+                out.append(at)
+    return out
+
+
+def next_slot(now=None):
+    """The first slot that is free, counting from now. Never in the past."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    taken = {at.astimezone(NPT).strftime('%Y-%m-%d %H') for at in taken_slots(ledger())}
+    day = now.astimezone(NPT).date()
+    for _ in range(30):
+        for hour in SLOT_HOURS:
+            at = datetime.datetime.combine(day, datetime.time(hour, 0), tzinfo=NPT)
+            if at <= now:
+                continue
+            if at.strftime('%Y-%m-%d %H') in taken:
+                continue
+            return at
+        day = day + datetime.timedelta(days=1)
+    raise SystemExit('CHAIN STOPPED: no free posting slot in the next 30 days.')
+
+
+def queue_depth(now=None):
+    """How many posting slots ahead the chain is already committed to.
+
+    pk via main 2026-12-19: the day has two slots, and a reel that cannot post today waits for
+    tomorrow rather than being dropped. The stop is on how far ahead that queue reaches: while
+    a slot is free within QUEUE_HORIZON the chain builds, and when the queue reaches past it
+    the chain holds, so a broken or slow posting side cannot burn articles and GPU hours.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    return len([at for at in taken_slots(ledger()) if at > now])
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='The chain\'s start and hold rules.')
+    ap.add_argument('what', choices=('next-slot', 'should-start', 'watchdog', 'waiting'))
+    args = ap.parse_args(argv)
+
+    if args.what == 'next-slot':
+        at = next_slot()
+        print(at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'))
+        return 0
+    if args.what == 'waiting':
+        print(queue_depth())
+        return 0
+    if args.what == 'should-start':
+        now = datetime.datetime.now(datetime.timezone.utc)
+        at = next_slot(now)
+        if at - now > QUEUE_HORIZON:
+            print('CHAIN HOLDING: the next free slot is %s (%s Nepal), more than %d hours away, so '
+                  'the reels already built cannot post soon enough. No new reel is built until '
+                  'one goes out.' % (at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
+                                     at.strftime('%Y-%m-%d %H:%M'), QUEUE_HORIZON.total_seconds() / 3600))
+            return 1
+        print('chain may start: next slot %s' % at.strftime('%Y-%m-%d %H:%M %Z'))
+        return 0
+    if args.what == 'watchdog':
+        # The watchdog is not the normal start. It looks at whether the chain is idle: a run in
+        # progress means quiet, and a recent success means the next run was already dispatched.
+        last = os.environ.get('LAST_RUN_STATUS', '')
+        when = _when(os.environ.get('LAST_RUN_AT', ''))
+        now = datetime.datetime.now(datetime.timezone.utc)
+        if last in ('in_progress', 'queued'):
+            print('watchdog: a run is %s, staying quiet' % last)
+            return 1
+        if last == 'success' and when and (now - when) < datetime.timedelta(minutes=90):
+            print('watchdog: the last run succeeded %d min ago and dispatched the next one'
+                  % int((now - when).total_seconds() / 60))
+            return 1
+        at = next_slot(now)
+        if at - now > QUEUE_HORIZON:
+            print('watchdog: the next free slot is more than %d hours away, staying quiet'
+                  % (QUEUE_HORIZON.total_seconds() / 3600))
+            return 1
+        print('watchdog: the chain is idle (last run %s), starting it' % (last or 'unknown'))
+        return 0
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())
