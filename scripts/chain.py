@@ -12,9 +12,9 @@ The two ways this shape goes wrong, and the rules that stop them:
   a run that fails does not dispatch the next one. Nothing else needs to be said; the
   watchdog restarts the chain only when it is actually idle.
 * building reels it cannot post: the day has SLOTS_PER_DAY posting slots. A finished reel is
-  scheduled into the next free slot, and once QUEUE_CAP reels are waiting for a slot the
-  chain stops starting new ones. It restarts by itself when a slot frees, because the
-  watchdog sees an idle chain and the queue is below the cap again.
+  scheduled into the next free slot, and once QUEUE_HORIZON reels are waiting for a slot
+  the chain stops starting new ones. It restarts by itself when a slot frees, because the
+  watchdog sees an idle chain and the queue is below the horizon again.
 
     python3 scripts/chain.py next-slot      # the slot the next finished reel posts into
     python3 scripts/chain.py should-start   # 0 to dispatch the next run, 1 to hold

@@ -45,10 +45,6 @@ jobs:
   reel:
     runs-on: ubuntu-24.04
     timeout-minutes: 150
-    env:
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
-      BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,8 +55,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          LAST=$(gh run list --workflow auto-reel.yml --limit 2 --json status,conclusion,createdAt \
-            --jq '.[1] // .[0] // {}')
+          # main 2026-12-19: .[1] could be this very run, and then the watchdog reads itself
+          # as "not idle" and stays quiet, turning a two-hour watchdog into four.
+          LAST=$(gh run list --workflow auto-reel.yml --limit 5 \
+            --json databaseId,status,conclusion,createdAt \
+            --jq --arg me "$GITHUB_RUN_ID" '[.[] | select((.databaseId|tostring) != $me)] | .[0] // {}')
           echo "previous run: $LAST"
           export LAST_RUN_STATUS=$(echo "$LAST" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("status") or d.get("conclusion") or "")')
           export LAST_RUN_AT=$(echo "$LAST" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("createdAt") or "")')
@@ -89,12 +88,39 @@ jobs:
           print('slug=dhara%s' % a['number'].translate(str.maketrans('०१२३४५६७८९', '0123456789')))
           PY
 
+      - name: 1b. Push the claim now
+        # main 2026-12-19: the claim lived on the runner's disk until step 8, which runs
+        # after every check. A run that failed anywhere left no claim, so the next run
+        # picked the same article again, every two hours, for as long as it kept failing.
+        run: |
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add articles.json
+          git diff --cached --quiet && exit 0
+          git commit -m "reel: claim article ${{ steps.pick.outputs.number }}"
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
+
+      - name: 1c. Release the claim if this run fails
+        if: failure()
+        run: |
+          python3 scripts/pick_article.py --release "${{ steps.pick.outputs.number }}" || true
+          git add articles.json || true
+          git diff --cached --quiet && exit 0
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git commit -m "reel: release the claim on article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
+
       - name: 2. Write the script, at the class 6 standard
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           python3 scripts/write_script.py "stories/${{ steps.pick.outputs.slug }}" \
             --article-file art.json
 
       - name: 3. Voice it, one request
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/voice.py "stories/${{ steps.pick.outputs.slug }}"
 
       - name: 3b. Word times for the take
@@ -120,6 +146,8 @@ jobs:
         run: python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png
 
       - name: 5. Join the presenter face on Kaggle (one session at a time)
+        env:
+          KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
           python3 scripts/kaggle_push_bearer.py wait assets/face/presenter_face.png \
             "stories/${{ steps.pick.outputs.slug }}/voice.ogg" \
@@ -136,14 +164,17 @@ jobs:
           python3 scripts/check_reel.py "stories/${{ steps.pick.outputs.slug }}" \
             "out/${{ steps.pick.outputs.slug }}/reel.mp4"
 
-      - name: 8. Mark the article used, and keep the story
+      - name: 8. Keep the story
+        # main 2026-12-19: --mark used to run here, before hosting and publishing.
+        # A hosting or Buffer failure then burned the article with nothing posted.
+        # The story is committed now; the article is marked used in step 9c.
         run: |
-          python3 scripts/pick_article.py --mark "${{ steps.pick.outputs.number }}"
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
-          git add articles.json "stories/${{ steps.pick.outputs.slug }}"
-          git commit -m "reel: article ${{ steps.pick.outputs.number }}" || true
-          git push origin main || true
+          git add "stories/${{ steps.pick.outputs.slug }}"
+          git diff --cached --quiet && exit 0
+          git commit -m "reel: story ${{ steps.pick.outputs.slug }}"
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: 8b. Host the reel where Buffer can fetch it
         # Hosting is not publishing: the mp4 and its URL exist so a person can watch the reel
@@ -172,14 +203,27 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add assets/covered.json site/index.html
           git commit -m "page: article ${{ steps.pick.outputs.number }}" || true
-          git push origin main || true
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: 9. Publish, only when it is armed
         if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
           python3 scripts/publish.py "stories/${{ steps.pick.outputs.slug }}" \
             "out/${{ steps.pick.outputs.slug }}/reel.mp4" \
             --url "${{ steps.host.outputs.url }}"
+
+      - name: 9c. Mark the article used, now that the post exists
+        if: success()
+        run: |
+          python3 scripts/pick_article.py --mark "${{ steps.pick.outputs.number }}"
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add articles.json
+          git diff --cached --quiet && exit 0
+          git commit -m "reel: article ${{ steps.pick.outputs.number }} used"
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: 9b. Record what was scheduled, and push it
         # The ledger says which slot is taken, so the next run does not reuse it, and
@@ -191,7 +235,7 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           git add assets/posted.json scheduled
           git commit -m "scheduled: article ${{ steps.pick.outputs.number }}" || true
-          git push origin main || true
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
           echo "### Scheduled, not yet live" >> "$GITHUB_STEP_SUMMARY"
           for f in scheduled/*.json; do
             python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print("- article %s, %s" % (d["article"], d["url"])); print("- posts at %s Nepal time (%s)" % (d["due_npt"], d["due_utc"])); [print("  - %s %s id %s" % (p["service"], p["channel"], p["id"])) for p in d["posts"]]; print("- pull: %s" % d["pull"])' "$f" >> "$GITHUB_STEP_SUMMARY"

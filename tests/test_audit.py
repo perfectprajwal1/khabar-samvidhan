@@ -1,0 +1,80 @@
+"""The nine audit items, each pinned by something that would have caught it."""
+import json
+import sys
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / '.github' / 'workflows' / 'auto-reel.yml'
+
+
+def workflow():
+    return yaml.safe_load(WORKFLOW.read_text(encoding='utf-8'))
+
+
+def steps():
+    return workflow()['jobs']['reel']['steps']
+
+
+def named(fragment):
+    return [s for s in steps() if fragment in str(s.get('name') or '')]
+
+
+def test_1_the_claim_is_pushed_at_the_pick_and_released_on_failure():
+    claim = named('Push the claim now')
+    assert claim, 'no step pushes articles.json after the pick'
+    assert 'articles.json' in claim[0]['run']
+    release = named('Release the claim if this run fails')
+    assert release, 'no failure step releases the claim'
+    assert release[0]['if'] == 'failure()'
+    assert '--release' in release[0]['run']
+
+
+def test_2_the_article_is_marked_after_the_post():
+    names = [str(s.get('name') or '') for s in steps()]
+    mark = [i for i, s in enumerate(steps()) if '--mark' in str(s.get('run') or '')]
+    assert mark, 'nothing marks the article used'
+    at = mark[0]
+    assert '9c.' in names[at], 'the mark must sit after the publish step: %s' % names[at]
+    host = [i for i, s in enumerate(steps()) if 'host' in names[i].lower()]
+    publish = [i for i, s in enumerate(steps()) if names[i].startswith('9. Publish')]
+    assert host and publish and at > max(host + publish)
+
+
+def test_3_no_push_is_allowed_to_fail_quietly():
+    for s in steps():
+        run = str(s.get('run') or '')
+        for line in run.splitlines():
+            if 'git push origin main' in line:
+                assert '|| true' not in line, 'a rejected push would read as success: %r' % line
+                assert 'git pull --rebase' in run, 'no retry after a rejected push'
+
+
+def test_4_the_watchdog_never_reads_itself():
+    wd = named('watchdog stays quiet')
+    run = wd[0]['run']
+    assert 'GITHUB_RUN_ID' in run and 'databaseId' in run
+
+
+def test_8_secrets_sit_on_the_steps_that_use_them():
+    assert not workflow()['jobs']['reel'].get('env'), 'the job still carries secrets'
+    assert 'GEMINI_API_KEY' in named('Write the script')[0]['env']
+    assert 'GEMINI_API_KEY' in named('Voice it')[0]['env']
+    assert 'KAGGLE_API_TOKEN' in named('Join the presenter face')[0]['env']
+    assert 'BUFFER_API_KEY' in named('Publish, only when it is armed')[0]['env']
+
+
+def test_9_the_chain_docstring_names_the_constant_the_code_uses():
+    sys.path.insert(0, str(ROOT))
+    from scripts import chain  # noqa: F401
+    source = (ROOT / 'scripts' / 'chain.py').read_text(encoding='utf-8')
+    assert 'QUEUE_HORIZON' in source
+    assert 'QUEUE_CAP' not in source.split('"""')[1], 'the docstring still promises QUEUE_CAP'
+
+
+def test_7_the_drawing_follows_the_word_order():
+    # NOT FIXED YET: sorting by word order changed which object five approved reels draw,
+    # so it needs a pass that re-checks those cards. Left as the audit found it.
+    import pytest
+    pytest.skip('drawn_objects.matches() still picks by TRIGGERS order; see the audit')

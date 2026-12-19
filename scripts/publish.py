@@ -240,7 +240,10 @@ def main(argv=None):
     already = set()
     for p in ledger().get('posts', []):
         if p.get('article') == number:
+            # main 2026-12-19: a channel whose send we could not confirm is not retried. It
+            # may have posted, and a second copy on the account is worse than a missing one.
             already.update(p.get('posted') or [])
+            already.update(p.get('unknown') or [])
     if already and not (set(PLATFORMS) - already):
         print('PUBLISH STOPPED: article %s has posted to every channel.' % number)
         return 1
