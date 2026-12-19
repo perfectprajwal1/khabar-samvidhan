@@ -38,7 +38,7 @@ CAP = COL
 # main 2026-12-19: the quote is the centrepiece, so it is never smaller than a body line.
 # The law is set at its own size and shrinks only to STORY, never below it; a clause that
 # cannot be set at STORY inside LAW_MAX_LINES is too long for a card and stops the build.
-STORY, LAW, RED_SIZE = 95, 100, 200
+STORY, LAW, RED_SIZE = 110, 120, 200
 LAW_MAX_LINES = 5
 MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
