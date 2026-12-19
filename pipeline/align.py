@@ -39,6 +39,8 @@ import subprocess
 import sys
 import wave
 
+from pathlib import Path
+
 import numpy as np
 
 from . import ctc as ctc_model
@@ -355,6 +357,86 @@ class Aligned:
                 'cards': self.cards}
 
 
+def _norm_word(text):
+    """A word as it is compared: no punctuation, no danda, no case."""
+    t = str(text or '').strip()
+    while t and t[-1] in '।॥,.!?"\u2019\u201d\u2018\u201c\u00ab\u00bb:;':
+        t = t[:-1]
+    while t and t[0] in '"\u2019\u201d\u2018\u201c\u00ab\u00bb(\'':
+        t = t[1:]
+    return t
+
+
+def heard_words(story):
+    """The take's own word times, when a transcriber has written them beside the story.
+
+    scripts/hear.py writes heard.json with [{'w', 'start', 'end'}, ...] from the take. Word
+    times are what the card boundaries actually need: an energy valley says where somebody
+    stopped, a word time says where the word is. The story's words and the heard words are
+    the same words in the same order, so they are matched in order and a word the transcriber
+    dropped takes the time between its neighbours.
+    """
+    import difflib
+    import json
+    import os
+    voice = Path(story['voice'])
+    path = voice.with_name('heard.json')
+    if not path.is_file():
+        return None
+    try:
+        heard = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    heard = [h for h in heard if str(h.get('w') or '').strip()]
+    if not heard:
+        return None
+    want = []
+    for ci, card in enumerate(story['cards']):
+        for ui, unit in enumerate(spoken_units(card)):
+            for w in align_text(unit['text']).split():
+                want.append(_norm_word(w))
+    have = [_norm_word(h['w']) for h in heard]
+    times = {}
+    sm = difflib.SequenceMatcher(a=want, b=have, autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == 'equal':
+            for k in range(i2 - i1):
+                times[i1 + k] = (float(heard[j1 + k]['start']), float(heard[j1 + k]['end']))
+        elif tag == 'replace':
+            n_want, n_have = i2 - i1, j2 - j1
+            if not n_have:
+                continue
+            for k in range(n_want):
+                h = heard[j1 + min(k, n_have - 1)]
+                times[i1 + k] = (float(h['start']), float(h['end']))
+    if len(times) < max(1, int(0.6 * len(want))):
+        return None
+    starts, ends = [], []
+    for i in range(len(want)):
+        if i in times:
+            starts.append(times[i][0])
+            ends.append(times[i][1])
+        else:
+            # between the nearest known neighbours
+            prev = max((j for j in times if j < i), default=None)
+            nxt = min((j for j in times if j > i), default=None)
+            if prev is None and nxt is None:
+                return None
+            if prev is None:
+                starts.append(times[nxt][0])
+                ends.append(times[nxt][0])
+            elif nxt is None:
+                starts.append(times[prev][1])
+                ends.append(times[prev][1])
+            else:
+                span = times[nxt][0] - times[prev][1]
+                share = (i - prev) / float(nxt - prev)
+                t = times[prev][1] + span * share
+                starts.append(t)
+                ends.append(t)
+    return starts, ends
+
+
 def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     """Fit the story's words to its voice. Returns an Aligned.
 
@@ -383,6 +465,16 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     base = _build(story, words, starts, ends, isl, T, 'rate')
     windows = [(c['speech_start'], c['speech_end']) for c in base.cards]
     method, note = 'rate', None
+
+    # main 2026-12-19: the take's own word times come first. They are the only thing that says
+    # where a card ends inside a phrase the voice runs through without pausing, which is how a
+    # 42 s take with a long quote after it put the last card on the silence.
+    heard = heard_words(story)
+    if heard is not None:
+        starts, ends = heard
+        source = np.array(['whisper'] * len(words), dtype=object)
+        return _build(story, words, starts, ends, isl, T, 'whisper', None, None, source)
+
     model = (model_path or ctc_model.find_model()) if use_ctc else None
     if model:
         try:

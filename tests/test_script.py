@@ -353,3 +353,48 @@ def test_the_take_loses_its_tail_of_silence(tmp_path):
                                  capture_output=True, text=True).stdout)
     assert before - after > 4.0, (before, after)
     assert after > 0.9, after
+
+
+def test_word_times_beside_the_take_are_used_in_order(tmp_path):
+    """The take's own word times are what card boundaries need. A word the transcriber dropped
+    takes the time between its neighbours, and the order never changes."""
+    import json as _json
+    from pipeline import align
+
+    (tmp_path / 'voice.ogg').write_bytes(b'')
+    story = {'voice': str(tmp_path / 'voice.ogg'),
+             'cards': [
+                 {'type': 'phrase', 'beats': [{'text': 'साथीसँग चिया पसलमा सँगै बस्न पाइएन?', 'at': 0.1}]},
+                 {'type': 'phrase', 'beats': [{'text': 'एउटै ग्लासमा पानी पिउन रोकियो?', 'at': 2.0}]},
+             ]}
+    heard = [
+        {'w': 'साथीसँग', 'start': 0.20, 'end': 0.62},
+        {'w': 'चिया', 'start': 0.66, 'end': 0.95},
+        {'w': 'पसलमा', 'start': 0.99, 'end': 1.38},
+        {'w': 'सँगै', 'start': 1.42, 'end': 1.70},
+        {'w': 'बस्न', 'start': 1.74, 'end': 2.02},
+        {'w': 'पाइएन', 'start': 2.06, 'end': 2.50},
+        # "एउटै" is missing from the transcript on purpose
+        {'w': 'ग्लासमा', 'start': 2.70, 'end': 3.10},
+        {'w': 'पानी', 'start': 3.14, 'end': 3.44},
+        {'w': 'पिउन', 'start': 3.48, 'end': 3.80},
+        {'w': 'रोकियो', 'start': 3.84, 'end': 4.30},
+    ]
+    (tmp_path / 'heard.json').write_text(_json.dumps(heard, ensure_ascii=False), encoding='utf-8')
+    got = align.heard_words(story)
+    assert got is not None
+    starts, ends = got
+    assert len(starts) == 11, starts          # six words then five, the dropped one included
+    assert starts == sorted(starts) and ends == sorted(ends)
+    assert abs(starts[0] - 0.20) < 1e-6
+    assert abs(ends[-1] - 4.30) < 1e-6
+    # the word with no transcript time sits between its neighbours
+    assert 2.50 <= starts[6] <= 2.70, starts[6]
+
+
+def test_no_word_times_means_the_aligner_keeps_its_own_path(tmp_path):
+    from pipeline import align
+    (tmp_path / 'voice.ogg').write_bytes(b'')
+    story = {'voice': str(tmp_path / 'voice.ogg'),
+             'cards': [{'type': 'phrase', 'beats': [{'text': 'एक दुई', 'at': 0.1}]}]}
+    assert align.heard_words(story) is None

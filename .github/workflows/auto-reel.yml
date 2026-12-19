@@ -70,6 +70,14 @@ jobs:
       - name: 3. Voice it, one request
         run: python3 scripts/voice.py "stories/${{ steps.pick.outputs.slug }}"
 
+      - name: 3b. Word times for the take
+        # The aligner fits the cards to the voice. Energy valleys say where somebody stopped,
+        # not where a word is, so the take's own word times are written here and used first.
+        # A failure here never fails the run: the aligner falls back to its rate path.
+        run: |
+          python3 -m pip install --user --break-system-packages faster-whisper
+          python3 scripts/hear.py "stories/${{ steps.pick.outputs.slug }}"
+
       - name: 4. Build the cards and the mix
         run: |
           python3 -m pipeline.build_reel "stories/${{ steps.pick.outputs.slug }}/story.json" \
