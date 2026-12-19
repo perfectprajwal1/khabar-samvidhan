@@ -586,3 +586,33 @@ def test_the_quote_card_is_exempt_from_the_written_check():
               'beats': [{'text': '"कुनै पनि व्यक्तिलाई भेदभाव गरिनेछैन ।"', 'at': 0.1}]}]
     probs = script.problems(_one(cards))
     assert not any(p.code == 'written' for p in probs), [p.message for p in probs]
+
+
+def test_a_hard_body_word_gets_explained_on_the_card_after_the_quote():
+    """pk via main 2026-12-19: any word a 12 year old would not say is explained, not only the
+    quote's hardest one, and two explanations fit on the same card."""
+    from pipeline import script
+
+    def phrase(text, a, b):
+        return {'type': 'phrase', 'in': a, 'out': b, 'beats': [{'text': text, 'at': a + 0.1}]}
+
+    cards = [
+        phrase('साथीसँग चिया पसलमा बस्न पाइएन?', 0.0, 2.0),
+        {'type': 'law', 'in': 2.0, 'out': 4.0, 'kicker': 'धारा २४(१)',
+         'beats': [{'text': '"कुनै पनि व्यक्तिलाई भेदभाव गरिने छैन ।"', 'at': 2.1}]},
+        phrase('उत्पत्ति भनेको जन्मिएको ठाउँ हो।', 4.0, 6.0),
+        phrase('हामी सबै मिलेर बस्नुपर्छ।', 6.0, 8.0),
+    ]
+    probs = script.problems(_one(cards))
+    assert not any(p.code == 'explain' for p in probs), [p.message for p in probs]
+
+    # now a card that uses a hard word the explanation does not cover
+    cards[3] = phrase('यो हाम्रो आवासको अधिकार हो।', 6.0, 8.0)
+    probs = script.problems(_one(cards))
+    assert any(p.code == 'explain' and 'आवास' in p.message for p in probs), \
+        [p.message for p in probs]
+
+    # and both words explained on the one card is enough
+    cards[2] = phrase('उत्पत्ति भनेको जन्मिएको ठाउँ हो, आवास भनेको बस्ने घर हो।', 4.0, 6.0)
+    probs = script.problems(_one(cards))
+    assert not any(p.code == 'explain' for p in probs), [p.message for p in probs]

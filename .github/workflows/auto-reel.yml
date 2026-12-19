@@ -95,10 +95,11 @@ jobs:
         # not where a word is, so the take's own word times are written here and used first.
         # A failure here never fails the run: the aligner falls back to its rate path.
         run: |
-          # huggingface-hub 2.x calls open() with an argument ctranslate2 4.9 does not take,
-          # so the transcriber died with a TypeError on every run and the aligner fell
-          # back to its rate path. Pin the 0.x line the model loader expects.
-          python3 -m pip install --user --break-system-packages "huggingface-hub==0.28.1" faster-whisper
+          # The transcriber died on every run with "open() got an unexpected keyword argument
+          # 'metadata_errors'": huggingface-hub 0.28 calls fsspec.open with that argument and
+          # the 2026 fsspec release dropped it. Both are pinned to the pair that works together.
+          python3 -m pip install --user --break-system-packages \
+            "huggingface-hub==0.28.1" "fsspec==2024.6.1" faster-whisper
           python3 scripts/hear.py "stories/${{ steps.pick.outputs.slug }}"
 
       - name: 4. Build the cards and the mix

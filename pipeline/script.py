@@ -35,6 +35,15 @@ QUOTE_TYPES = ('law',)
 # something a child can picture, in the shape "X भनेको ...".
 DEFINITION_MARKERS = ('भनेको', 'मतलब')
 
+# pk via main 2026-12-19: a word a 12 year old would not say gets explained on the card after
+# the quote, in the same "X भनेको ..." shape. This is the body vocabulary that needs it: the
+# words an article brings with it that a child does not use at the tea shop. The quote card is
+# not counted; the article explains itself there.
+HARD_WORDS = (
+    'छुवाछूत', 'भेदभाव', 'उत्पत्ति', 'आवास', 'उपयुक्त', 'निवारक', 'नजरबन्द',
+    'समुदाय', 'व्यवसाय', 'शारीरिक', 'जातीय', 'समानता', 'स्वतन्त्रता', 'गोपनीयता',
+)
+
 # The legal vocabulary the narration may not use, and the word it says instead. The
 # quote card is exempt from all of it: that card is the article, word for word.
 BANNED = (
@@ -214,6 +223,24 @@ def problems(story):
                 'explain', law_at,
                 'no card after the quote says what its hardest word means; one of them has to '
                 'say it in the shape "X भनेको ..." (for example "उपयुक्त भनेको बस्न लायक घर हो")'))
+        else:
+            # every hard word in the script gets its meaning on that card, not only the quote's
+            body = ' '.join(card_text(c) for c in cards if c.get('type') not in QUOTE_TYPES)
+            explained = ' '.join(after)
+            missing = []
+            for word in HARD_WORDS:
+                if not _word(word).search(body):
+                    continue
+                said = re.compile(re.escape(word) + r'[^।]{0,24}(भनेको|मतलब)')
+                if not said.search(explained):
+                    missing.append(word)
+            if missing:
+                found.append(Problem(
+                    'explain', law_at,
+                    'the script uses %s and the card after the quote does not say what %s: a '
+                    'word a 12 year old would not say has to be explained in the shape '
+                    '"X भनेको ..." on that one card (two explanations fit on the same card).'
+                    % (', '.join(missing), 'it means' if len(missing) == 1 else 'they mean')))
 
     # written Nepali: a stop, not a swap. The card has to be written again in words a person
     # says out loud, and this check says so instead of quietly rewriting law-flavoured prose.
