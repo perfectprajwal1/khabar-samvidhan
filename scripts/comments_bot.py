@@ -281,9 +281,13 @@ def probe_instagram(token):
         if media:
             mid = media[0].get('id')
             for fields in ('id,text,from,timestamp,username',
-                           'id,text,timestamp,username'):
+                           'id,text,timestamp,username', 'id,comments.limit(5){id,text,username}'):
                 try:
-                    got = api('GET', '%s/comments' % mid, {'fields': fields, 'limit': 10}, token)
+                    if 'comments.' in fields:
+                        got = api('GET', mid, {'fields': fields}, token)
+                    else:
+                        got = api('GET', '%s/comments' % mid, {'fields': fields, 'limit': 50},
+                                  token)
                     log('PROBE comments on %s (%s) -> %s'
                         % (mid, fields, json.dumps(got, ensure_ascii=False)[:600]))
                 except ApiError as e:
