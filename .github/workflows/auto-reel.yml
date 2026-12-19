@@ -133,6 +133,14 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/voice.py "stories/${{ steps.pick.outputs.slug }}"
 
+      - name: 3a. Every card boundary gets a real pause
+        # main 2026-12-19: the धारा २३ take read its last two cards as one breath (80 ms
+        # between them), the aligner split that dip and the independent detector merged it, and
+        # the sync gate refused the build at 470 ms and 280 ms. This widens the short dips the
+        # take already has to 450 ms, so both methods agree on the edge. It only inserts
+        # silence inside silence: a boundary with no dip is left alone and reported.
+        run: python3 -m pipeline.pauses "stories/${{ steps.pick.outputs.slug }}"
+
       - name: 3b. Word times for the take
         # The aligner fits the cards to the voice. Energy valleys say where somebody stopped,
         # not where a word is, so the take's own word times are written here and used first.

@@ -1,0 +1,136 @@
+# -*- coding: utf-8 -*-
+"""Give every card boundary in the take a pause a listener (and a detector) can hear.
+
+main 2026-12-19: the धारा २३ build was refused by the sync gate - "card 8 (phrase) end is
+470 ms from the nearest speech edge (limit 120 ms); card 9 (phrase) start is 280 ms from the
+nearest speech edge" - and the take was the thing that was wrong. The voice read the last two
+cards as one breath: 80 ms between them. The aligner splits an island at a valley that short
+(MIN_PAUSE is 60 ms), so it put the card edge in that dip, while the independent detector
+merges an 80 ms dip into one island, so it saw no edge there at all. Two honest methods
+disagreeing about a boundary that is not really a pause.
+
+The fix is not a looser limit. A card change wants a real break, so this module widens the
+short dips the take already has, at the card boundaries, to TARGET seconds of silence. It only
+ever inserts silence inside a dip that is already silence: a boundary with no dip at all is left
+alone and reported, because splicing silence into a spoken syllable would cut a word.
+
+    python3 -m pipeline.pauses stories/dhara23            # widen in place, keep the original
+    python3 -m pipeline.pauses stories/dhara23 --dry      # say what it would do
+"""
+import argparse
+import shutil
+import subprocess
+import sys
+import wave
+from pathlib import Path
+
+import numpy as np
+
+from pipeline import story as story_mod
+
+SR = 16000             # the rate the aligner decodes at; a take is resampled to it
+TARGET = 0.45          # what a card boundary should sound like: a beat, not a breath
+MIN_DIP = 0.03         # shorter than this is not a dip at all, it is a coincidence of levels
+MAX_ADD = 1.0          # never splice in more than this at one boundary
+
+
+def _read(path):
+    """Decode anything ffmpeg reads into a WAV we can edit, and return its samples."""
+    tmp = Path(str(path) + '.decoded.wav')
+    subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', str(path),
+                    '-c:a', 'pcm_s16le', str(tmp)], check=True)
+    w = wave.open(str(tmp), 'rb')
+    ch, sw, sr, n = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
+    raw = w.readframes(n)
+    w.close()
+    if sw != 2:
+        raise SystemExit('%s is not 16-bit audio' % path)
+    x = np.frombuffer(raw, dtype=np.int16)
+    if ch > 1:
+        x = x.reshape(-1, ch)
+    tmp.unlink()
+    return x, ch, sr
+
+
+def _write(path, x, ch, sr):
+    w = wave.open(str(path), 'wb')
+    w.setnchannels(ch)
+    w.setsampwidth(2)
+    w.setframerate(sr)
+    w.writeframes(x.astype(np.int16).tobytes())
+    w.close()
+
+
+def boundaries(story):
+    """Every card boundary the aligner placed, as (index, start, end) of the silence gap."""
+    from pipeline import align as align_mod   # imported here so the module loads on its own
+    aligned = align_mod.align(story)
+    cards = aligned.cards
+    out = []
+    for i in range(len(cards) - 1):
+        end = float(cards[i].get('speech_end') or cards[i].get('end') or 0.0)
+        start = float(cards[i + 1].get('speech_start') or cards[i + 1].get('start') or 0.0)
+        if start <= 0 or end <= 0:
+            continue
+        out.append((i + 1, end, start))
+    return out
+
+
+def widen(story_path, target=TARGET, dry=False):
+    story_path = Path(story_path)
+    story = story_mod.load(story_path / 'story.json')
+    voice = story_path / story.get('voice', 'voice.ogg')
+    gaps = boundaries(story)
+    x, ch, sr = _read(voice)
+    plan, skipped = [], []
+    for number, end, start in gaps:
+        gap = start - end
+        if gap >= target:
+            continue
+        if gap < MIN_DIP:
+            skipped.append((number, gap))
+            continue
+        add = min(target - gap, MAX_ADD)
+        plan.append((number, end, start, gap, add))
+    print('%s: %d card boundaries, %d to widen, %d with no dip to widen'
+          % (story_path.name, len(gaps), len(plan), len(skipped)))
+    for number, end, start, gap, add in plan:
+        print('  card %d: %.3f s of silence -> %.3f s (insert %.3f s at %.3f s)'
+              % (number, gap, gap + add, add, (end + start) / 2))
+    for number, gap in skipped:
+        print('  card %d: %.3f s, no dip to open (the cards change over running speech)' % (number, gap))
+    if dry or not plan:
+        return plan, skipped
+    if not (story_path / 'voice.before-pauses.wav').exists():
+        shutil.copy(voice, story_path / 'voice.before-pauses.wav')
+    # last boundary first, so the earlier sample positions stay valid
+    for number, end, start, gap, add in sorted(plan, key=lambda p: p[1], reverse=True):
+        at = int(round(((end + start) / 2) * sr))
+        at = max(1, min(at, len(x) - 1))
+        n = int(round(add * sr))
+        silence = np.zeros(n, dtype=np.int16) if x.ndim == 1 else np.zeros((n, ch), dtype=np.int16)
+        x = np.concatenate([x[:at], silence, x[at:]])
+    tmp = voice.with_suffix('.pauses.wav')
+    _write(tmp, x, ch, sr)
+    # the take is written back as the format the pipeline reads, through ffmpeg, so the story's
+    # own voice file keeps its extension and codec
+    codec = ['-c:a', 'libvorbis', '-q:a', '4'] if voice.suffix.lower() == '.ogg' else []
+    subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', str(tmp),
+                    *codec, str(voice)], check=True)
+    tmp.unlink()
+    print('wrote %s (%d boundaries widened)' % (voice, len(plan)))
+    return plan, skipped
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description='Widen short dips at card boundaries in the take.')
+    ap.add_argument('story_dir')
+    ap.add_argument('--target', type=float, default=TARGET)
+    ap.add_argument('--dry', action='store_true')
+    args = ap.parse_args(argv)
+    widen(args.story_dir, target=args.target, dry=args.dry)
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
