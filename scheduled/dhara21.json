@@ -38,5 +38,10 @@
       "status": "scheduled"
     }
   ],
-  "pull": "python3 scripts/unpost.py --slug dhara21"
+  "pull": "python3 scripts/unpost.py --slug dhara21",
+  "pulled": [
+    "tiktok",
+    "facebook",
+    "youtube"
+  ]
 }

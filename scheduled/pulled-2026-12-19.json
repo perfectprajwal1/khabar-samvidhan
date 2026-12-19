@@ -1,0 +1,72 @@
+{
+  "note": "pk via main 2026-12-19: nothing goes out from his account until he says so. These six posts were pulled from Buffer with scripts/unpost.py --slug at 2026-12-19 18:30 NPT, before any of them went live. Re-create them with scripts/requeue.py --manifest scheduled/pulled-2026-12-19.json",
+  "pulled_at": "2026-12-19T12:45:00Z",
+  "posts": [
+    {
+      "slug": "dhara24",
+      "article": "२४",
+      "service": "youtube",
+      "channel": "Khabar Minute",
+      "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
+      "title": "धारा २४ - छुवाछूत तथा भेदभाव विरुद्धको हक",
+      "due": "2026-12-20T02:15:00Z",
+      "deleted_buffer_id": "6b2630e426775268ff344ad9"
+    },
+    {
+      "slug": "dhara24",
+      "article": "२४",
+      "service": "tiktok",
+      "channel": "khabarminute",
+      "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
+      "title": "धारा २४ - छुवाछूत तथा भेदभाव विरुद्धको हक",
+      "due": "2026-12-19T13:15:00Z",
+      "deleted_buffer_id": "6b2630bda35e6e409da97ecb"
+    },
+    {
+      "slug": "dhara24",
+      "article": "२४",
+      "service": "facebook",
+      "channel": "Khabar Minute",
+      "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50456605182.mp4",
+      "title": "धारा २४ - छुवाछूत तथा भेदभाव विरुद्धको हक",
+      "due": "2026-12-19T13:15:00Z",
+      "deleted_buffer_id": "6b2630be26775268ff34384c"
+    },
+    {
+      "slug": "dhara21",
+      "article": "२१",
+      "service": "tiktok",
+      "channel": "khabarminute",
+      "caption": "झगडा वा चोटपटक लाग्दा प्रहरीले खबर नदिए के गर्ने? आफ्नो अधिकारबारे थाहा पाउन यो भिडियो हेर्नुहोस्। धारा २१(१), नेपालको संविधान। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50472574688.mp4",
+      "title": "धारा २१ - अपराध पीडितको हकः",
+      "due": "2026-12-20T13:15:00Z",
+      "deleted_buffer_id": "6b265e7e26775268ff451f8f"
+    },
+    {
+      "slug": "dhara21",
+      "article": "२१",
+      "service": "facebook",
+      "channel": "Khabar Minute",
+      "caption": "झगडा वा चोटपटक लाग्दा प्रहरीले खबर नदिए के गर्ने? आफ्नो अधिकारबारे थाहा पाउन यो भिडियो हेर्नुहोस्। धारा २१(१), नेपालको संविधान। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50472574688.mp4",
+      "title": "धारा २१ - अपराध पीडितको हकः",
+      "due": "2026-12-20T13:15:00Z",
+      "deleted_buffer_id": "6b265e7f4d1fecd24aa3297d"
+    },
+    {
+      "slug": "dhara21",
+      "article": "२१",
+      "service": "youtube",
+      "channel": "Khabar Minute",
+      "caption": "झगडा वा चोटपटक लाग्दा प्रहरीले खबर नदिए के गर्ने? आफ्नो अधिकारबारे थाहा पाउन यो भिडियो हेर्नुहोस्। धारा २१(१), नेपालको संविधान। यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+      "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50472574688.mp4",
+      "title": "धारा २१ - अपराध पीडितको हकः",
+      "due": "2026-12-21T02:15:00Z",
+      "deleted_buffer_id": "6b265fe487352906be19495a"
+    }
+  ]
+}
