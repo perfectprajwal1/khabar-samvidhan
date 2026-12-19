@@ -29,14 +29,6 @@
       ]
     },
     {
-      "number": "२५",
-      "heading": "सम्पत्तिको हक",
-      "why": "Someone is told the land he has farmed for years is not really his because he has no paper for it.",
-      "clause": "धारा २५(१)",
-      "quote": "प्रत्येक नागरिकलाई कानूनको अधीनमा रही सम्पत्ति आर्जन गर्ने, भोग गर्ने, बेचबिखन गर्ने, व्यावसायिक लाभ प्राप्त गर्ने र सम्पत्तिको अन्य कारोबार गर्ने हक हुनेछ ।",
-      "page": 13
-    },
-    {
       "number": "२६",
       "heading": "धार्मिक स्वतन्त्रताको हक",
       "why": "A family is told which god they may worship, or how, in their own house.",
@@ -78,8 +70,9 @@
     }
   ],
   "pending": {
-    "_": "Articles in Part 3 whose text is not transcribed into this file yet. They are not picked until someone copies the clause off the same PDF, so the chain can never invent law.",
+    "_": "Articles in Part 3 whose text is not transcribed into this file yet, or whose clause is one long sentence that cannot be set on a card at the body size: २५ is 157 characters in one sentence and needs a shorter sub-clause copied off the PDF, not a machine paraphrase. They are not picked until someone copies the clause off the same PDF, so the chain can never invent law.",
     "numbers": [
+      "२५",
       "१६",
       "१७",
       "१८",
