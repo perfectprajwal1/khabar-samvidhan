@@ -19,7 +19,7 @@ import sys
 from PIL import Image
 
 MIN_SIDE = 512
-FACE_BOX = (76, 25, 436, 385)   # head top to chin, plus the top of the shoulders
+FACE_BOX = (56, 10, 456, 410)   # 1.28x closer than the portrait: head top, chin, shoulders
 CROP_SIDE = 512
 TEXT_ROW_BRIGHT = 0.012     # this share of a row at near-white is a line of type, not a face
 TEXT_BAND_ROWS = 6          # that many such rows in the top third is a caption band
