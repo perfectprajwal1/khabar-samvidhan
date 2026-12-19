@@ -107,7 +107,11 @@ BANNED = (
     ('व्यवस्था', 'मिलाइ'),
     ('कार्यान्वयन', 'अमल'),
     ('संरक्षण', 'जोगाउने'),
-    ('सम्बन्धित', 'सम्बन्धित मान्छे'),
+    # main 2026-12-20: धारा २२'s explain line - "शारीरिक भनेको मानिसको शरीरसँग सम्बन्धित
+    # कुरा हो।" - is ordinary Nepali, and the bare-word ban demanded "सम्बन्धित मान्छे"
+    # inside it, which is not a sentence. The legal phrase the rule was written for is
+    # the one about a person, so that is the phrase it names.
+    ('सम्बन्धित व्यक्ति', 'सम्बन्धित मान्छे'),
     ('सुविधा', 'सजिलो'),
     ('अधिकार प्राप्त', 'अधिकार पाएको'),
     ('उपलब्ध', 'पाइने'),

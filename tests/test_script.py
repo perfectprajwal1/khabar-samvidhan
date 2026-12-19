@@ -948,3 +948,22 @@ def test_the_line_that_announces_the_quote_is_never_merged_away():
     before = [script_mod.card_text(c) for c in cards]
     assert repair.merge_for_timing(story, [1], write=False, log=lambda m: None) == []
     assert [script_mod.card_text(c) for c in story['cards']] == before
+
+
+def test_the_relation_ban_names_the_phrase_about_a_person_not_the_bare_word():
+    """धारा २२, run 50546888883: the explain line "शारीरिक भनेको मानिसको शरीरसँग सम्बन्धित कुरा
+    हो।" is ordinary Nepali, but the bare-word ban demanded "सम्बन्धित मान्छे" inside it, so the
+    repairer wrote "शरीरसँग सम्बन्धित मान्छे कुरा हो", which is not a sentence. The phrase the
+    rule was written for - सम्बन्धित व्यक्ति - is still caught and still swapped."""
+    from pipeline import script as script_mod
+
+    pattern = script_mod._word('सम्बन्धित व्यक्ति')
+    assert pattern.search('सम्बन्धित व्यक्तिले निवेदन दिन सक्छ।')
+    assert not pattern.search('शरीरसँग सम्बन्धित कुरा हो।')
+
+    swapped = repair._swap_unless_defined(pattern, 'सम्बन्धित मान्छे',
+                                          'सम्बन्धित व्यक्तिले निवेदन दिन सक्छ।')
+    assert swapped == 'सम्बन्धित मान्छेले निवेदन दिन सक्छ।', swapped
+
+    line = 'शारीरिक भनेको मानिसको शरीरसँग सम्बन्धित कुरा हो।'
+    assert repair._swap_unless_defined(pattern, 'सम्बन्धित मान्छे', line) == line
