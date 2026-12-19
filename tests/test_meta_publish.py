@@ -107,3 +107,77 @@ def test_the_workflow_runs_it_after_the_buffer_publish():
     publish = [i for i, n in enumerate(names) if n.startswith('9. Publish')]
     assert publish and meta[0] > publish[0], 'the Meta path runs after the Buffer path'
     assert 'THREADS_TOKEN' in str(steps[meta[0]].get('env') or {})
+
+
+def test_an_instagram_login_token_is_read_from_its_own_me(monkeypatch):
+    m = mod()
+    calls = []
+
+    def fake(url, token, data=None, params=None):
+        calls.append(url)
+        assert url.startswith(m.IG), 'an IGAA token goes to graph.instagram.com, nowhere else'
+        return {'id': '28366796876348956', 'username': 'khabarminutenepal'}
+
+    monkeypatch.setattr(m, 'request', fake)
+    who = m.instagram_identity('IGAAexample')
+    assert who['id'] == '28366796876348956'
+    assert who['host'] == m.IG and who['token'] == 'IGAAexample'
+    assert len(calls) == 1
+
+
+def test_a_facebook_login_token_is_published_through_the_page(monkeypatch):
+    """The token in this repo is EAA: its Instagram account is the Page's, with the Page token."""
+    m = mod()
+
+    def fake(url, token, data=None, params=None):
+        assert url.startswith(m.FB), 'an EAA token is never sent to graph.instagram.com'
+        fields = str((params or {}).get('fields') or '')
+        if url.endswith('/me'):
+            return {'id': '99001', 'name': 'Prajwal Karki'}
+        if '/99001/media' in url:
+            raise m.MetaError('Object with ID \'me\' does not exist')
+        if '/me/accounts' in url:
+            return {'data': [{'id': m.PAGE_ID, 'name': 'Khabar Minute'}]}
+        if fields == 'access_token':
+            return {'access_token': 'PAGETOKEN'}
+        if 'instagram_business_account' in fields:
+            return {'instagram_business_account': {'id': '17841400000000001'}}
+        raise AssertionError('unexpected call %s %s' % (url, params))
+
+    monkeypatch.setattr(m, 'request', fake)
+    who = m.instagram_identity('EAAexample')
+    assert who['id'] == '17841400000000001'
+    assert who['host'] == m.FB
+    assert who['token'] == 'PAGETOKEN', 'the post is made with the Page token, not the person\'s'
+    assert 'Page' in who['via']
+
+
+def test_a_failure_before_any_post_leaves_no_receipt_and_no_unknown(tmp_path, monkeypatch, capsys):
+    m = mod()
+    monkeypatch.setattr(m, 'LEDGER', tmp_path / 'posted.json')
+    monkeypatch.setattr(m, 'RECEIPTS', tmp_path / 'receipts')
+    monkeypatch.setenv('IG_TOKEN', 'EAAexample')
+    monkeypatch.delenv('THREADS_TOKEN', raising=False)
+
+    def fake(url, token, data=None, params=None):
+        raise m.MetaError("Object with ID 'me' does not exist")
+
+    monkeypatch.setattr(m, 'request', fake)
+    code = m.run(str(story_dir(tmp_path)), 'https://example.invalid/x.mp4')
+    out = capsys.readouterr().out
+    assert code == 1
+    assert 'nothing was sent' in out, 'an account that cannot be resolved has posted nothing'
+    assert not (tmp_path / 'receipts').exists() or not list((tmp_path / 'receipts').iterdir())
+    ledger = tmp_path / 'posted.json'
+    rows = json.loads(ledger.read_text(encoding='utf-8'))['posts'] if ledger.exists() else []
+    assert all('instagram' not in (r.get('unknown') or []) for r in rows)
+
+
+def test_the_receipt_commit_step_runs_after_a_failure():
+    steps = yaml.safe_load(
+        (ROOT / '.github' / 'workflows' / 'meta-publish.yml').read_text(encoding='utf-8'))['jobs'][
+            'post']['steps']
+    keep = [s for s in steps if str(s.get('name') or '').startswith('Keep the ledger')]
+    assert keep, 'the receipts are never committed'
+    assert 'always()' in str(keep[0].get('if')), \
+        'a failed run must still commit its receipt, or the next run cannot tell what it did'

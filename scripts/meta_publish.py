@@ -33,8 +33,10 @@ ROOT = Path(__file__).resolve().parent.parent
 GATE = ROOT / 'assets' / 'gate.json'
 
 VERSION = os.environ.get('META_API_VERSION', 'v25.0')
+FB = 'https://graph.facebook.com/' + VERSION
 IG = 'https://graph.instagram.com/' + VERSION
 TH = 'https://graph.threads.com/v1.0'
+PAGE_ID = os.environ.get('FB_PAGE_ID', '').strip() or '1404139492777541'
 IG_USERNAME = os.environ.get('IG_USERNAME', 'khabarminutenepal')
 THREADS_USERNAME = os.environ.get('THREADS_USERNAME', 'khabarminutenepal')
 THREADS_LIMIT = 500
@@ -168,39 +170,84 @@ def fit_threads(text, limit=THREADS_LIMIT):
 
 
 # ---- the two networks ------------------------------------------------------------------
-def instagram_identity(token):
-    """The account this token speaks for, asked of Meta.
+def page_identity(token):
+    """The Page, and a token that may speak as it: the calls comments_bot.py already makes.
 
-    main 2026-12-19: the first live run used the Facebook-login account id (17841...) with an
-    Instagram-login token, and Meta answered "object ... does not exist, cannot be loaded due
-    to missing permissions". An IGAA token's id is the one /me returns (28366...), so it is
-    read from the token and checked against the username, never assumed.
+    Requesting `access_token` in the same read as other fields makes Meta answer 190 and lose
+    the whole read, so the Page is found first and its token asked for on its own.
     """
-    # the same call the comment bot makes, on the same host: fields id,username. Asking
-    # for user_id as well made Meta answer "Object with ID 'me' does not exist".
-    me = request(IG + '/me', token, params={'fields': 'id,username'})
-    if isinstance(me.get('data'), list) and len(me['data']) == 1:
-        me = me['data'][0]
-    aid = str(me.get('user_id') or me.get('id') or '')
-    name = str(me.get('username') or '')
-    if not aid:
-        raise MetaError('the Instagram token answers no account id')
-    if name and name.lower() != IG_USERNAME.lower():
-        raise MetaError('the Instagram token belongs to %s, not %s' % (name, IG_USERNAME))
-    return aid, name
+    me = request(FB + '/me', token, params={'fields': 'id,name'})
+    if str(me.get('id')) == PAGE_ID:
+        return {'id': PAGE_ID, 'name': str(me.get('name') or ''), 'token': token}
+    try:
+        acc = request(FB + '/me/accounts', token, params={'fields': 'id,name', 'limit': 100})
+    except MetaError:
+        acc = {}
+    pages = acc.get('data') or []
+    pick = next((p for p in pages if str(p.get('id')) == PAGE_ID), None)
+    if pick is None and len(pages) == 1:
+        pick = pages[0]
+    page_id = str(pick.get('id')) if pick else PAGE_ID
+    name = str((pick or {}).get('name') or '')
+    if not name:
+        name = str(request(FB + '/' + page_id, token, params={'fields': 'name'}).get('name') or '')
+    ptok = str(request(FB + '/' + page_id, token,
+                       params={'fields': 'access_token'}).get('access_token') or '')
+    if not ptok:
+        raise MetaError('Page %s found but no Page token: the token lacks pages permissions'
+                        % page_id)
+    return {'id': page_id, 'name': name, 'token': ptok}
 
 
-def publish_instagram(token, aid, caption, url):
-    aid, name = instagram_identity(token)
-    print('instagram: token speaks for %s (%s)' % (name or '?', aid))
-    container = request(IG + '/' + aid + '/media', token,
+def instagram_identity(token):
+    """Who the token speaks for, and the host, id and token to publish with.
+
+    main 2026-12-19: three live attempts, three errors, one lesson. km-cloud's account id
+    (17841...) belongs to its own app; asking graph.instagram.com for /me with a
+    Facebook-login token answers "Object with ID 'me' does not exist". So the token's family
+    is read from the token itself and the account is found the way comments_bot.py finds it:
+    an IGAA token's id comes from /me on graph.instagram.com, while an EAA token's Instagram
+    account is the one linked to the Page and is published with the Page's own token.
+    """
+    if token.startswith('IG'):
+        me = request(IG + '/me', token, params={'fields': 'id,username'})
+        aid, name = str(me.get('id') or ''), str(me.get('username') or '')
+        if not aid:
+            raise MetaError('the Instagram token answers no account id')
+        if name and name.lower() != IG_USERNAME.lower():
+            raise MetaError('the Instagram token belongs to %s, not %s' % (name, IG_USERNAME))
+        return {'host': IG, 'id': aid, 'name': name, 'token': token,
+                'via': 'Instagram login (IGAA)'}
+    me = request(FB + '/me', token, params={'fields': 'id,name'})
+    uid = str(me.get('id') or '')
+    if not uid:
+        raise MetaError('the Facebook token answers no user id')
+    try:
+        request(FB + '/' + uid + '/media', token, params={'fields': 'id', 'limit': 1})
+        return {'host': FB, 'id': uid, 'name': '', 'token': token,
+                'via': 'Facebook login (EAA), an Instagram account itself'}
+    except MetaError:
+        pass                    # not an Instagram account token: the Page owns the account
+    page = page_identity(token)
+    res = request(FB + '/' + page['id'], page['token'],
+                  params={'fields': 'instagram_business_account{id}'})
+    iga = str((res.get('instagram_business_account') or {}).get('id') or '')
+    if not iga:
+        raise MetaError('no instagram_business_account on Page %s' % page['id'])
+    return {'host': FB, 'id': iga, 'name': page.get('name') or '', 'token': page['token'],
+            'via': 'Facebook login (EAA), Page %s' % page['id']}
+
+
+def publish_instagram(who, caption, url):
+    host, aid, ptoken = who['host'], who['id'], who['token']
+    container = request(host + '/' + aid + '/media', ptoken,
                         data={'media_type': 'REELS', 'video_url': url,
                               'caption': caption, 'share_to_feed': 'true'})
     cid = str(container.get('id') or '')
     if not cid:
         raise MetaError('no container id in the answer')
     for _ in range(POLL_TRIES):
-        state = request(IG + '/' + cid, token, params={'fields': 'status_code'})
+        state = request(host + '/' + cid, ptoken, params={'fields': 'status_code'})
         code = str(state.get('status_code') or '')
         if code == 'FINISHED':
             break
@@ -209,7 +256,7 @@ def publish_instagram(token, aid, caption, url):
         time.sleep(POLL_SLEEP)
     else:
         raise MetaError('container still processing after %d checks' % POLL_TRIES)
-    done = request(IG + '/' + aid + '/media_publish', token, data={'creation_id': cid})
+    done = request(host + '/' + aid + '/media_publish', ptoken, data={'creation_id': cid})
     return str(done.get('id') or cid)
 
 
@@ -269,17 +316,27 @@ def run(story_dir, url, dry=False, networks=NETWORKS):
         if dry:
             print('%s: would post article %s, caption %d chars' % (network, number, len(caption)))
             continue
-        receipt(number, network, stage='before_publish', url=url)
+        # The receipt is written after the account is resolved and before the first call that
+        # can create a post. Resolving the account cannot post anything, so a run that dies
+        # there has sent nothing and is safe to retry; the guard stays on the posting call.
         try:
             if network == 'instagram':
-                pid = publish_instagram(token, None, caption, url)
+                who = instagram_identity(token)
+                print('instagram: token speaks for %s (%s) via %s'
+                      % (who['name'] or '?', who['id'], who['via']))
+                receipt(number, network, stage='before_publish', url=url)
+                pid = publish_instagram(who, caption, url)
             else:
-                pid = publish_threads(token, request(TH + '/me', token,
-                                                     params={'fields': 'id'})['id'],
-                                      caption, url)
+                uid = str(request(TH + '/me', token, params={'fields': 'id'})['id'])
+                receipt(number, network, stage='before_publish', url=url)
+                pid = publish_threads(token, uid, caption, url)
         except MetaError as exc:
-            print('%s: FAILED, outcome unknown: %s' % (network, exc))
-            record(number, unknown=[network])
+            maybe = receipt_says_sent(number, network)
+            print('%s: FAILED, %s: %s'
+                  % (network, 'outcome unknown, the receipt is from before the post' if maybe
+                     else 'nothing was sent', exc))
+            if maybe:
+                record(number, unknown=[network])
             failed.append(network)
             continue
         receipt(number, network, stage='published', post_id=pid)

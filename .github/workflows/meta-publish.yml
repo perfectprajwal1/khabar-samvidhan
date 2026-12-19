@@ -56,8 +56,10 @@ jobs:
               --url "${{ inputs.url }}" --networks "${{ inputs.networks }}" --dry-run
           fi
 
+      # always(): a run that failed after writing a receipt must still commit that receipt,
+      # or the next run cannot tell whether the first one posted.
       - name: Keep the ledger and the receipts
-        if: ${{ inputs.dry_run == 'false' }}
+        if: ${{ always() && inputs.dry_run == 'false' }}
         run: |
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
