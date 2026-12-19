@@ -40,7 +40,7 @@ GATE = ROOT / 'assets' / 'gate.json'
 
 # main 2026-12-19: the one place the reply is written, and the wording he approved. Change it
 # here and nowhere else.
-REPLY_TEXT = 'संविधानको धारा पढ्न कमेन्टमा khabarminute लेख्नुस्।'
+REPLY_TEXT = 'खबर मिनेट फलो गर्नुस्। संविधानको धारा पढ्न कमेन्टमा khabarminute लेख्नुस्।'
 
 GRAPH = 'https://graph.facebook.com'
 IG_GRAPH = 'https://graph.instagram.com'   # where an Instagram-login token (IG...) is valid
