@@ -98,7 +98,9 @@ def main(argv=None):
                        'no two elements share pixels' if not hits else
                        '%s overlaps %s on a card' % hits[0]))
     except Exception as exc:                 # noqa: BLE001 - a layout failure is a failed check
-        checks.append(('quote size', False, str(exc)[:160]))
+        # main 2026-12-19: this catch reported every layout failure as "quote size", which
+        # sent a reader looking at the wrong thing. It says what failed.
+        checks.append(('card layout', False, '%s: %s' % (type(exc).__name__, str(exc)[:140])))
 
     caption = str(story.get('caption') or '').strip()
     checks.append(('caption', bool(caption), '%d characters' % len(caption)))

@@ -123,19 +123,22 @@ def main(argv=None):
         last = os.environ.get('LAST_RUN_STATUS', '')
         when = _when(os.environ.get('LAST_RUN_AT', ''))
         now = datetime.datetime.now(datetime.timezone.utc)
+        # main 2026-12-19: a healthy quiet check is not a failure. The decision is the last
+        # line, "WATCHDOG start" or "WATCHDOG hold: <why>", and the exit code is always 0, so a
+        # quiet run is green and the workflow reads the line rather than the status.
         if last in ('in_progress', 'queued'):
-            print('watchdog: a run is %s, staying quiet' % last)
-            return 1
+            print('WATCHDOG hold: a run is %s' % last)
+            return 0
         if last == 'success' and when and (now - when) < datetime.timedelta(minutes=90):
-            print('watchdog: the last run succeeded %d min ago and dispatched the next one'
+            print('WATCHDOG hold: the last run succeeded %d min ago and dispatched the next one'
                   % int((now - when).total_seconds() / 60))
-            return 1
+            return 0
         at = next_slot(now)
         if at - now > QUEUE_HORIZON:
-            print('watchdog: the next free slot is more than %d hours away, staying quiet'
+            print('WATCHDOG hold: the next free slot is more than %d hours away'
                   % (QUEUE_HORIZON.total_seconds() / 3600))
-            return 1
-        print('watchdog: the chain is idle (last run %s), starting it' % (last or 'unknown'))
+            return 0
+        print('WATCHDOG start: the chain is idle (last run %s)' % (last or 'unknown'))
         return 0
     return 2
 

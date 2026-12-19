@@ -77,7 +77,13 @@ def main(argv):
     run(['git', '-c', 'user.name=samvidhan bot',
          '-c', 'user.email=bot@users.noreply.github.com',
          'commit', '-q', '-m', 'Finished reel %s' % name], cwd=str(work))
-    run(['git', 'push', '-q', 'origin', 'HEAD:reels'], cwd=str(work))
+    # main 2026-12-19: every push to main retries after a rebase; this one did not, so a
+    # rejected push here lost the reel with a traceback instead of a retry.
+    try:
+        run(['git', 'push', '-q', 'origin', 'HEAD:reels'], cwd=str(work))
+    except SystemExit:
+        run(['git', 'pull', '-q', '--rebase', '--autostash', 'origin', 'reels'], cwd=str(work))
+        run(['git', 'push', '-q', 'origin', 'HEAD:reels'], cwd=str(work))
 
     want = sha256(reel)
     code, got = 0, ''

@@ -66,16 +66,18 @@ def test_the_chain_holds_when_the_queue_reaches_past_the_horizon(ledger):
     assert chain.main(['should-start']) == 1, 'nothing can post for two days, so it holds'
 
 
-def test_the_watchdog_is_quiet_while_a_run_is_going(monkeypatch):
+def test_the_watchdog_is_quiet_while_a_run_is_going(monkeypatch, capsys):
+    # main 2026-12-19: a quiet check exits 0 and says hold, so a healthy run is not red.
     monkeypatch.setenv('LAST_RUN_STATUS', 'in_progress')
-    assert chain.main(['watchdog']) == 1
+    assert chain.main(['watchdog']) == 0
+    assert 'WATCHDOG hold' in capsys.readouterr().out
 
 
 def test_the_watchdog_is_quiet_after_a_recent_success(monkeypatch):
     now = datetime.datetime.now(datetime.timezone.utc)
     monkeypatch.setenv('LAST_RUN_STATUS', 'success')
     monkeypatch.setenv('LAST_RUN_AT', (now - datetime.timedelta(minutes=10)).isoformat())
-    assert chain.main(['watchdog']) == 1
+    assert chain.main(['watchdog']) == 0
 
 
 def test_the_watchdog_starts_an_idle_chain(monkeypatch):

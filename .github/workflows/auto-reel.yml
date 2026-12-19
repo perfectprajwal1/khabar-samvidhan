@@ -61,9 +61,15 @@ jobs:
             --json databaseId,status,conclusion,createdAt \
             --jq --arg me "$GITHUB_RUN_ID" '[.[] | select((.databaseId|tostring) != $me)] | .[0] // {}')
           echo "previous run: $LAST"
-          export LAST_RUN_STATUS=$(echo "$LAST" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("status") or d.get("conclusion") or "")')
+          # main 2026-12-19: status is always in_progress/queued/completed, so the old
+          # success test could never fire. The conclusion is what says how it ended.
+          export LAST_RUN_STATUS=$(echo "$LAST" | python3 -c 'import json,sys; d=json.load(sys.stdin); print((d.get("conclusion") if d.get("status") == "completed" else d.get("status")) or "")')
           export LAST_RUN_AT=$(echo "$LAST" | python3 -c 'import json,sys; d=json.load(sys.stdin); print(d.get("createdAt") or "")')
-          python3 scripts/chain.py watchdog
+          DECISION=$(python3 scripts/chain.py watchdog | tee /dev/stderr | tail -1)
+          case "$DECISION" in
+            "WATCHDOG start:"*) echo "the watchdog starts the chain" ;;
+            *) echo "quiet: $DECISION"; exit 0 ;;
+          esac
 
       - name: Tools
         run: |
@@ -217,6 +223,19 @@ jobs:
       - name: 9c. Mark the article used, now that the post exists
         if: success()
         run: |
+          # main 2026-12-19: this ran even when publishing never happened (unarmed, or
+          # publish=no), so an unposted article was burned. Only a row in the ledger counts.
+          if ! python3 - "${{ steps.pick.outputs.number }}" <<'PY'
+          import json, sys
+          number = sys.argv[1]
+          ledger = json.load(open('assets/posted.json', encoding='utf-8'))
+          rows = [r for r in ledger.get('posts') or [] if r.get('article') == number]
+          sys.exit(0 if any(r.get('posted') for r in rows) else 1)
+          PY
+          then
+            echo "nothing posted for ${{ steps.pick.outputs.number }}; the article is not marked used"
+            exit 0
+          fi
           python3 scripts/pick_article.py --mark "${{ steps.pick.outputs.number }}"
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"

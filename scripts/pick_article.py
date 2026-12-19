@@ -54,11 +54,23 @@ def claims(queue):
     return live
 
 
+MAX_FAILS = 3          # a run that fails this many times is not picked again
+
+
+def failures(queue):
+    return {str(k): int(v or 0) for k, v in (queue.get('fails') or {}).items()}
+
+
 def ready(queue):
     used = set(queue.get('used') or [])
     held = set(claims(queue))
+    failed = {n for n, count in failures(queue).items() if count >= MAX_FAILS}
+    if failed:
+        print('skipped %d article(s) that failed %d times: %s'
+              % (len(failed), MAX_FAILS, ', '.join(sorted(failed))))
     return [a for a in queue['articles']
-            if a['number'] not in used and a['number'] not in held and a.get('quote')]
+            if a['number'] not in used and a['number'] not in held and a.get('quote')
+            and a['number'] not in failed]
 
 
 def save(queue):
@@ -70,6 +82,8 @@ def save(queue):
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Pick the next article off the queue.')
+    ap.add_argument('--queue', default='',
+                    help='the article bank to read (default: articles.json)')
     ap.add_argument('--peek', action='store_true', help='show it without claiming it')
     ap.add_argument('--list', action='store_true', help='list what is left')
     ap.add_argument('--claim-run', default='', help='the run id this pick belongs to')
@@ -79,10 +93,13 @@ def main(argv=None):
     ap.add_argument('--release', default='', help='drop this article\'s claim (the run failed)')
     args = ap.parse_args(argv)
 
+    if args.queue:
+        globals()['QUEUE'] = Path(args.queue)
     queue = load()
 
     if args.mark:
         number = args.mark
+        (queue.get('fails') or {}).pop(number, None)
         queue.setdefault('used', [])
         if number not in queue['used']:
             queue['used'].append(number)
@@ -91,6 +108,10 @@ def main(argv=None):
         print('marked used: %s' % number)
         return 0
     if args.release:
+        # main 2026-12-19: a release is a failure. Without a count, an article that can never
+        # pass was re-picked every two hours forever, paying for a voice and a GPU each time.
+        queue.setdefault('fails', {})
+        queue['fails'][args.release] = int(queue['fails'].get(args.release) or 0) + 1
         (queue.get('claims') or {}).pop(args.release, None)
         save(queue)
         print('released: %s' % args.release)

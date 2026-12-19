@@ -318,6 +318,10 @@ def main(argv=None):
                 print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
             else:
                 why = str(result.get('message') or answer.get('errors') or 'no post in the answer')
+                # main 2026-12-19: an answer that parsed but carried no post left no record, so
+                # a later run could send the same post twice. It is an unknown, like a
+                # transport error, and unknowns are never retried.
+                record(number, unknown=[service])
                 failed.append((service, why[:200]))
                 print('PUBLISH FAILED on %s: %s' % (service, why[:200]))
         except Exception as exc:            # noqa: BLE001 - a transport error is an unknown outcome
