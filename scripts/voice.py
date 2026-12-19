@@ -101,14 +101,18 @@ def main(argv=None):
     print('one request, %d words, voice %s' % (len(text.split()), VOICE))
 
     last = None
+    out_of_quota = []
     for model in MODELS:
         try:
             out = synth(text, key, model)
         except urllib.error.HTTPError as exc:
             if exc.code == 429:
-                print('VOICE STOPPED: the free TTS quota answered 429 on %s. No retry; '
-                      'this reel does not build today.' % model)
-                return 1
+                # main 2026-12-19: each TTS model has its own free quota. A 429 on one is not
+                # the day's quota gone; the next model is asked once. The same model is never
+                # asked twice.
+                out_of_quota.append(model)
+                print('voice: %s answered 429; asking the next voice model once' % model)
+                continue
             last = '%s: %s %s' % (model, exc.code, exc.read()[:200].decode('utf-8', 'replace'))
             continue
         except Exception as exc:            # noqa: BLE001
@@ -152,6 +156,10 @@ def main(argv=None):
               % (model, seconds, ', tail trimmed' if trimmed else '', target))
         return 0
 
+    if out_of_quota:
+        print('VOICE STOPPED: the free TTS quota answered 429 on %s. No retry; this reel does '
+              'not build today.' % ', '.join(out_of_quota))
+        return 1
     print('VOICE STOPPED: no TTS model answered (%s)' % last)
     return 1
 
