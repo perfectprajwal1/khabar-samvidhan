@@ -188,10 +188,11 @@ def page_identity(token):
     """
     page_id = os.environ.get('FB_PAGE_ID', '').strip() or PAGE_ID
     # What shape the value has, never the value: a paste that is not a token is named here.
-    log('facebook: token family %s, length %d, whitespace %s'
+    odd = [i for i, c in enumerate(token) if not (c.isalnum() or c in '-_')]
+    log('facebook: token family %s, length %d, %d character(s) a token cannot hold%s'
         % ('Instagram login (IGAA)' if token.startswith('IG')
            else 'Facebook login (EAA)' if token.startswith('EAA') else 'other',
-           len(token), 'yes' if any(c.isspace() for c in token) else 'no'))
+           len(token), len(odd), (', first at %d' % odd[0]) if odd else ''))
     pages = []
     try:
         acc = api('GET', 'me/accounts', {'fields': 'id,name,access_token', 'limit': 100}, token)
