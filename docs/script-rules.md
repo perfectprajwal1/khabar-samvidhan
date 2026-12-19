@@ -47,9 +47,17 @@ the question in your head. For धारा २४:
 
 No second incident, no second right, no second example.
 
-## 4. The quote
+## 4. The line before the quote, and the quote
 
-Verbatim, checked against the Nepal Law Commission's own text. No word, spelling or meaning is
+Before every quote the script says the article and the constitution out loud, in this exact
+shape, with the number spoken and never written:
+
+> धारा चौबीस, हाम्रो संविधानमा यस्तो छ।
+
+Then the clause, and nothing else on that card. The line is generated, not written by the model,
+and the check compares the card before the quote to it word for word.
+
+The quote itself: verbatim, checked against the Nepal Law Commission's own text. No word, spelling or meaning is
 ever changed. If the clause is too long for the card, **choose a shorter sub-clause that answers
 the question the line before it asked**; the voice is never sped up to fit thirty seconds. The
 article number is shown on screen.

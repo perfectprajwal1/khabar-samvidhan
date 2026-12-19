@@ -31,8 +31,8 @@ SPEECH_SECONDS = (24.0, 36.0)  # "about 30 seconds", with room either side
 TERMINATORS = ('।', '॥', '?', '!')
 TRAILING = '"\'”’»«'
 QUOTE_TYPES = ('law',)
-ALL_CODES = ('quote', 'opening', 'close', 'split', 'banned', 'explain', 'written', 'count',
-             'duration')
+ALL_CODES = ('quote', 'lead', 'opening', 'close', 'split', 'banned', 'explain', 'written',
+             'count', 'duration')
 # main 2026-12-18: the card after the quote turns the article's hardest word into
 # something a child can picture, in the shape "X भनेको ...".
 DEFINITION_MARKERS = ('भनेको', 'मतलब')
@@ -133,10 +133,10 @@ OFFICIAL = {
 EXEMPT = {
     'dhara31': ('*', 'written 2026-12-16, before the rules; the reference cut, kept as it '
                 'shipped'),
-    'dhara36': (('opening', 'close'),
+    'dhara36': (('opening', 'close', 'lead'),
                 'written 2026-12-18, before the opening and close rules of 2026-12-19; kept as '
                 'it shipped, and every other rule still applies to it'),
-    'dhara37': (('close', 'banned'),
+    'dhara37': (('close', 'banned', 'lead'),
                 'written 2026-12-18 and shipped on 2026-12-19, before the close rule and the '
                 'newspaper word list; kept as it shipped'),
     'test-citation': ('*', 'a three-card fixture for the pipeline tests, not a reel'),
@@ -174,6 +174,40 @@ def bare(text):
         t = t.replace(ch, '')
     t = re.sub(r'\s+([।॥,?!:;])', r'\1', t)
     return ' '.join(t.split())
+
+
+SPOKEN_NUMBERS = {
+    '१': 'एक', '२': 'दुई', '३': 'तीन', '४': 'चार', '५': 'पाँच', '६': 'छ', '७': 'सात',
+    '८': 'आठ', '९': 'नौ', '१०': 'दस', '११': 'एघार', '१२': 'बाह्र', '१३': 'तेह्र',
+    '१४': 'चौध', '१५': 'पन्ध्र', '१६': 'सोह्र', '१७': 'सत्र', '१८': 'अठार', '१९': 'उन्नाइस',
+    '२०': 'बीस', '२१': 'एक्काइस', '२२': 'बाइस', '२३': 'तेइस', '२४': 'चौबीस', '२५': 'पच्चीस',
+    '२६': 'छब्बीस', '२७': 'सत्ताइस', '२८': 'अठ्ठाइस', '२९': 'उनन्तिस', '३०': 'तीस',
+    '३१': 'एकत्तिस', '३२': 'बत्तिस', '३३': 'तेत्तिस', '३४': 'चौँतिस', '३५': 'पैँतिस',
+    '३६': 'छत्तिस', '३७': 'सैँतिस', '३८': 'अठतिस', '३९': 'उनन्चालिस', '४०': 'चालीस',
+    '४१': 'एकचालीस', '४२': 'बयालिस', '४३': 'त्रिचालिस', '४४': 'चवालिस', '४५': 'पैँतालिस',
+    '४६': 'छयालिस',
+}
+
+
+def spoken_number(number):
+    """The article number the way it is said out loud: धारा चौबीस, never धारा २४."""
+    found = re.search(r'[०-९0-9]+', str(number))
+    if not found:
+        return ''
+    digits = found.group(0).translate(str.maketrans('0123456789', '०१२३४५६७८९'))
+    return SPOKEN_NUMBERS.get(digits, '')
+
+
+def lead_line(number):
+    """The line that comes straight before every quote.
+
+    pk via main 2026-12-19: before every quote the script says the article and the constitution
+    out loud, in this shape, with the number in words: धारा चौबीस, हाम्रो संविधानमा यस्तो छ।
+    """
+    spoken = spoken_number(number)
+    if not spoken:
+        return ''
+    return 'धारा %s, हाम्रो संविधानमा यस्तो छ।' % spoken
 
 
 def _word(word):
@@ -260,6 +294,22 @@ def problems(story):
                 'card %d is the %s quote and it does not match the article: it says "%s", '
                 'the printed clause is "%s". This is not a rewrite; it stops and goes to pk.'
                 % (i + 1, card.get('kicker'), card_text(card), official)))
+
+    # the line before every quote names the article and the constitution, in spoken form
+    for i, card in enumerate(cards):
+        if card.get('type') not in QUOTE_TYPES:
+            continue
+        want = lead_line(story.get('source_article') or
+                         str((story.get('article') or {}).get('number') or ''))
+        before = card_text(cards[i - 1]) if i else ''
+        if not want:
+            continue
+        if bare(before) != bare(want):
+            found.append(Problem(
+                'lead', i,
+                'card %d is the quote and the card before it says "%s"; every quote is announced '
+                'in this exact shape, with the article number spoken and not written: "%s"'
+                % (i + 1, before or 'nothing', want)))
 
     # the opening is the moment the right is needed, in the second person. Never the article
     # number, never the name of the right, never a meta line about the constitution.

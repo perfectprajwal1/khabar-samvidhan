@@ -38,7 +38,7 @@ PROMPT = """तपाईं नेपालको संविधानबार
 - अन्तिम कार्ड प्रश्नले सकिनुपर्छ: "तिमीलाई यस्तो भयो भने के गर्छौ?" जस्तो, जसको जवाफ सुन्ने मान्छेले मनमा दिन सक्छ। "कमेन्ट गर्नुहोस्" वा "सहमत हुनुहुन्छ?" जस्तो कुरा नलेख्नुहोस्।
 - अन्तिमभन्दा अघिल्लो कार्ड पूरा वाक्य (।) ले सकिनुपर्छ, र त्यसले हकलाई उसको आफ्नै दिनमा फर्काउँछ।
 - जम्मा ७ वा ८ कार्ड, र सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
-- कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, त्यो हामी आफैं राख्छौं।
+- कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, र "धारा चौबीस, हाम्रो संविधानमा यस्तो छ" भन्ने वाक्य पनि लेख्नु पर्दैन: ती दुई कार्ड हामी आफैं राख्छौं। धारा नम्बर कुनै कार्डमा नलेख्नुहोस्।
 - उद्धरणपछिको पहिलो कार्ड अनिवार्य छ: त्यस धाराको सबैभन्दा कठिन शब्द कुन हो, त्यो नै भनेर अर्थ लेख्नुहोस्, यसरी: "उपयुक्त भनेको बस्न लायक घर हो।" शब्द नछोप्नुहोस्, र यो कार्ड कहिल्यै नछोड्नुहोस्।
 
 विषय: धारा {number} — {heading}
@@ -243,17 +243,25 @@ def sound_hits(cards):
 
 
 def build_story(story_id, article, lines, caption):
-    law_index = max(1, len(lines) - 2)          # two cards after it: what the word means, then the close
+    # the quote goes straight before the card that explains its hardest word, because the
+    # explanation belongs on the card after the quote; failing that, two from the end.
+    law_index = next((i for i, text in enumerate(lines)
+                      if 'भनेको' in text or 'मतलब' in text), max(1, len(lines) - 2))
     cards = []
     for i, text in enumerate(lines):
         cards.append({'type': 'phrase', 'in': 0.0, 'out': 1.0,
                       'beats': [{'text': text.strip(), 'at': 0.1}]})
+    # pk via main 2026-12-19: before every quote the script says the article and the
+    # constitution out loud, with the number in words. The model never writes this line: the
+    # number has to be said, not written, and a model gets that wrong.
+    lead = {'type': 'phrase', 'in': 0.0, 'out': 1.0,
+            'beats': [{'text': script_mod.lead_line(article['number']), 'at': 0.1}]}
     quote = {'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
              'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
-             'beats': [{'text': 'संविधानको %s:' % article['clause'].split('(')[0].strip(), 'at': 0.1},
-                       ] + [{'text': '"%s"' % part if i == 0 else part, 'at': 1.0 + i}
-                            for i, part in enumerate(quote_beats(article['quote']))]}
-    cards.insert(law_index, quote)
+             'beats': [{'text': '"%s"' % part if i == 0 else part, 'at': 1.0 + i}
+                       for i, part in enumerate(quote_beats(article['quote']))]}
+    cards.insert(law_index, lead)
+    cards.insert(law_index + 1, quote)
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
     placeholder_times(cards)
     return {
@@ -292,8 +300,12 @@ def main(argv=None):
         return 1
     article = json.loads(raw)
 
-    out = ask(PROMPT.format(**article), key)
-    data, model = out
+    approved = [str(x) for x in (article.get('approved') or []) if str(x).strip()]
+    if approved:
+        data, model = {'cards': approved, 'caption': article.get('caption') or ''}, \
+            'approved by pk'
+    else:
+        data, model = ask(PROMPT.format(**article), key)
     lines = [str(x) for x in (data.get('cards') or []) if str(x).strip()]
     caption = str(data.get('caption') or '').strip()
     print('written by %s: %d cards' % (model, len(lines)))

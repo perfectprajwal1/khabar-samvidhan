@@ -704,3 +704,40 @@ def test_the_explanation_retry_takes_one_line_for_two_words():
 def script_text(story):
     from pipeline import script
     return ' '.join(script.card_text(c) for c in story['cards'])
+
+
+# ---- the line before every quote --------------------------------------------------------
+
+def test_the_article_is_announced_out_loud_before_the_quote():
+    from pipeline import script
+    assert script.lead_line('२४') == 'धारा चौबीस, हाम्रो संविधानमा यस्तो छ।'
+    assert script.lead_line('३६') == 'धारा छत्तिस, हाम्रो संविधानमा यस्तो छ।'
+    assert script.lead_line('धारा ३७(१)') == 'धारा सैँतिस, हाम्रो संविधानमा यस्तो छ।'
+
+
+def _quote_story(lead):
+    cards = [{'type': 'phrase', 'in': 0.0, 'out': 2.0,
+              'beats': [{'text': 'तिम्रो काममा जातीय भेदभाव भयो भने?', 'at': 0.1}]}]
+    if lead is not None:
+        cards.append({'type': 'phrase', 'in': 2.0, 'out': 4.0, 'beats': [{'text': lead, 'at': 2.1}]})
+    cards.append({'type': 'law', 'in': 4.0, 'out': 8.0, 'kicker': 'धारा २४(४)',
+                  'beats': [{'text': '"जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको '
+                                    'भेदभाव गर्न पाइने छैन ।"', 'at': 4.1}]})
+    cards += [{'type': 'phrase', 'in': 8.0, 'out': 10.0,
+               'beats': [{'text': 'भेदभाव भनेको जातको कारणले होच्याउनु हो।', 'at': 8.1}]},
+              {'type': 'phrase', 'in': 10.0, 'out': 12.0,
+               'beats': [{'text': 'तिमी के गर्छौ?', 'at': 10.1}]},
+              {'type': 'end', 'in': 12.0, 'out': 13.0}]
+    story = _one(cards, {'number': 'धारा २४', 'ghost': '२४', 'heading': 'h', 'citation': 'c'})
+    story['source_article'] = '२४'
+    return story
+
+
+def test_the_line_before_the_quote_is_the_one_rule():
+    from pipeline import script
+    assert not [p for p in script.problems(_quote_story('धारा चौबीस, हाम्रो संविधानमा यस्तो छ।'))
+                if p.code == 'lead']
+    for wrong in (None, 'धारा २४, हाम्रो संविधानमा यस्तो छ।', 'धारा छत्तिस, हाम्रो संविधानमा यस्तो छ।',
+                  'हाम्रो संविधानमा यस्तो छ।'):
+        probs = script.problems(_quote_story(wrong))
+        assert [p.code for p in probs if p.code == 'lead'], (wrong, [p.code for p in probs])

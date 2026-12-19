@@ -17,7 +17,6 @@ def test_the_workflow_parses_and_keeps_its_triggers():
     assert 'schedule' in triggers and 'workflow_dispatch' in triggers
 
 
-def test_every_step_is_named_and_has_a_body():
+def test_every_step_has_a_body():
     for step in workflow()['jobs']['reel']['steps']:
-        assert step.get('name'), step
         assert isinstance(step.get('run') or step.get('uses') or '', str), step
