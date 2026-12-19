@@ -259,9 +259,19 @@ def explain_retry(story, article, key, ask_fn=None):
         print('explain retry: the card after the quote is the end card')
         return False
     words = script_mod.unexplained(story)
+    # main 2026-12-19: the explain card must name a word the quoted article itself uses
+    # (script.explained_from_quote), and this retry used to ask only for the words the
+    # narration left unexplained. धारा २५ died here twice: the model explained a word of its
+    # own, the check refused it, and nothing asked again. The quote's own hard words go into
+    # the request now, and the answer has to contain one of them.
+    quote = script_mod.bare(str(article.get('quote') or ''))
+    from_quote = [w for w in script_mod.HARD_WORDS if w in quote]
+    if not from_quote:
+        from_quote = sorted({w for w in quote.split() if len(w) > 3}, key=len, reverse=True)[:3]
+    wanted = list(dict.fromkeys(list(words) + from_quote))
     prompt = EXPLAIN_PROMPT.format(number=article.get('number'), heading=article.get('heading'),
                                    quote=article.get('quote'),
-                                   words=', '.join(words) if words else 'सबैभन्दा कठिन शब्द')
+                                   words=', '.join(wanted) if wanted else 'सबैभन्दा कठिन शब्द')
     try:
         data, model = ask_fn(prompt, key)
     except SystemExit as exc:
@@ -280,6 +290,10 @@ def explain_retry(story, article, key, ask_fn=None):
     if words and not all(w in line for w in words):
         print('explain retry: the line leaves out %s: %r'
               % (', '.join(w for w in words if w not in line), line[:80]))
+        return False
+    if from_quote and not any(w in line for w in from_quote):
+        print('explain retry: the line explains no word of the quoted article (%s): %r'
+              % (', '.join(from_quote[:4]), line[:80]))
         return False
     slot['beats'] = [{'text': line, 'at': 0.1}]
     # the beat times are absolute, and this card's window is somewhere in the middle of the
@@ -589,7 +603,8 @@ def main(argv=None):
             # write, or the closing question when the last card is a statement
             if 'opening' in codes:
                 fixed = opening_retry(loaded, article, key)
-            elif 'explain' in codes and script_mod.unexplained(loaded):
+            elif 'explain' in codes and (script_mod.unexplained(loaded)
+                                         or not script_mod.explained_from_quote(loaded)):
                 fixed = explain_retry(loaded, article, key)
             elif 'close' in codes:
                 fixed = close_retry(loaded, article, key)

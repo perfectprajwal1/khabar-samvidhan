@@ -865,3 +865,40 @@ def test_the_close_the_spec_asks_for_passes_both_of_those():
     cards = seven()
     found = [p for p in script.problems(story(cards)) if p.code == 'close']
     assert found == [], found
+
+
+def test_the_explain_retry_must_name_a_word_the_quote_uses(tmp_path, monkeypatch):
+    """main 2026-12-19: धारा २५ died twice on "the card after the quote explains a word that
+    is not in the quoted article". The retry asked only for the narration's unexplained words,
+    so the model explained one of its own and the check refused it again, with nothing left to
+    ask. The retry now carries the quote's own hard words and refuses a line without one."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import write_script as ws
+    from pipeline import script as script_mod
+
+    article = {'number': '२५', 'heading': 'नजरबन्द', 'quote':
+               'कसैलाई पनि निवारक नजरबन्दमा राखिएको आधार र कारण जानकारी बिना थुनामा राख्ने छैन ।'}
+    story = {'id': 't', 'cards': [
+        {'type': 'phrase', 'in': 0, 'out': 2, 'beats': [{'text': 'एउटा कथा।', 'at': 0.1}]},
+        {'type': 'law', 'in': 2, 'out': 6,
+         'beats': [{'text': '"%s"' % article['quote'], 'at': 2.1}]},
+        {'type': 'phrase', 'in': 6, 'out': 9,
+         'beats': [{'text': 'सहकर्मी भनेको सँगै काम गर्ने मान्छे हो।', 'at': 6.1}]},
+        {'type': 'end', 'in': 9, 'out': 10, 'beats': []}]}
+    assert not script_mod.explained_from_quote(story), 'the fixture must fail the rule first'
+
+    asked = {}
+
+    def wrong(prompt, key):
+        asked['prompt'] = prompt
+        return {'line': 'सहकर्मी भनेको सँगै काम गर्ने मान्छे हो।'}, 'fake'
+
+    assert ws.explain_retry(story, article, 'k', ask_fn=wrong) is False
+    assert 'नजरबन्द' in asked['prompt'] or 'निवारक' in asked['prompt'], \
+        'the quote’s own words go into the request'
+
+    def right(prompt, key):
+        return {'line': 'नजरबन्द भनेको थुनामा राख्नु हो।'}, 'fake'
+
+    assert ws.explain_retry(story, article, 'k', ask_fn=right) is True
+    assert script_mod.explained_from_quote(story)
