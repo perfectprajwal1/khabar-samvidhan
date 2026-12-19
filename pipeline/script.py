@@ -31,6 +31,8 @@ SPEECH_SECONDS = (24.0, 36.0)  # "about 30 seconds", with room either side
 TERMINATORS = ('।', '॥', '?', '!')
 TRAILING = '"\'”’»«'
 QUOTE_TYPES = ('law',)
+ALL_CODES = ('quote', 'opening', 'close', 'split', 'banned', 'explain', 'written', 'count',
+             'duration')
 # main 2026-12-18: the card after the quote turns the article's hardest word into
 # something a child can picture, in the shape "X भनेको ...".
 DEFINITION_MARKERS = ('भनेको', 'मतलब')
@@ -42,6 +44,7 @@ DEFINITION_MARKERS = ('भनेको', 'मतलब')
 HARD_WORDS = (
     'छुवाछूत', 'भेदभाव', 'उत्पत्ति', 'आवास', 'उपयुक्त', 'निवारक', 'नजरबन्द',
     'समुदाय', 'व्यवसाय', 'शारीरिक', 'जातीय', 'समानता', 'स्वतन्त्रता', 'गोपनीयता',
+    'नागरिक',       # not swapped, because the swap would change who the right covers
 )
 
 # The legal vocabulary the narration may not use, and the word it says instead. The
@@ -49,7 +52,30 @@ HARD_WORDS = (
 BANNED = (
     ('खाद्य', 'खाना'),
     ('सम्बन्धी', 'को बारेमा'),
-    ('नागरिक', 'मान्छे'),
+    # नागरिक is NOT swapped: turning it into मान्छे changes who the right covers. It is
+    # explained on the explain card instead. pk's guard on the swap table, 2026-12-19.
+    ('शिक्षा', 'पढाइ'),
+    ('व्यक्ति', 'मान्छे'),
+    ('पेशा', 'काम'),
+    ('रोजगारी', 'काम पाउनु'),
+    ('पारिश्रमिक', 'काम गरेको पैसा'),
+    ('वञ्चित गर्नु', 'पाउन नदिनु'),
+    ('निषेध गर्नु', 'रोक्नु'),
+    ('उल्लङ्घन गर्नु', 'नियम तोड्नु'),
+    ('कार्यस्थल', 'काम गर्ने ठाउँ'),
+    ('भुक्तानी गर्नु', 'पैसा तिर्नु'),
+    ('क्षतिपूर्ति', 'नोक्सानको भरपाई'),
+    ('उल्लेख गर्नु', 'भन्नु'),
+    ('कार्यान्वयन गर्नु', 'लागू गर्नु'),
+    ('उक्त', 'त्यो'),
+    ('उपर्युक्त', 'माथि भनिएको'),
+    ('अनिवार्य', 'गर्नैपर्ने'),
+    ('निःशुल्क', 'पैसा नलाग्ने'),
+    ('आवास', 'बस्ने ठाउँ'),
+    ('उपयुक्त', 'सुहाउँदो'),
+    ('प्राप्त गर्नु', 'पाउनु'),
+    ('सुनिश्चित गर्नु', 'पक्का गर्नु'),
+    ('प्रदान गर्नु', 'दिनु'),
     ('अर्थात्', 'मतलब'),
     ('तथा', 'र'),
     ('बमोजिम', 'अनुसार'),
@@ -97,14 +123,25 @@ OFFICIAL = {
     'धारा ३६(१)': 'प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।',
     'धारा ३६(२)': ('प्रत्येक नागरिकलाई खाद्यवस्तुको अभावमा जीवन जोखिममा पर्ने '
                    'अवस्थाबाट सुरक्षित हुने हक हुनेछ ।'),
+    'धारा २४(४)': ('जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको भेदभाव '
+                   'गर्न पाइने छैन ।'),
 }
 
-# Stories written before the rule. Named, with the reason, so a new story cannot slip
-# past the gate by saying nothing: anything not in this table is checked.
+# Stories written before a rule are waived on that rule alone, by name and with the reason,
+# so a new story cannot slip past the gate by saying nothing. A star waives the whole rule,
+# for a story written before any of it.
 EXEMPT = {
-    'dhara31': 'written 2026-12-16, before the rule; the reference cut, kept as it shipped',
-    'test-citation': 'a three-card fixture for the pipeline tests, not a reel',
+    'dhara31': ('*', 'written 2026-12-16, before the rules; the reference cut, kept as it '
+                'shipped'),
+    'dhara36': (('opening', 'close'),
+                'written 2026-12-18, before the opening and close rules of 2026-12-19; kept as '
+                'it shipped, and every other rule still applies to it'),
+    'dhara37': (('close', 'banned'),
+                'written 2026-12-18 and shipped on 2026-12-19, before the close rule and the '
+                'newspaper word list; kept as it shipped'),
+    'test-citation': ('*', 'a three-card fixture for the pipeline tests, not a reel'),
 }
+
 
 Problem = namedtuple('Problem', 'code card message')
 
@@ -145,8 +182,30 @@ def _word(word):
     return re.compile(r'(?<![\u0900-\u097F])' + re.escape(word))
 
 
+def waived(story):
+    """The rule codes this story is not held to, empty for a story written under the rule."""
+    entry = EXEMPT.get(story.get('id'))
+    if not entry:
+        return frozenset()
+    codes = entry[0]
+    if codes == '*':
+        return frozenset(ALL_CODES)
+    return frozenset(codes)
+
+
 def exempt_reason(story):
-    return EXEMPT.get(story.get('id'))
+    """The reason, when the whole rule is waived for this story."""
+    entry = EXEMPT.get(story.get('id'))
+    if not entry or entry[0] != '*':
+        return None
+    return entry[1]
+
+
+def waiver_reason(story):
+    entry = EXEMPT.get(story.get('id'))
+    if not entry or entry[0] == '*':
+        return None
+    return entry[1]
 
 
 def speech_seconds(story):
@@ -178,12 +237,52 @@ def problems(story):
                 'the printed clause is "%s". This is not a rewrite; it stops and goes to pk.'
                 % (i + 1, card.get('kicker'), card_text(card), official)))
 
-    # the opening is a scene or a question, never the article number
-    if talk and 'धारा' in card_text(talk[0]):
-        found.append(Problem(
-            'opening', cards.index(talk[0]),
-            'card %d opens on the article number ("%s"); the opening is a scene or a '
-            'question a child recognises.' % (cards.index(talk[0]) + 1, card_text(talk[0]))))
+    # the opening is the moment the right is needed, in the second person. Never the article
+    # number, never the name of the right, never a meta line about the constitution.
+    if talk:
+        first = card_text(talk[0])
+        if 'धारा' in first:
+            found.append(Problem(
+                'opening', cards.index(talk[0]),
+                'card %d opens on the article number ("%s"); the opening is the moment the right '
+                'is needed, in the second person.' % (cards.index(talk[0]) + 1, first)))
+        elif 'अधिकार' in first or 'हक' in first:
+            found.append(Problem(
+                'opening', cards.index(talk[0]),
+                'card %d opens by naming the right ("%s"). The opening is the moment it is '
+                'needed; the right is what the viewer ends up understanding, not where the reel '
+                'starts.' % (cards.index(talk[0]) + 1, first)))
+        elif any(meta in first for meta in ('आज हामी', 'संविधानले', 'मौलिक हक', 'कुरा गर्छौं')):
+            found.append(Problem(
+                'opening', cards.index(talk[0]),
+                'card %d is a line about the video, not a moment from the viewer\'s day ("%s").'
+                % (cards.index(talk[0]) + 1, first)))
+        elif not ('तिमी' in first or first.strip().endswith('?')):
+            found.append(Problem(
+                'opening', cards.index(talk[0]),
+                'card %d does not speak to the viewer and is not a question ("%s"). The opening '
+                'is in the second person: a task stopped, your own experience, something said to '
+                'you, or the question in your head.' % (cards.index(talk[0]) + 1, first)))
+
+    # the close is two lines: the right put back into the viewer's life, then a question.
+    if len(talk) >= 2:
+        last, before = card_text(talk[-1]), card_text(talk[-2])
+        if any(bad in last for bad in ('कमेन्ट', 'comment', 'सहमत भए')):
+            found.append(Problem(
+                'close', cards.index(talk[-1]),
+                'card %d asks for comments ("%s"). The close asks a question worth answering, '
+                'not for engagement.' % (cards.index(talk[-1]) + 1, last)))
+        if not last.strip().endswith('?'):
+            found.append(Problem(
+                'close', cards.index(talk[-1]),
+                'card %d is the last line and it does not ask a question ("%s"). The close is two '
+                'lines: the right back in the viewer\'s life, then a question worth answering.'
+                % (cards.index(talk[-1]) + 1, last)))
+        if not (before.strip().endswith('।') or before.strip().endswith('!')):
+            found.append(Problem(
+                'close', cards.index(talk[-2]),
+                'card %d is the line before the close and it is not a finished statement ("%s").'
+                % (cards.index(talk[-2]) + 1, before)))
 
     # no sentence cut in two: every card finishes what it started
     for i, card in enumerate(cards):
@@ -231,7 +330,7 @@ def problems(story):
             for word in HARD_WORDS:
                 if not _word(word).search(body):
                     continue
-                said = re.compile(re.escape(word) + r'[^।]{0,24}(भनेको|मतलब)')
+                said = re.compile(re.escape(word) + r'[^।]{0,40}(भनेको|मतलब)[^।]*हो')
                 if not said.search(explained):
                     missing.append(word)
             if missing:
@@ -268,7 +367,8 @@ def problems(story):
             'duration', None,
             'the script runs %.1f s; it takes %.0f to %.0f s.'
             % (seconds, SPEECH_SECONDS[0], SPEECH_SECONDS[1])))
-    return found
+    skip = waived(story)
+    return [p for p in found if p.code not in skip]
 
 
 def table(story):
@@ -279,6 +379,10 @@ def table(story):
         lines.append('EXEMPT  %s: %s' % (story.get('id'), why))
         lines.append('        the rule is not applied to this story')
         return '\n'.join(lines)
+    skipped = waiver_reason(story)
+    if skipped:
+        lines.append('WAIVED  %s (%s): %s'
+                     % (story.get('id'), ', '.join(sorted(waived(story))), skipped))
     found = problems(story)
     talk = spoken(story)
     lines.append('%s: reader %s' % (story.get('id'), READER))

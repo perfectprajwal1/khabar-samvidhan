@@ -1,87 +1,131 @@
 # The script rules
 
-Who a reel is written for, and what that forbids. These are checked before a frame is drawn:
+Who a reel is written for, what that forbids, and what the machine can and cannot check.
 `pipeline/script.py` is the check, `pipeline/repair.py` is the repair, and both run inside
 `pipeline/build_reel.check()`, so a story that cannot pass does not build.
 
-pk, 2026-12-18, after reading धारा ३६: "i cant understand what it is telling", "we are teaching
-exlaing to 6 class level people", "very basix way". Then, on the same day, after the rewrite:
-"the script explains the clause" — it did not, and that became a rule too.
+pk, 2026-12-19, from the spec he pasted: this is awareness content, not news, and it has to be
+understandable in very basic language. The rules below are his, in order. Where a rule cannot be
+checked by a machine, this file says so instead of pretending.
 
 ## The reader
 
-**A class 6 student, about 12 years old.** Every line has to be something a 12 year old would
-say out loud to a friend. That is the bar for every script on this channel, and it does not
-move for a difficult article; a difficult article gets simpler words, not a smarter reader.
+**A class 6 student, about 12 years old.** Every line is something a 12 year old would say out
+loud to a friend. A difficult article gets simpler words, never a smarter reader.
 
-## The rules
+## 1. The opening
 
-**One idea per card.** No sentence is split across two cards, and no card ends mid-clause. A
-card that starts a sentence finishes it.
+Never open by naming the right, and never open with the article number. Open on the moment the
+right is needed, in the second person.
 
-**No legal or formal word outside the quote.** खाद्य, सम्बन्धी, नागरिक, अर्थात्, तथा, बमोजिम,
-प्रत्येक, सुनिश्चित, मौलिक, प्रदान are refused in the narration; the everyday word takes its
-place (खाना, मान्छे, मतलब, हरेक). The quote card is exempt: that card is the article, word for
-word, and a machine may never edit it.
+The shapes that work:
 
-**Any unavoidable word is defined in the next line, in the simplest words there are.** The card
-after the quote turns the article's hardest word into something a child can picture, in the
-shape "X भनेको ...". For धारा ३७ that word is उपयुक्त, and the card says "उपयुक्त भनेको बस्न
-लायक, नचुहिने, नछाउने घर हो". It describes the word with things a child can see and adds no
-definition the article does not contain.
+- a task that was stopped: "जात सोधेर काम दिएनन् भने?"
+- your own experience: "पैसा तिर्यौ, सामान फुटेर आयो?"
+- something said to you: "पढ्न पैसा चाहिन्छ भन्ने सुन्यौ?"
+- the question in your head: "घर भत्काउनु अघि तिमीलाई सोध्नुपर्ने होइन?"
 
-**The opening is a scene or a question, never the article number.** The first line is something
-a child recognises; the article's number arrives once he is already listening.
+Refused: "धारा २४ मा के छ थाहा छ?", "आज हामी मौलिक हकको कुरा गर्छौं", "नेपालको संविधानले
+विभिन्न अधिकार दिएको छ". They give nobody a reason to keep listening.
 
-**The complaint comes before the quote; the explanation comes after it.** The line that says
-the situation is unfair is the reason the article matters, so it belongs in the story part.
-The plain-language line is the explanation, so it belongs after the quote. धारा ३७'s first cut
-had these the wrong way round and pk caught it.
+**The hook test.** Delete the other seven lines. If the first line alone makes the viewer recall
+something from his own life, keep it; if not, the hook is wrong. A machine can hold the shape
+(second person, a situation, no article number) but not the recall: **a person still reads the
+first line before a reel ships**, and the check says so in its own message.
 
-**Seven or eight cards, about 30 seconds.** Fewer is better than padded. The check takes 7 to 8
-spoken cards and 24 to 36 seconds of speech; the end card is not counted.
+## 2. By the end, three things are clear
 
-**The quote stays verbatim, and the plain-language line never promises more than the article
-does.** धारा ३६(२) protects a citizen whose life is at risk from a lack of food; it is not a
-promise that the state hands out food, and the line after it may not say that it is.
+What right I have, when I need it, and what I can do then. A reel that leaves any of the three
+out has not done its job, whatever else it gets right.
 
-## What the check enforces, and what a person still reads
+## 3. The body: one incident, carried forward
 
-Machine-checked, in `pipeline/script.py`:
+One incident only, in three beats: where you are and what you are doing; who did or said what;
+the question in your head. For धारा २४:
 
-- a card that ends mid-sentence (`split`);
-- a legal word in the narration (`banned`);
-- an opening that names the article (`opening`);
-- a quote with no explanation card after it (`explain`);
-- the card count and the length of the speech (`count`, `duration`);
-- the quote against the printed article, word for word (`quote`) — this one is a STOP, not a
-  repair: a quote that does not match the article goes to pk.
+> तिमी अरूसँगै खान बस्यौ। जात थाहा पाएपछि अलग बस्न भने। त्यो मिल्छ?
 
-Read by a person, and named here so nobody pretends a green check means they are done:
+No second incident, no second right, no second example.
 
-- one idea per card;
-- whether a 12 year old would actually say the line out loud;
-- whether the plain-language line is true to the article.
+## 4. The quote
 
-## The repair loop
+Verbatim, checked against the Nepal Law Commission's own text. No word, spelling or meaning is
+ever changed. If the clause is too long for the card, **choose a shorter sub-clause that answers
+the question the line before it asked**; the voice is never sped up to fit thirty seconds. The
+article number is shown on screen.
 
-Check, repair only the failing cards, check again, two rounds, then stop. `pipeline/repair.py`
-has no model and invents no words:
+## 5. The explain card
 
-- a card that ends mid-sentence is joined to the card after it, word for word;
-- a legal word is swapped for the everyday word the rule names, in that line only;
-- too many cards are cut down by merging the two shortest neighbours;
-- a card the voice cannot fit is joined to the card before it (the timing repair), and the
-  build re-aligns and checks again, twice.
+The hardest word, tied to something visible, in the shape "X भनेको ... हो":
 
-The quote card and the end card are never merged into, and a banned-word swap never edits a card
-that carries a clause of the article, even when a merge has moved that clause into a card that is
-no longer typed `law`. Both of those were silent corruption paths found on 2026-12-18.
+- निःशुल्क भनेको पैसा तिर्नु नपर्ने हो।
+- अनिवार्य भनेको गर्नैपर्ने हो।
+- भेदभाव भनेको उस्तै अवस्थामा तिमीलाई चाहिँ फरक व्यवहार गर्नु हो।
 
-A script that still fails after two rounds does not build, and the run says which rule and which
-card. The repairer cannot write a new sentence, so a failure that needs one is a person's job.
+Never explain a hard word with another hard word. Every hard word the script uses is explained
+on that one card, and two explanations fit on the same card rather than adding a card.
 
-## Stories written before the rule
+## 6. The close: two lines
 
-`EXEMPT` in `pipeline/script.py` names them, with the reason: `dhara31` (written 2026-12-16, the
-reference cut) and `test-citation` (a three-card fixture). Anything not named there is checked.
+1. Put the right back into the viewer's life: "तिमीलाई जातकै कारण काममा छुट्याउन पाइँदैन।"
+2. Ask a question worth answering: "यस्तो बेला तिमी कसरी साथ दिन सक्छौ?"
+
+Remove "सहमत भए कमेन्ट गर्नु". Never ask anyone to reveal their caste or a humiliation they
+suffered.
+
+## 7. Language: the swap table
+
+Use the everyday word before anything else:
+
+| written | spoken |
+| --- | --- |
+| प्रत्येक | हरेक |
+| तथा | र |
+| अर्थात् | भन्नाले |
+| सम्बन्धी | ...बारे |
+| बमोजिम | ...अनुसार |
+| प्रदान गर्नु | दिनु |
+| प्राप्त गर्नु | पाउनु |
+| सुनिश्चित गर्नु | पक्का गर्नु |
+| अनिवार्य | गर्नैपर्ने |
+| निःशुल्क | पैसा नलाग्ने |
+| खाद्य | खाना |
+| शिक्षा | पढाइ |
+| आवास | बस्ने ठाउँ |
+| उपयुक्त | सुहाउँदो |
+| व्यक्ति | मान्छे |
+| पेशा | काम |
+| रोजगारी | काम पाउनु |
+| पारिश्रमिक | काम गरेको पैसा |
+| वञ्चित गर्नु | पाउन नदिनु |
+| निषेध गर्नु | रोक्नु |
+| उल्लङ्घन गर्नु | नियम तोड्नु |
+| कार्यस्थल | काम गर्ने ठाउँ |
+| भुक्तानी गर्नु | पैसा तिर्नु |
+| क्षतिपूर्ति | नोक्सानको भरपाई |
+| उल्लेख गर्नु | भन्नु |
+| कार्यान्वयन गर्नु | लागू गर्नु |
+| उक्त | त्यो |
+| उपर्युक्त | माथि भनिएको |
+| व्यवस्था गरिएको छ | ...भन्ने नियम छ |
+| गर्न सकिनेछ | गर्न मिल्छ |
+| गरिने छैन | गरिँदैन |
+| गर्न पाइने छैन | गर्न पाइँदैन |
+
+**The guard on this table: never swap a word whose legal meaning would change.** नागरिक is the
+example. Turning it into मान्छे changes who the right covers, so नागरिक is not swapped; it is
+explained on the explain card instead.
+
+## 8. What the check can and cannot do
+
+There is no reliable automatic test that separates spoken Nepali from written Nepali, and this
+spec says so plainly. What `pipeline/script.py` does is the best first pass:
+
+- it searches the narration (never the quote card) for the written words and the written verb
+  forms, and refuses the card;
+- it holds the shape of the opening, the close, the explain card and the card count;
+- it checks the quote against the printed article, word for word.
+
+**The final check is reading the line aloud.** A line a person stumbles on gets rewritten. The
+automatic check is a first pass and never the last one; a person still reads every script before
+it ships.

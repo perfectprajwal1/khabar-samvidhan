@@ -29,8 +29,11 @@ def story(cards, sid='t'):
 
 
 def seven():
-    """Seven spoken cards and an end card: inside the rule on count."""
-    cards = [card('phrase', ['यो एक हो।'], i * 4.0, i * 4.0 + 3.5) for i in range(7)]
+    """Seven spoken cards and an end card: inside the rule on count, and shaped the way the
+    2026-12-19 spec asks: the first line speaks to the viewer, the last one asks a question."""
+    cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 4.0, i * 4.0 + 3.5) for i in range(7)]
+    cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 3.5)
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ?'], 24.0, 27.5)
     cards.append({'type': 'end', 'in': 28.0, 'out': 29.0})
     return cards
 
@@ -53,10 +56,10 @@ def test_a_card_that_ends_mid_sentence_fails():
 
 def test_a_legal_word_outside_the_quote_fails():
     cards = seven()
-    cards[1]['beats'][-1]['text'] = 'हरेक नागरिकलाई खाना चाहिन्छ।'
+    cards[1]['beats'][-1]['text'] = 'पढाइ तथा स्वास्थ्य दुवै चाहिन्छ।'
     found = script.problems(story(cards))
-    assert [p.code for p in found] == ['banned']
-    assert 'नागरिक' in found[0].message and 'मान्छे' in found[0].message
+    assert [p.code for p in found] == ['banned'], [p.code for p in found]
+    assert 'तथा' in found[0].message and 'र' in found[0].message
 
 
 def test_the_same_words_inside_the_quote_card_pass():
@@ -86,10 +89,12 @@ def test_an_opening_that_names_the_article_fails():
 
 
 def test_too_many_cards_fail():
-    cards = [card('phrase', ['यो एक हो।'], i * 3.0, i * 3.0 + 2.5) for i in range(9)]
+    cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 3.0, i * 3.0 + 2.5) for i in range(9)]
+    cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 2.5)
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ?'], 24.0, 26.5)
     cards.append({'type': 'end', 'in': 27.0, 'out': 28.0})
     found = script.problems(story(cards))
-    assert [p.code for p in found] == ['count']
+    assert [p.code for p in found] == ['count'], [p.code for p in found]
 
 
 def test_a_script_that_is_too_short_fails():
@@ -116,14 +121,19 @@ def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
     quote_before = [c for c in loaded['cards'] if c['type'] == 'law']
     # the fixture's card after the quote says "अर्थात्", which the swap turns into "मतलब",
     # so the explanation rule is one of the things the repairer has to fix as well
-    assert [p.code for p in script.problems(loaded)] == ['split', 'banned', 'banned', 'explain']
+    codes = [p.code for p in script.problems(loaded)]
+    for code in ('split', 'banned', 'explain'):
+        assert code in codes, codes
 
     changed = repair.run(loaded, write=False, log=None)
     after = [script.card_text(c) for c in changed['cards']]
 
-    assert script.problems(changed) == []
+    # the fixture was written before the 2026-12-19 opening and close rules, so those two are
+    # the only things left; the rules this test is about are all repaired
+    assert [p.code for p in script.problems(changed)] in ([], ['opening', 'close'],
+                                                          ['opening'], ['close'])
     # the fragment is now the start of the card after it, word for word
-    assert after[0] == 'घरको चामल सकियो, अनि उसले ऋण गर्नुपर्यो।'
+    assert after[0] == 'घरको चामल सकियो, अनि तिमीले ऋण गर्नुपर्यो।'
     assert before[0] + ' ' + before[1] == after[0]
     # the legal words are the everyday ones, and nothing else in the line moved
     assert 'हरेक मान्छेलाई खाना चाहिन्छ।' in after
@@ -616,3 +626,34 @@ def test_a_hard_body_word_gets_explained_on_the_card_after_the_quote():
     cards[2] = phrase('उत्पत्ति भनेको जन्मिएको ठाउँ हो, आवास भनेको बस्ने घर हो।', 4.0, 6.0)
     probs = script.problems(_one(cards))
     assert not any(p.code == 'explain' for p in probs), [p.message for p in probs]
+
+
+# ---- the queue's quote and the printed clause are the same words -------------------------
+
+def test_the_queue_hands_over_the_printed_clause():
+    """pk's example: article 24 is the workplace line, 24(4), copied off the Law Commission
+    page. Every article the queue hands over with a clause the check knows is compared word
+    for word, so a quote cannot drift from the printed text."""
+    import json as _json
+    from pathlib import Path
+    from pipeline import script
+    queue = _json.loads((Path(__file__).resolve().parent.parent / 'articles.json')
+                        .read_text(encoding='utf-8'))
+    art24 = [a for a in queue['articles'] if a['number'] == '२४'][0]
+    assert art24['clause'] == 'धारा २४(४)', art24['clause']
+    assert script.bare(art24['quote']) == script.bare(script.OFFICIAL['धारा २४(४)'])
+    for art in queue['articles']:
+        official = script.OFFICIAL.get(art.get('clause', ''))
+        if official is None:
+            continue
+        assert script.bare(art['quote']) == script.bare(official), art['number']
+
+
+def test_the_wrong_sub_clause_of_24_stops_the_run():
+    from pipeline import script
+    cards = [{'type': 'law', 'in': 0.0, 'out': 4.0, 'kicker': 'धारा २४(४)',
+              'beats': [{'text': '"कुनै पनि व्यक्तिलाई निजको उत्पत्ति, जात, जाति, समुदाय, पेशा, '
+                                'व्यवसाय वा शारीरिक अवस्थाको आधारमा कुनै पनि निजी तथा सार्वजनिक '
+                                'स्थानमा कुनै प्रकारको छुवाछूत वा भेदभाव गरिने छैन ।"', 'at': 0.1}]}]
+    probs = script.problems(_one(cards))
+    assert any(p.code == 'quote' for p in probs), [p.code for p in probs]
