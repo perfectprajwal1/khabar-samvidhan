@@ -26,12 +26,32 @@ import json
 import re
 import os
 import sys
+from pathlib import Path
 
 from . import align as align_mod
 from . import visible as visible_mod
 from . import audio, compose, drawn_objects, encode, frames, measure as measure_mod, motion, moves, repair as repair_mod, script as script_mod, story as story_mod, timing
 
 MAX_HOLD_FRAMES = 30
+
+
+def drop_stale_word_times(story, log=print):
+    """The word times belong to the card structure that existed when they were taken.
+
+    main 2026-12-19: a merge after the voice exists leaves heard.json describing cards that no
+    longer exist, and the aligner then takes card edges from word times for those cards. When a
+    merge happens after the take, the word times are dropped and the edges come from the take's
+    own pauses, which is the exception path main asked for.
+    """
+    voice = Path(story.get('voice') or '')
+    heard = voice.with_name('heard.json') if voice.name else None
+    if heard is not None and heard.is_file():
+        heard.unlink()
+        log('  the card structure changed after the take, so the word times beside it describe '
+            'cards that no longer exist: dropped, and the edges now come from the take\'s own '
+            'pauses')
+        return True
+    return False
 
 
 def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=True):
@@ -65,6 +85,7 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
                 'The card times come from the audio, so this is either a take that does '
                 'not say the story, or a line that is not where the words are.'
                 % '\n  '.join(problems))
+        drop_stale_word_times(story)
         story = story_mod.load(story_path)
     # the story may have been merged and reloaded, so the timeline is rebuilt before the
     # final gate: checking a new story against an old alignment reports a card that is gone.

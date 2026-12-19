@@ -679,3 +679,19 @@ def test_the_markers_are_switched_off_and_the_bed_stays(tmp_path, monkeypatch):
     monkeypatch.setattr(audio, 'HITS_GAIN', 1.0)
     back = mix('c.wav', {'hits': [hit]})
     assert not np.array_equal(back, without), 'a number above zero brings the marker back'
+
+
+def test_a_merge_after_the_take_drops_word_times_for_cards_that_are_gone(tmp_path):
+    """main 2026-12-19: the ordering fix. When the card structure changes after the voice
+    exists, heard.json describes cards that no longer exist, and the aligner would take card
+    edges from word times for those cards. The word times go, and the edges come from the
+    take's own pauses."""
+    from pipeline import build_reel
+    voice = tmp_path / 'voice.ogg'
+    voice.write_bytes(b'x')
+    heard = tmp_path / 'heard.json'
+    heard.write_text('[{"w": "एक", "start": 0.1, "end": 0.3, "p": 0.9}]', encoding='utf-8')
+    story = {'id': 't', 'voice': str(voice), 'cards': []}
+    assert build_reel.drop_stale_word_times(story, log=lambda m: None) is True
+    assert not heard.exists(), 'stale word times must not survive a merge after the take'
+    assert build_reel.drop_stale_word_times(story, log=lambda m: None) is False
