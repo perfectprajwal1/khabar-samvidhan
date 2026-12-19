@@ -385,6 +385,66 @@ def closing_line(question, line, width=850, max_lines=3, floor=READABLE):
     return line
 
 
+ROOM = 960 - 12 - 24        # the band, less the top and the bottom margin
+
+
+def block_height(text):
+    """How tall this text is as one law block, at the largest size that fits the band."""
+    size = compose.LAW
+    while size >= compose.STORY:
+        img, _lines, _box, _lead = compose.layout(text, size, 'xb', compose.C.PAPER,
+                                                  compose.LAW_MAX_LINES)
+        if img.height <= ROOM:
+            return img.height
+        size -= 2
+    return 10 ** 6
+
+
+def quote_parts(text, max_cards=3):
+    """The clause cut into as few whole-word parts as fit one card each.
+
+    main 2026-12-19: धारा ४३ is 196 characters, does not fit one card at any readable size,
+    and has no shorter sub-clause to choose. The clause is never shortened and never dropped,
+    so it is set over more than one card, cut only at a space, and each part has to fit.
+    """
+    if block_height(text) <= ROOM:
+        return [text]
+    words = text.split()
+    for n in range(2, max_cards + 1):
+        step = len(words) / float(n)
+        parts, at = [], 0
+        for k in range(n - 1):
+            nxt = min(len(words) - (n - 1 - k), max(at + 1, int(round(step * (k + 1)))))
+            parts.append(' '.join(words[at:nxt]))
+            at = nxt
+        parts.append(' '.join(words[at:]))
+        if all(part and block_height(part) <= ROOM for part in parts):
+            return parts
+    raise compose.StoryError(
+        'the clause does not fit %d law cards: %s' % (max_cards, text[:60]))
+
+
+def quote_cards(article):
+    """The quotation as law cards: one when it fits, more when it does not.
+
+    One quotation still: the opening mark on the first block of the first card, the closing
+    mark on the last block of the last, and nothing at the join.
+    """
+    text = ' '.join(str(article['quote']).split())
+    parts = quote_parts(text)
+    cards = []
+    for n, part in enumerate(parts):
+        beat = {'text': part, 'at': 1.0}
+        if n == 0:
+            beat['text'] = '"' + beat['text']
+        if n == len(parts) - 1:
+            beat['text'] = beat['text'].rstrip() + '"'
+        cards.append({'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
+                      'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
+                      'beats': [beat]})
+    return cards
+
+
 def build_story(story_id, article, lines, caption, steps=None):
     # the quote goes straight before the card that explains its hardest word, because the
     # explanation belongs on the card after the quote; failing that, two from the end.
@@ -399,11 +459,10 @@ def build_story(story_id, article, lines, caption, steps=None):
     # number has to be said, not written, and a model gets that wrong.
     lead = {'type': 'phrase', 'in': 0.0, 'out': 1.0,
             'beats': [{'text': script_mod.lead_line(article['number']), 'at': 0.1}]}
-    quote = {'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
-             'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
-             'beats': quote_card_beats(article['quote'])}
+    quotes = quote_cards(article)
     cards.insert(law_index, lead)
-    cards.insert(law_index + 1, quote)
+    for n, quote in enumerate(quotes):
+        cards.insert(law_index + 1 + n, quote)
     # pk via main 2026-12-19: the reel closes on a question that invites a comment and asks
     # for nothing else. The invitation is added here so every reel ends the same way.
     last_card = cards[-1]
@@ -426,7 +485,7 @@ def build_story(story_id, article, lines, caption, steps=None):
         # the card people save: what the article itself gives them to do
         beats = [{'text': 'अब के गर्ने?', 'at': 0.1, 'tone': 'red'}]
         beats += [{'text': step['text'], 'at': 1.0 + i} for i, step in enumerate(steps)]
-        cards.insert(law_index + 2, {'type': 'phrase', 'in': 0.0, 'out': 1.0,
+        cards.insert(law_index + 1 + len(quotes), {'type': 'phrase', 'in': 0.0, 'out': 1.0,
                                      'steps': steps, 'beats': beats})
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
     # main 2026-12-19: when the quote fills the band there is no room for the source line on
@@ -444,7 +503,10 @@ def build_story(story_id, article, lines, caption, steps=None):
         'article': {'number': article['clause'].split('(')[0].strip(),
                     'ghost': article['number'],
                     'heading': article['heading'],
-                    'citation': 'नेपालको संविधान · भाग ३ · %s' % article['clause']},
+                    'citation': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
+                    # the clause as the bank holds it, so the story's own check can compare the
+                    # law card against the article without the three-clause table in script.py
+                    'quote': article['quote']},
         'cards': cards,
         'caption': caption,
         'source_article': article['number'],

@@ -156,6 +156,32 @@ def spoken(story):
     return [c for c in story['cards'] if c.get('type') != 'end' and card_text(c)]
 
 
+def quote_runs(cards):
+    """The runs of consecutive law cards: one quotation may run over more than one card.
+
+    main 2026-12-19: a clause too long for one card is set over two rather than shortened or
+    dropped. The quotation is still one quotation, so every check reads the run as a whole.
+    """
+    runs, cur = [], []
+    for i, card in enumerate(cards):
+        if card.get('type') in QUOTE_TYPES:
+            cur.append((i, card))
+        elif cur:
+            runs.append(cur)
+            cur = []
+    if cur:
+        runs.append(cur)
+    return runs
+
+
+def quote_span(cards):
+    """(first index, last index) of the first quotation, or (None, None)."""
+    runs = quote_runs(cards)
+    if not runs:
+        return None, None
+    return runs[0][0][0], runs[0][-1][0]
+
+
 def ends_sentence(text):
     t = str(text).strip()
     while t and t[-1] in TRAILING:
@@ -275,10 +301,10 @@ def unexplained(story):
     explanations fit on the same card.
     """
     cards = story['cards']
-    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    law_at, law_end = quote_span(cards)
     if law_at is None:
         return []
-    after = [card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end']
+    after = [card_text(c) for c in cards[law_end + 1:] if c.get('type') != 'end']
     body = ' '.join(card_text(c) for c in cards if c.get('type') not in QUOTE_TYPES)
     explained = ' '.join(after)
     missing = []
@@ -298,11 +324,11 @@ def explained_from_quote(story):
     an easy word and left the article's own hardest word standing passed the check.
     """
     cards = story['cards']
-    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    law_at, law_end = quote_span(cards)
     if law_at is None:
         return True
-    quote = bare(card_text(cards[law_at]))
-    after = ' '.join(card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end')
+    quote = bare(' '.join(card_text(cards[j]) for j in range(law_at, law_end + 1)))
+    after = ' '.join(card_text(c) for c in cards[law_end + 1:] if c.get('type') != 'end')
     for m in re.finditer(r'([^\s,।"\']+)\s*(?:भनेको|मतलब)', after):
         word = m.group(1).strip()
         if len(word) > 1 and word in quote:
@@ -318,25 +344,32 @@ def problems(story):
     cards = story['cards']
     talk = spoken(story)
 
-    # the article, word for word: a stop, never a rewrite
-    for i, card in enumerate(cards):
-        if card.get('type') not in QUOTE_TYPES:
-            continue
-        official = OFFICIAL.get(str(card.get('kicker', '')).strip())
+    # the article, word for word: a stop, never a rewrite. A quotation set over two cards is
+    # read as one run, because together they are the clause.
+    for run in quote_runs(cards):
+        i, first = run[0]
+        kicker = str(first.get('kicker', '')).strip()
+        official = OFFICIAL.get(kicker)
+        if official is None:
+            # the bank's own clause, carried in the story file: the three-clause table above is
+            # only the cross-check for the articles whose printed text is held in code
+            art = story.get('article') or {}
+            if str(art.get('citation') or '').endswith(kicker):
+                official = art.get('quote')
         if official is None:
             continue
-        if bare(official) not in bare(card_text(card)):
+        whole = ' '.join(card_text(card) for _i, card in run)
+        if bare(official) not in bare(whole):
             found.append(Problem(
                 'quote', i,
                 'card %d is the %s quote and it does not match the article: it says "%s", '
                 'the printed clause is "%s". This is not a rewrite; it stops and goes to pk.'
-                % (i + 1, card.get('kicker'), card_text(card), official)))
+                % (i + 1, first.get('kicker'), whole, official)))
 
-    # a quote split over two blocks is one quotation: the marks are on the outside only
-    for i, card in enumerate(cards):
-        if card.get('type') not in QUOTE_TYPES:
-            continue
-        parts = [str(b.get('text', '')) for b in beats(card)]
+    # a quote split over two blocks (or two cards) is one quotation: the marks are outside
+    for run in quote_runs(cards):
+        i = run[0][0]
+        parts = [str(b.get('text', '')) for _i, card in run for b in beats(card)]
         marks = ''.join(parts).count('"')
         opens = bool(parts) and parts[0].lstrip().startswith('"')
         closes = bool(parts) and parts[-1].rstrip().endswith('"')
@@ -349,9 +382,8 @@ def problems(story):
                                               len(parts), '' if len(parts) == 1 else 's')))
 
     # the line before every quote names the article and the constitution, in spoken form
-    for i, card in enumerate(cards):
-        if card.get('type') not in QUOTE_TYPES:
-            continue
+    for run in quote_runs(cards):
+        i, card = run[0]
         number = (story.get('source_article')
                   or str((story.get('article') or {}).get('number') or ''))
         before = card_text(cards[i - 1]) if i else ''
@@ -492,9 +524,9 @@ def problems(story):
                         % (i + 1, word, plainer)))
 
     # the quote is explained, after it, in words a child can picture
-    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    law_at, law_end = quote_span(cards)
     if law_at is not None:
-        after = [card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end']
+        after = [card_text(c) for c in cards[law_end + 1:] if c.get('type') != 'end']
         if not after:
             found.append(Problem(
                 'explain', law_at,

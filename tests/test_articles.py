@@ -75,7 +75,10 @@ def test_a_heading_that_is_not_printed_that_way_fails(tmp_path):
 
 def test_an_article_marked_not_usable_must_say_why_and_carry_no_quote(tmp_path):
     queue = json.loads(QUEUE.read_text(encoding='utf-8'))
-    art = next(a for a in queue['articles'] if not a.get('quote'))
+    # every article in the bank carries a quote now, so this makes one not usable on purpose
+    art = queue['articles'][0]
+    art['usable'] = False
+    art['reason'] = 'marked not usable for this test'
     art['quote'] = 'कुनै पनि नागरिकलाई देश निकाला गरिने छैन ।'
     bad = tmp_path / 'articles.json'
     bad.write_text(json.dumps(queue, ensure_ascii=False), encoding='utf-8')

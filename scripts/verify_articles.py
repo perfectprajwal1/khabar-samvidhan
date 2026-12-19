@@ -58,8 +58,10 @@ def card_holds(ws, quote):
     article = {'number': '१', 'heading': 'हक', 'clause': 'धारा १(१)', 'quote': quote}
     story = ws.build_story('verify', article, LINES, 'क्याप्सन।')
     story['voice'] = str(VOICE)
-    card = [c for c in story['cards'] if c.get('type') == 'law'][0]
-    blocks = len(card['beats'])
+    # a clause too long for one card is set over more than one (main 2026-12-19), so every
+    # law card the quotation produced is checked
+    law_cards = [c for c in story['cards'] if c.get('type') == 'law']
+    blocks = sum(len(card['beats']) for card in law_cards)
     try:
         comp, _layers = compose.build(story, timing.Timeline(story, False))
     except Exception as exc:                 # noqa: BLE001 - a refusal is a failure
