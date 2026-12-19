@@ -215,3 +215,25 @@ def test_a_read_is_a_get_with_the_token_in_the_query(monkeypatch):
     assert seen['method'] == 'POST'
     assert b'access_token=TOKEN' in seen['body'], 'a write carries the token in the body'
     assert 'access_token' not in seen['url']
+
+
+def test_a_posted_reel_reports_its_own_url(monkeypatch, capsys):
+    m = mod()
+
+    def fake(url, token, data=None, params=None):
+        if url.endswith('/media'):
+            return {'id': 'CONTAINER1'}
+        if 'status_code' in str(params or {}):
+            return {'status_code': 'FINISHED'}
+        if url.endswith('/media_publish'):
+            return {'id': 'MEDIA9'}
+        if url.endswith('/MEDIA9'):
+            return {'permalink': 'https://www.instagram.com/reel/ABC123/'}
+        raise AssertionError(url)
+
+    monkeypatch.setattr(m, 'request', fake)
+    who = {'host': m.IG, 'id': '28366', 'name': 'khabarminutenepal', 'token': 'IGAA', 'via': 'x'}
+    assert m.publish_instagram(who, 'caption', 'https://example.invalid/x.mp4') == 'MEDIA9'
+    out = capsys.readouterr().out
+    assert 'container CONTAINER1' in out, 'the container is named, so a stuck poll can be read'
+    assert 'https://www.instagram.com/reel/ABC123/' in out

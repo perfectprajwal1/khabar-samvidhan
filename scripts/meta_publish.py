@@ -254,6 +254,7 @@ def publish_instagram(who, caption, url):
     cid = str(container.get('id') or '')
     if not cid:
         raise MetaError('no container id in the answer')
+    print('instagram: container %s, polling until it is ready' % cid)
     for _ in range(POLL_TRIES):
         state = request(host + '/' + cid, ptoken, params={'fields': 'status_code'})
         code = str(state.get('status_code') or '')
@@ -265,7 +266,19 @@ def publish_instagram(who, caption, url):
     else:
         raise MetaError('container still processing after %d checks' % POLL_TRIES)
     done = request(host + '/' + aid + '/media_publish', ptoken, data={'creation_id': cid})
-    return str(done.get('id') or cid)
+    pid = str(done.get('id') or cid)
+    print('instagram: published, id %s %s' % (pid, permalink(who, pid)))
+    return pid
+
+
+def permalink(who, media_id):
+    """The post's own URL. A read that fails must not turn a posted reel into a failed run."""
+    try:
+        res = request(who['host'] + '/' + str(media_id), who['token'],
+                      params={'fields': 'permalink,timestamp'})
+        return str(res.get('permalink') or '')
+    except MetaError:
+        return ''
 
 
 def publish_threads(token, uid, caption, url):
@@ -350,7 +363,8 @@ def run(story_dir, url, dry=False, networks=NETWORKS):
         receipt(number, network, stage='published', post_id=pid)
         record(number, posted=[network])
         posted.append(network)
-        print('%s: posted, id %s' % (network, pid))
+        if network != 'instagram':      # publish_instagram already said its id and URL
+            print('%s: posted, id %s' % (network, pid))
     if failed:
         print('META FAILED on %s' % ', '.join(failed))
         return 1
@@ -359,13 +373,30 @@ def run(story_dir, url, dry=False, networks=NETWORKS):
     return 0
 
 
+def show_permalink(media_id):
+    token = os.environ.get('IG_TOKEN', '').strip()
+    if not token:
+        print('META STOPPED: no IG_TOKEN')
+        return 1
+    who = instagram_identity(token)
+    print('instagram: %s speaks for %s (%s)' % (who['via'], who['name'] or '?', who['id']))
+    print('permalink %s' % (permalink(who, media_id) or '?'))
+    return 0
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Post one reel to Instagram and Threads.')
-    ap.add_argument('story_dir')
-    ap.add_argument('--url', required=True, help='the public https URL of the mp4')
+    ap.add_argument('story_dir', nargs='?')
+    ap.add_argument('--url', help='the public https URL of the mp4')
+    ap.add_argument('--permalink', help='print the URL of an existing Instagram post and stop')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--networks', default=','.join(NETWORKS))
     args = ap.parse_args(argv)
+    if args.permalink:
+        return show_permalink(args.permalink)
+    if not args.story_dir or not args.url:
+        print('META STOPPED: a story folder and --url are needed to post')
+        return 2
     picked = tuple(n.strip() for n in args.networks.split(',') if n.strip())
     unknown = [n for n in picked if n not in NETWORKS]
     if unknown:

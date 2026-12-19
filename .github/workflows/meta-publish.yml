@@ -10,11 +10,18 @@ on:
     inputs:
       slug:
         description: 'Story folder under stories/ (for example dhara24)'
-        required: true
+        required: false
+        default: ''
         type: string
       url:
         description: 'The public https URL of the mp4 (from a chain run, step 8b)'
-        required: true
+        required: false
+        default: ''
+        type: string
+      permalink_id:
+        description: 'Print the URL of an existing Instagram media id and post nothing'
+        required: false
+        default: ''
         type: string
       networks:
         description: 'Comma separated: instagram, threads'
@@ -48,6 +55,10 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
         run: |
+          if [ -n "${{ inputs.permalink_id }}" ]; then
+            python3 scripts/meta_publish.py --permalink "${{ inputs.permalink_id }}"
+            exit 0
+          fi
           if [ "${{ inputs.dry_run }}" = "false" ]; then
             python3 scripts/meta_publish.py "stories/${{ inputs.slug }}" \
               --url "${{ inputs.url }}" --networks "${{ inputs.networks }}"
