@@ -73,8 +73,12 @@ def test_9_the_chain_docstring_names_the_constant_the_code_uses():
     assert 'QUEUE_CAP' not in source.split('"""')[1], 'the docstring still promises QUEUE_CAP'
 
 
-def test_7_the_drawing_follows_the_word_order():
-    # NOT FIXED YET: sorting by word order changed which object five approved reels draw,
-    # so it needs a pass that re-checks those cards. Left as the audit found it.
-    import pytest
-    pytest.skip('drawn_objects.matches() still picks by TRIGGERS order; see the audit')
+def test_7_a_place_never_outranks_a_thing():
+    """The audit's case. A place the line names is where the story happens, not its subject."""
+    sys.path.insert(0, str(ROOT))
+    from pipeline import drawn_objects
+    assert drawn_objects.matches('पानीले घर बगायो')[0][0] == 'drop'
+    # the curated order still holds where it was decided card by card: the approved dhara 36
+    # card draws the sack, not the house the rice is kept in
+    assert drawn_objects.matches(
+        'घरको चामल सकियो, अनि उसले ऋण गर्नुपर्यो ।')[0][0] == 'sack'

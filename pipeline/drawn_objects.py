@@ -138,6 +138,10 @@ def _first(text_words, stems, kind=None):
     return None
 
 
+# a place the line names: where it happens, never what it is about
+SETTING = {'house'}
+
+
 def matches(text):
     """Every object this card's own line names, in priority order: [(kind, word), ...].
 
@@ -153,6 +157,15 @@ def matches(text):
         w = _first(ws, stems, k)
         if w:
             out.append((k, w))
+    # main 2026-12-19 (GLM audit): a place the line names is where the story happens, not what
+    # it is about, so it never outranks a thing: "पानीले घर बगायो" draws the water. The rest of
+    # TRIGGERS' order is curated and documented card by card on the approved dhara 36 reel, so
+    # it is left alone. Sorting everything by word order drew a house on "घरको चामल सकियो",
+    # where the picture is the sack.
+    if out and out[0][0] in SETTING:
+        first_thing = next((i for i, pair in enumerate(out) if pair[0] not in SETTING), None)
+        if first_thing:
+            out.insert(0, out.pop(first_thing))
     kinds = [k for k, _ in out]
     if out and out[0][0] == 'bowl' and 'shield' in kinds and _first(ws, ('हक', 'अधिकार')):
         shield = [pair for pair in out if pair[0] == 'shield'][0]
