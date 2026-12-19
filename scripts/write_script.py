@@ -23,7 +23,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pipeline import repair, script as script_mod, story as story_mod  # noqa: E402
+from pipeline import compose, repair, script as script_mod, story as story_mod  # noqa: E402
 
 MODELS = ('gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest')
 
@@ -149,6 +149,33 @@ def placeholder_times(cards):
     end['out'] = round(end['in'] + 1.2, 2)
 
 
+def quote_beats(text, fits=None):
+    """The clause, set in one block when it fits the law card and in two when it does not.
+
+    Article २४'s clause is 180 characters; at the law card's 44 px floor that is more than two
+    lines in the 860 px column, so the build stopped. Splitting it into two blocks changes no
+    word: the two joined with a space are the clause, which is what the quote check compares.
+    The split is the space nearest the middle for which both halves fit.
+    """
+    text = ' '.join(str(text).split())
+    if fits is None:
+        def fits(t):
+            try:
+                compose.fit_block(t, compose.LAW, max_lines=2)
+                return True
+            except compose.StoryError:
+                return False
+    if fits(text):
+        return [text]
+    cuts = [i for i, ch in enumerate(text) if ch == ' ']
+    cuts.sort(key=lambda i: abs(i - len(text) / 2.0))
+    for cut in cuts:
+        a, b = text[:cut].strip(), text[cut:].strip()
+        if a and b and fits(a) and fits(b):
+            return [a, b]
+    return [text]
+
+
 def sound_hits(cards):
     """One whoosh on every cut inside the reel, and the subdrop on the end card.
 
@@ -169,7 +196,8 @@ def build_story(story_id, article, lines, caption):
     quote = {'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
              'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
              'beats': [{'text': 'संविधानको %s:' % article['clause'].split('(')[0].strip(), 'at': 0.1},
-                       {'text': '"%s"' % article['quote'], 'at': 1.0}]}
+                       ] + [{'text': '"%s"' % part if i == 0 else part, 'at': 1.0 + i}
+                            for i, part in enumerate(quote_beats(article['quote']))]}
     cards.insert(law_index, quote)
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
     placeholder_times(cards)

@@ -295,3 +295,33 @@ def test_the_explanation_retry_moves_the_sound_hits_with_the_cards():
     cuts = [c['in'] for c in story['cards']]
     for hit in story['sound']['hits']:
         assert min(abs(hit['at'] - cut) for cut in cuts) < 0.01, (hit, cuts)
+
+
+def test_a_long_clause_is_split_into_two_blocks_without_changing_a_word():
+    """Article २४'s clause does not fit the law card in one block at the 44 px floor, and the
+    build stopped there. It is set as two blocks; the words are the same words."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    quote = ('कुनै पनि व्यक्तिलाई निजको उत्पत्ति, जात, जाति, समुदाय, पेशा, व्यवसाय वा शारीरिक '
+             'अवस्थाको आधारमा कुनै पनि निजी तथा सार्वजनिक स्थानमा कुनै प्रकारको छुवाछूत वा '
+             'भेदभाव गरिने छैन ।')
+    parts = mod.quote_beats(quote, fits=lambda t: len(t) <= 100)
+    assert len(parts) == 2, parts
+    assert ' '.join(parts) == ' '.join(quote.split()), 'a word changed'
+    assert all(len(p) <= 100 for p in parts)
+
+
+def test_a_short_clause_stays_one_block():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    quote = 'प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।'
+    assert mod.quote_beats(quote, fits=lambda t: True) == [quote]
