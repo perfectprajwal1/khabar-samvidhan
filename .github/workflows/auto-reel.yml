@@ -71,6 +71,12 @@ jobs:
           sudo apt-get update && sudo apt-get install -y ffmpeg
           python3 -m pip install --user --break-system-packages numpy pillow kaggle
 
+      - name: 0b. The article bank matches the PDF, before anything is built
+        # The bank is data a run trusts: a quote that is not the printed clause, or a clause
+        # the law card cannot set, would cost a voice and a render and then stop. This is the
+        # same check as tests/test_articles.py, run before the pick.
+        run: python3 scripts/verify_articles.py
+
       - name: 1. Pick the article
         id: pick
         run: |

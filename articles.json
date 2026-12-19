@@ -1,7 +1,8 @@
 {
-  "_": "The article queue. scripts/pick_article.py takes the first unused article that has its text on file, marks it used, and prints it. An article without a quote is never picked: the reel quotes the article word for word, and a quote is copied off the Law Commission's page, never written by a machine.",
-  "source": "नेपालको संविधान, भाग ३ (मौलिक हक), नेपाल कानून आयोग, भाद्र २०८१ (Unicode) संस्करण",
+  "_": "The article bank. scripts/pick_article.py takes the first unused article that has a quote on file, claims it, and prints it. Every quote is a sub-clause cut out of assets/source/constitution-2081-bhadra.nep.txt, the reviewed text of the Law Commission PDF in assets/source/, and scripts/verify_articles.py proves it is an exact substring of that file and that the reel's law card holds it, before any run uses it. An article marked usable:false has no sub-clause the card can set, and is never picked: the reason is on the entry. blocks is 1 when the clause is set in one block on the law card and 2 when the chain splits it into two.",
+  "source": "नेपालको संविधान, भाग ३ (मौलिक हक र कर्तव्य), नेपाल कानून आयोग, भाद्र २०८१ (Unicode) संस्करण — assets/source/constitution-2081-bhadra.pdf",
   "source_url": "https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/",
+  "source_text": "assets/source/constitution-2081-bhadra.nep.txt",
   "used": [
     "२९",
     "३१",
@@ -12,91 +13,244 @@
   ],
   "articles": [
     {
+      "number": "२१",
+      "heading": "अपराध पीडितको हकः",
+      "why": "Someone is hurt in a fight and the police never tell him what happened to his case.",
+      "clause": "धारा २१(१)",
+      "quote": "अपराध पीडितलाई आफू पीडित भएको मुद्दाको अनुसन्धान तथा कारबाही सम्बन्धी जानकारी पाउने हक हुनेछ ।",
+      "page": 11,
+      "blocks": 2
+    },
+    {
+      "number": "२२",
+      "heading": "यातना विरुद्धको हकः",
+      "why": "Someone is held at the police post and beaten to make him sign a statement.",
+      "clause": "धारा २२(१)",
+      "quote": "पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिइने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।",
+      "page": 12,
+      "blocks": 2
+    },
+    {
+      "number": "२३",
+      "heading": "निवारक नजरबन्द विरुद्धको हकः",
+      "why": "A man is kept in detention for weeks and his family is never told where he is.",
+      "clause": "धारा २३(२)",
+      "quote": "उपधारा (१) बमोजिम निवारक नजरबन्दमा रहेको व्यक्तिको स्थितिको बारेमा निजको परिवारका सदस्य वा नजिकको नातेदारलाई कानून बमोजिम तत्काल जानकारी दिनु पर्नेछ ।",
+      "page": 12,
+      "blocks": 2
+    },
+    {
       "number": "२४",
-      "heading": "छुवाछूत तथा भेदभाव विरुद्धको हक",
+      "heading": "छुवाछूत तथा भेदभाव विरुद्धको हकः",
       "why": "A worker is kept on the worst jobs, or paid less for the same work, because of his caste, and the shop says that is just how it has always been.",
       "clause": "धारा २४(४)",
       "quote": "जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको भेदभाव गर्न पाइने छैन ।",
       "page": 12,
-      "caption": "काम गर्ने ठाउँमा जातकै कारण भेदभाव गर्न पाइँदैन। यो तिम्रो हक हो।",
-      "approved": [
-        "तिमी काम गर्ने ठाउँमा सबैसँगै बसेर खाजा खाँदै थियौ।",
-        "तिम्रो जात थाहा पाएपछि उनीहरूले भने, तिमी अलग बस।",
-        "काम गर्ने ठाउँमा यसो गर्न पाइन्छ त?",
-        "भेदभाव भनेको उस्तै अवस्थामा तिमीलाई चाहिँ फरक व्यवहार गर्नु हो।",
-        "काम गर्ने ठाउँमा जातकै कारण तिमीलाई छुट्टै राख्न पाइँदैन। यो तिम्रो हक हो।",
-        "यस्तो बेला तिमी कसरी साथ दिन सक्छौ?"
-      ]
+      "blocks": 1
+    },
+    {
+      "number": "२५",
+      "heading": "सम्पत्तिको हकः",
+      "why": "A family's land is taken for a road and nobody tells them what they will be paid.",
+      "clause": "धारा २५(१)",
+      "quote": "प्रत्येक नागरिकलाई कानूनको अधीनमा रही सम्पत्ति आर्जन गर्ने, भोग गर्ने, बेचबिखन गर्ने, व्यावसायिक लाभ प्राप्त गर्ने र सम्पत्तिको अन्य कारोबार गर्ने हक हुनेछ ।",
+      "page": 13,
+      "blocks": 2
     },
     {
       "number": "२६",
-      "heading": "धार्मिक स्वतन्त्रताको हक",
+      "heading": "धार्मिक स्वतन्त्रताको हकः",
       "why": "A family is told which god they may worship, or how, in their own house.",
       "clause": "धारा २६(१)",
       "quote": "धर्ममा आस्था राख्ने प्रत्येक व्यक्तिलाई आफ्नो आस्था अनुसार धर्मको अवलम्बन, अभ्यास र संरक्षण गर्ने स्वतन्त्रता हुनेछ ।",
-      "page": 13
+      "page": 13,
+      "blocks": 2
+    },
+    {
+      "number": "२७",
+      "heading": "सूचनाको हकः",
+      "usable": false,
+      "reason": "no sub-clause fits one law card: धारा २७ is 94 characters in 1 block(s), ValueError: a layer at y=12 is 986 px tall and would reach y=998, past the card band (960). Shorten ",
+      "page": 14
+    },
+    {
+      "number": "२८",
+      "heading": "गोपनीयताको हकः",
+      "why": "A landlord reads a tenant's letters, or a clinic tells the neighbours what a patient has.",
+      "clause": "धारा २८",
+      "quote": "कुनै पनि व्यक्तिको जीउ, आवास, सम्पत्ति, लिखत, तथ्याङ्क, पत्राचार र चरित्र सम्बन्धी विषयको गोपनीयता कानून बमोजिम बाहेक अनतिक्रम्य हुनेछ ।",
+      "page": 14,
+      "blocks": 2
+    },
+    {
+      "number": "२९",
+      "heading": "शोषण विरुद्धको हकः",
+      "why": "A girl is kept as a servant in a relative's house and never sent to school.",
+      "clause": "धारा २९(२)",
+      "quote": "धर्म, प्रथा, परम्परा, संस्कार, प्रचलन वा अन्य कुनै आधारमा कुनै पनि व्यक्तिलाई कुनै किसिमले शोषण गर्न पाइने छैन ।",
+      "page": 14,
+      "blocks": 2
+    },
+    {
+      "number": "३०",
+      "heading": "स्वच्छ वातावरणको हकः",
+      "why": "A factory pours its waste into the river beside a settlement and nobody stops it.",
+      "clause": "धारा ३०(१)",
+      "quote": "प्रत्येक नागरिकलाई स्वच्छ र स्वस्थ वातावरणमा बाँच्न पाउने हक हुनेछ ।",
+      "page": 14,
+      "blocks": 1
+    },
+    {
+      "number": "३१",
+      "heading": "शिक्षा सम्बन्धी हकः",
+      "why": "A child is sent home from a community school because the family cannot pay the fee.",
+      "clause": "धारा ३१(१)",
+      "quote": "प्रत्येक नागरिकलाई आधारभूत शिक्षामा पहुँचको हक हुनेछ ।",
+      "page": 15,
+      "blocks": 1
+    },
+    {
+      "number": "३२",
+      "heading": "भाषा तथा संस्कृतिको हकः",
+      "why": "A child is punished at school for speaking her own mother tongue.",
+      "clause": "धारा ३२(१)",
+      "quote": "प्रत्येक व्यक्ति र समुदायलाई आफ्नो भाषा प्रयोग गर्ने हक हुनेछ ।",
+      "page": 15,
+      "blocks": 1
+    },
+    {
+      "number": "३३",
+      "heading": "रोजगारीको हकः",
+      "why": "A young man is refused a job he can do and is never told why.",
+      "clause": "धारा ३३(१)",
+      "quote": "प्रत्येक नागरिकलाई रोजगारीको हक हुनेछ । रोजगारीको शर्त, अवस्था र बेरोजगार सहायता संघीय कानून बमोजिम हुनेछ ।",
+      "page": 15,
+      "blocks": 2
+    },
+    {
+      "number": "३४",
+      "heading": "श्रमको हकः",
+      "why": "A worker is paid less than the wage that was agreed, and is sacked for asking.",
+      "clause": "धारा ३४(१)",
+      "quote": "प्रत्येक श्रमिकलाई उचित श्रम अभ्यासको हक हुनेछ ।",
+      "page": 15,
+      "blocks": 1
+    },
+    {
+      "number": "३५",
+      "heading": "स्वास्थ्य सम्बन्धी हकः",
+      "why": "A family walks two hours to the health post and finds no medicine there.",
+      "clause": "धारा ३५(४)",
+      "quote": "प्रत्येक नागरिकलाई स्वच्छ खानेपानी तथा सरसफाइमा पहुँचको हक हुनेछ ।",
+      "page": 16,
+      "blocks": 1
+    },
+    {
+      "number": "३६",
+      "heading": "खाद्य सम्बन्धी हकः",
+      "why": "A family in a remote village runs out of grain before the next harvest.",
+      "clause": "धारा ३६(१)",
+      "quote": "प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ ।",
+      "page": 16,
+      "blocks": 1
     },
     {
       "number": "३७",
-      "heading": "आवासको हक",
+      "heading": "आवासको हकः",
       "why": "A family pays rent every month for a room with a leaking roof and is told that is all there is.",
       "clause": "धारा ३७(१)",
       "quote": "प्रत्येक नागरिकलाई उपयुक्त आवासको हक हुनेछ ।",
-      "page": 16
+      "page": 16,
+      "blocks": 1
     },
     {
-      "number": "२१",
-      "heading": "अपराध पीडितको हक",
-      "why": "Someone is hurt in a fight and the police never tell him what happened to his case.",
-      "clause": "धारा २१(१)",
-      "quote": "अपराध पीडितलाई आफू पीडित भएको मुद्दाको अनुसन्धान तथा कारवाही सम्बन्धी जानकारी पाउने हक हुनेछ ।",
-      "page": 11
+      "number": "३८",
+      "heading": "महिलाको हकः",
+      "why": "A woman is paid less than a man for the same work in the same shop.",
+      "clause": "धारा ३८(१)",
+      "quote": "प्रत्येक महिलालाई लैङ्गिक भेदभाव विना समान वंशीय हक हुनेछ ।",
+      "page": 16,
+      "blocks": 1
     },
     {
-      "number": "२२",
-      "heading": "यातना विरुद्धको हक",
-      "why": "Someone is held at the police post and beaten to make him sign a statement.",
-      "clause": "धारा २२(१)",
-      "quote": "पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।",
-      "page": 12
+      "number": "३९",
+      "heading": "बालबालिकाको हकः",
+      "why": "A child is put to work in a hotel kitchen instead of going to school.",
+      "clause": "धारा ३९(१)",
+      "quote": "प्रत्येक बालबालिकालाई आफ्नो पहिचान सहित नामकरण र जन्मदर्ताको हक हुनेछ ।",
+      "page": 17,
+      "blocks": 1
     },
     {
-      "number": "२३",
-      "heading": "निवारक नजरबन्द विरुद्धको हक",
-      "why": "A man is kept in detention for weeks and his family is never told where he is.",
-      "clause": "धारा २३(२)",
-      "quote": "उपधारा (१) बमोजिम निवारक नजरबन्दमा रहेको व्यक्तिको स्थितिको बारेमा निजको परिवारका सदस्य वा निजको नातेदारलाई कानून बमोजिम तत्काल जानकारी दिनु पर्नेछ ।",
-      "page": 12
+      "number": "४०",
+      "heading": "दलितको हकः",
+      "why": "A Dalit family is turned away from the ward office counter and told to come back later.",
+      "clause": "धारा ४०(५)",
+      "quote": "राज्यले भूमिहीन दलितलाई कानून बमोजिम एक पटक जमीन उपलब्ध गराउनु पर्नेछ ।",
+      "page": 18,
+      "blocks": 1
+    },
+    {
+      "number": "४१",
+      "heading": "ज्येष्ठ नागरिकको हकः",
+      "why": "An old man lives alone with no income and no one to care for him.",
+      "clause": "धारा ४१",
+      "quote": "ज्येष्ठ नागरिकलाई राज्यबाट विशेष संरक्षण तथा सामाजिक सुरक्षाको हक हुनेछ ।",
+      "page": 18,
+      "blocks": 1
+    },
+    {
+      "number": "४२",
+      "heading": "सामाजिक न्यायको हकः",
+      "why": "A blind man is refused a government job he is qualified for.",
+      "clause": "धारा ४२(३)",
+      "quote": "अपाङ्गता भएका नागरिकलाई विविधताको पहिचान सहित मर्यादा र आत्मसम्मानपूर्वक जीवनयापन गर्न पाउने र सार्वजनिक सेवा तथा सुविधामा समान पहुँचको हक हुनेछ ।",
+      "page": 18,
+      "blocks": 2
+    },
+    {
+      "number": "४३",
+      "heading": "सामाजिक सुरक्षाको हकः",
+      "usable": false,
+      "reason": "no sub-clause fits one law card: धारा ४३ is 196 characters in 1 block(s), StoryError: \"\"आर्थिक रूपले विपन्न, अशक्त र असहाय अवस्थामा रहेका, असहाय एकल महिला, अपाङ्गता भएका, बाल",
+      "page": 19
+    },
+    {
+      "number": "४४",
+      "heading": "उपभोक्ताको हकः",
+      "why": "A shop sells a sealed packet that is half stones, and the buyer has no way back.",
+      "clause": "धारा ४४(१)",
+      "quote": "प्रत्येक उपभोक्तालाई गुणस्तरीय वस्तु तथा सेवा प्राप्त गर्ने हक हुनेछ ।",
+      "page": 19,
+      "blocks": 1
+    },
+    {
+      "number": "४५",
+      "heading": "देश निकाला विरुद्धको हकः",
+      "why": "A citizen is told he can never come back to his own country.",
+      "clause": "धारा ४५",
+      "quote": "कुनै पनि नागरिकलाई देश निकाला गरिने छैन ।",
+      "page": 19,
+      "blocks": 1
+    },
+    {
+      "number": "४६",
+      "heading": "संवैधानिक उपचारको हकः",
+      "why": "A right is broken and the man it happened to does not know a court can order it fixed.",
+      "clause": "धारा ४६",
+      "quote": "यस भागद्वारा प्रदत्त हकको प्रचलनका लागि धारा १३३ वा १४४ मा लेखिए बमोजिम संवैधानिक उपचार पाउने हक हुनेछ ।",
+      "page": 19,
+      "blocks": 2
     }
   ],
   "pending": {
-    "_": "Articles in Part 3 whose text is not transcribed into this file yet, or whose clause is one long sentence that cannot be set on a card at the body size: २५ is 157 characters in one sentence and needs a shorter sub-clause copied off the PDF, not a machine paraphrase. They are not picked until someone copies the clause off the same PDF, so the chain can never invent law.",
+    "_": "Part 3 articles that are not in this file yet. They are not picked until their sub-clauses are copied off the same PDF and pass the same check.",
     "numbers": [
-      "२५",
       "१६",
       "१७",
       "१८",
       "१९",
-      "२०",
-      "२७",
-      "२८",
-      "२९",
-      "३०",
-      "३१",
-      "३२",
-      "३३",
-      "३४",
-      "३५",
-      "३६",
-      "३८",
-      "३९",
-      "४०",
-      "४१",
-      "४२",
-      "४३",
-      "४४",
-      "४५",
-      "४६"
+      "२०"
     ]
   }
 }

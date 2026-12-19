@@ -65,7 +65,9 @@ sources the numbers came from.
 | `public/` | the channel logo and the Mukta fonts the card layer draws with |
 | `licenses/` | Mukta's OFL 1.1 text |
 | `docs/` | `pipeline.md` (the build path), `script-rules.md` (who the script is written for, and the repair loop), `motion-reference.md` (the curves and the named moves), `layout.md` (where things sit), `run-log.md` (what broke) |
-| `articles.json` | the article queue: Part 3, what is used, and the clause copied off the Law Commission PDF |
+| `articles.json` | the article bank: Part 3, what is used, and the clause copied off the Law Commission PDF |
+| `assets/source/` | the Law Commission PDF the bank quotes, the reviewed text of it, and the raw OCR behind every correction (`assets/source/README.md`) |
+| `scripts/verify_articles.py` | proves the bank before a run uses it: every quote is in the source text character for character, and the law card can set it |
 | `scripts/` | the automatic chain: pick, write, voice, join, check, publish |
 | `kaggle/` | the lip-sync notebook the join pushes to Kaggle, copied from khabar-brain |
 | `tests/` | offline tests: story checks, timing checks, a real render, the band guard, the presenter step |
