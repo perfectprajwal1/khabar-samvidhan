@@ -264,10 +264,15 @@ def test_every_assigned_move_exists():
 
 # ---- the second audit ------------------------------------------------------
 
-def test_both_shipped_stories_pass_the_build_gate():
+def test_both_shipped_stories_pass_the_build_gate(tmp_path):
+    # main 2026-12-19: check() now writes the aligned times back, so the gate runs on a copy.
+    # A test that runs it on the shipped file rewrites the fixture for every test after it.
+    import shutil
     from pipeline import build_reel
     for name in ('dhara31', 'test-citation'):
-        story, tl = build_reel.check(ROOT / 'stories' / name / 'story.json')
+        copy = tmp_path / name
+        shutil.copytree(ROOT / 'stories' / name, copy)
+        story, tl = build_reel.check(copy / 'story.json')
         assert tl.duration > 0
         assert story['id'] == name
 

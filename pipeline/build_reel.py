@@ -91,6 +91,10 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
     # main 2026-12-18: the close is a hold by design - it is the article's name and nothing else -
     # and it breathes for its whole window, so the frame-level gate in visible.py still measures
     # real motion there. The declared-event gate is about cuts, so the end card is not its business.
+    # main 2026-12-19: the aligner moves the card times in memory. On a clean run nothing
+    # wrote them back, so check_reel.py and publish.py judged placeholder times instead
+    # of the reel that was actually drawn.
+    repair_mod._write(story)
     gaps = [g for g in motion.event_gaps(story['cards'], fps=tl.fps, covered=covered)
             if g[3] > max_hold_frames and g[0] != 'end']
     if gaps:
