@@ -1,19 +1,14 @@
-"""The comment gate: one sentence, one link, and the article text a reply carries."""
-import importlib.util
+"""The comment gate: one sentence on the card and in every caption, and the article text.
+
+The reply itself is scripts/comments_bot.py, which another agent owns. This file checks the
+side the reel chain owns: gate.json, the article bank and the caption.
+"""
 import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LINE = 'संविधानको धारा पढ्न कमेन्टमा khabarminute लेख्नुस्।'
+LINE = 'यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।'
 LINK = 'https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/'
-
-
-def bot():
-    spec = importlib.util.spec_from_file_location(
-        'comments_bot', str(ROOT / 'scripts' / 'comments_bot.py'))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
 
 
 def gate():
@@ -33,19 +28,10 @@ def test_one_sentence_and_no_promise():
     assert 'card' not in g, 'the card line is the same line, not a second one'
 
 
-def test_the_bot_writes_no_wording_of_its_own():
-    source = (ROOT / 'scripts' / 'comments_bot.py').read_text(encoding='utf-8')
-    assert 'REPLY_TEXT' not in source
-    assert LINE not in source, 'the sentence lives in gate.json, not in the bot'
-
-
-def test_a_word_comment_gets_the_clauses_and_the_link():
-    reply = bot().article_reply('३६')
-    article = next(a for a in bank() if a['number'] == '३६')
-    for clause in article['clauses']:
-        assert clause in reply
-    assert reply.rstrip().endswith(LINK)
-    assert LINE not in reply, 'never ask again for the word they already typed'
+def test_publish_appends_the_line_and_nothing_else():
+    source = (ROOT / 'scripts' / 'publish.py').read_text(encoding='utf-8')
+    assert 'gate_line' in source
+    assert 'promises' not in source, 'the per-channel promises are gone'
 
 
 def test_the_first_clause_is_the_quote():
@@ -55,9 +41,7 @@ def test_the_first_clause_is_the_quote():
             assert clauses[0] == article['quote'], article['number']
 
 
-def test_a_post_finds_its_article_by_its_caption():
-    b = bot()
-    story = json.loads((ROOT / 'stories' / 'dhara37' / 'story.json').read_text(encoding='utf-8'))
-    assert b.article_for_caption(story['caption']) == '३७'
-    assert b.article_for_caption('केही अरू कुरा') == ''
-    assert b.article_for_caption('') == ''
+def test_dhara_36_carries_all_three_clauses():
+    article = next(a for a in bank() if a['number'] == '३६')
+    assert len(article['clauses']) == 3
+    assert article['clauses'][0].startswith('प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक')
