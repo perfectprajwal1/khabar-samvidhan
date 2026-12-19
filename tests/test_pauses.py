@@ -93,3 +93,18 @@ def test_the_workflow_widens_the_pauses_before_it_asks_for_word_times():
     words = next(i for i, n in enumerate(names) if n.startswith('3b.'))
     voice = next(i for i, n in enumerate(names) if n.startswith('3. Voice'))
     assert voice < pauses < words, 'the pause fix runs after the take and before its word times'
+
+
+def test_the_voice_path_is_found_however_the_story_writes_it(tmp_path, monkeypatch):
+    """main 2026-12-19: on the runner the story's voice was a repo-relative path, joining it
+    onto the story dir gave stories/dhara26/stories/dhara26/voice.ogg, and the step died on
+    ffmpeg's 'No such file or directory'."""
+    m = mod()
+    d = write_story(tmp_path, gaps=[0.08])
+    story = json.loads((d / 'story.json').read_text(encoding='utf-8'))
+    story['voice'] = str(d / 'voice.wav')          # what a repo-relative path looked like
+    (d / 'story.json').write_text(json.dumps(story, ensure_ascii=False), encoding='utf-8')
+    before = duration(d / 'voice.wav')
+    monkeypatch.setattr(m, 'boundaries', lambda s: [(1, 0.6, 0.68)])
+    plan, skipped = m.widen(d, target=0.45)
+    assert plan and duration(d / 'voice.wav') > before

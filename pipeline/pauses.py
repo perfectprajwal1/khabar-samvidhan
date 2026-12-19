@@ -79,7 +79,12 @@ def boundaries(story):
 def widen(story_path, target=TARGET, dry=False):
     story_path = Path(story_path)
     story = story_mod.load(story_path / 'story.json')
-    voice = story_path / story.get('voice', 'voice.ogg')
+    # main 2026-12-19: the story's voice field can be a bare file name, a path relative to the
+    # repo root, or absolute. Joining a repo-relative path onto the story dir gave
+    # stories/dhara26/stories/dhara26/voice.ogg and killed the step on the runner.
+    raw = Path(str(story.get('voice') or 'voice.ogg'))
+    tries = [raw] if raw.is_absolute() else [story_path / raw, raw, story_path / raw.name]
+    voice = next((p for p in tries if p.is_file()), story_path / raw.name)
     gaps = boundaries(story)
     x, ch, sr = _read(voice)
     plan, skipped = [], []
