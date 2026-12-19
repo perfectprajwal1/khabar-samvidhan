@@ -244,6 +244,19 @@ jobs:
           git commit -m "reel: article ${{ steps.pick.outputs.number }} used"
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
+      - name: 9d. Instagram and Threads through the Meta app
+        # main 2026-12-19: Facebook stays on Buffer, so the schedule a person reads in
+        # Buffer is the whole schedule. This posts the two channels Buffer does not
+        # carry, from the same caption and the same ledger, and skips a channel already
+        # on it. META_ENABLED is a repo variable so it can be armed separately.
+        if: ${{ vars.META_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          THREADS_TOKEN: ${{ secrets.THREADS_TOKEN }}
+        run: |
+          python3 scripts/meta_publish.py "stories/${{ steps.pick.outputs.slug }}" \
+            --url "${{ steps.host.outputs.url }}"
+
       - name: 9b. Record what was scheduled, and push it
         # The ledger says which slot is taken, so the next run does not reuse it, and
         # scheduled/<slug>.json is what a person reads before the post goes live: the script
