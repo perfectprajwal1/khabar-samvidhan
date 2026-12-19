@@ -52,3 +52,27 @@ def test_a_covered_entry_is_made_from_the_story_itself():
     assert entry['meaning'] == 'भेदभाव भनेको फरक व्यवहार हो।'
     assert entry['steps'][0]['from'] == 'भेदभाव गर्न पाइने छैन'
     assert entry['reel'].endswith('r.mp4')
+
+
+def test_a_step_that_only_says_the_rule_again_fails():
+    """main 2026-12-19: a step tells someone what to do next; restating the right is not a step."""
+    from pipeline import script
+    cards = [
+        {'type': 'phrase', 'in': 0.0, 'out': 2.0, 'beats': [{'text': 'तिम्रो काममा के भयो?', 'at': 0.1}]},
+        {'type': 'law', 'in': 2.0, 'out': 5.0, 'kicker': 'धारा २४(४)',
+         'beats': [{'text': '"जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको भेदभाव '
+                            'गर्न पाइने छैन ।"', 'at': 2.1}]},
+        {'type': 'phrase', 'in': 5.0, 'out': 7.0,
+         'beats': [{'text': 'भेदभाव भनेको फरक व्यवहार हो।', 'at': 5.1}]},
+        {'type': 'phrase', 'in': 7.0, 'out': 10.0,
+         'steps': [{'text': 'काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन।',
+                    'from': 'कार्यस्थलमा कुनै प्रकारको भेदभाव गर्न पाइने छैन'}],
+         'beats': [{'text': 'अब के गर्ने?', 'at': 7.1},
+                   {'text': 'काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन।', 'at': 8.0}]},
+        {'type': 'phrase', 'in': 10.0, 'out': 12.0,
+         'beats': [{'text': 'तिमी के गर्छौ? कमेन्ट गर्नुस।', 'at': 10.1}]},
+        {'type': 'end', 'in': 12.0, 'out': 13.0}]
+    story = {'id': 't', 'source_article': '२४', 'article': {'number': 'धारा २४'},
+             'cards': cards}
+    probs = [p for p in script.problems(story) if p.code == 'steps']
+    assert probs and 'does not tell the reader to do anything' in probs[0].message

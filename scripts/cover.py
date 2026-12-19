@@ -35,7 +35,11 @@ def entry_from(story, reel=None, day=None):
     meaning = ''
     if law_at is not None:
         after = [script_mod.card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end']
-        meaning = next((t for t in after if 'भनेको' in t or 'मतलब' in t), after[0] if after else '')
+        # main 2026-12-19: the page says what it means for a person in their own life. A line
+        # that speaks to the viewer comes first; the "X भनेको ..." gloss is the fallback.
+        spoken_to = [t for t in after if 'तिमी' in t or 'तपाईं' in t]
+        gloss = [t for t in after if 'भनेको' in t or 'मतलब' in t]
+        meaning = (spoken_to or gloss or after or [''])[0]
     steps = []
     for card in cards:
         if card.get('steps'):

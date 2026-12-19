@@ -137,3 +137,20 @@ spec says so plainly. What `pipeline/script.py` does is the best first pass:
 **The final check is reading the line aloud.** A line a person stumbles on gets rewritten. The
 automatic check is a first pass and never the last one; a person still reads every script before
 it ships.
+
+## 9. The steps card, "अब के गर्ने?"
+
+One card, after the plain meaning, carrying up to three steps: the thing people save. A step
+may only state an action the article itself provides - an office to go to, a remedy, a duty to
+perform, an application to make. It is written as an instruction ("निवेदन दिनु"), not as a
+statement.
+
+Two things fail a step, and either one drops the card:
+
+- a step whose words are not in the quoted article (the check compares the phrase the step
+  rests on against the printed text);
+- a step that only says the rule again. "काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन" is the
+  article restated, not something the reader does, and it teaches nobody anything.
+
+An article that names a right and no action gets no card at all. Nothing is invented: no fee,
+no deadline, no office the text does not name, and no promise of an outcome.

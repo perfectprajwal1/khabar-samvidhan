@@ -433,6 +433,17 @@ def problems(story):
         for step in card.get('steps') or []:
             text = str(step.get('text') or '')
             source = bare(str(step.get('from') or ''))
+            # main 2026-12-19: a step is something the reader does next, so it is written as an
+            # instruction. Saying the rule again ("काममा भेदभाव गर्न पाइँदैन") is not a step.
+            words = text.strip().rstrip('।').split()
+            last = words[-1] if words else ''
+            if not (last.endswith('नु') or last.endswith('नुहोस्') or last.endswith('होस्')):
+                found.append(Problem(
+                    'steps', cards.index(card),
+                    'the step "%s" does not tell the reader to do anything: it is written as a '
+                    'statement, not an instruction. A step is an action a person can take, in '
+                    'the words "दिनु", "गर्नु", "जानु". Restating the right is not a step.'
+                    % text))
             if not source or source not in quote:
                 found.append(Problem(
                     'steps', cards.index(card),

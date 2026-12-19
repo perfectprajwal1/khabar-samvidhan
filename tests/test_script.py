@@ -777,7 +777,7 @@ def _steps_story(steps):
 
 def test_a_step_that_rests_on_the_articles_words_passes():
     from pipeline import script
-    steps = [{'text': 'काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन।',
+    steps = [{'text': 'भेदभाव भएको ठाउँमा काम गर्न नदिनु।',
               'from': 'कार्यस्थलमा कुनै प्रकारको भेदभाव गर्न पाइने छैन'}]
     probs = [p for p in script.problems(_steps_story(steps)) if p.code == 'steps']
     assert probs == [], [p.message for p in probs]
