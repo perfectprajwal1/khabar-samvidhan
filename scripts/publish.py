@@ -33,10 +33,11 @@ from pipeline import script as script_mod, story as story_mod  # noqa: E402
 PLATFORMS = ['tiktok', 'youtube', 'facebook']
 AI_LABEL = True          # the news reels post with the AI label on; this channel is AI-voiced too
 YOUTUBE_CATEGORY_ID = '25'   # YouTube category 25 is News & Politics; Buffer refuses a post with none
-# Where the mp4 is served from: the same host the news reels use, khabar-brain-open's `reels`
-# branch on GitHub Pages (khabar-brain-open/scripts/host_reel.sh). The reel is committed there
-# under its own run-*.mp4 name, so this base plus the file name is the URL Buffer fetches.
-HOST_BASE = 'https://perfectprajwal1.github.io/khabar-brain-open'
+# Where the mp4 is served from: a GitHub Pages site fed by a `reels` branch, the mechanism the
+# news reels use (khabar-brain-open/scripts/host_reel.sh). This repo's own Pages serves it, so
+# the unattended chain needs no second account and no new key: scripts/host_reel.py pushes the
+# file with the workflow's own token and this base plus the file name is the URL Buffer fetches.
+HOST_BASE = 'https://perfectprajwal1.github.io/khabar-samvidhan'
 API = 'https://api.buffer.com/graphql'
 LEDGER = ROOT / 'assets' / 'posted.json'
 MUTATION = ('mutation CreatePost($input: CreatePostInput!) { createPost(input: $input) { '

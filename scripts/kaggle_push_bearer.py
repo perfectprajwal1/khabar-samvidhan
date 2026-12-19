@@ -8,6 +8,10 @@ as `Authorization: Bearer`, so these three calls are made here instead of throug
     python3 scripts/kaggle_push_bearer.py push   PHOTO AUDIO OUTDIR
     python3 scripts/kaggle_push_bearer.py status
     python3 scripts/kaggle_push_bearer.py collect OUTDIR
+    python3 scripts/kaggle_push_bearer.py wait   PHOTO AUDIO OUTDIR [--max-wait-min N]
+
+`wait` is the unattended path: push only when the kernel is free, poll until the session ends,
+collect the strip, and check the marker so an output made from another voice is never used.
 
 The kernel, the template and the marker are the ones scripts/kaggle_lipsync.py uses: this
 file only changes how the three calls travel, not what they do.
@@ -98,6 +102,66 @@ def collect(outdir):
     return got
 
 
+def wait(photo, audio, outdir, argv=()):
+    """The unattended join: one session, polled to the end, then collected and checked.
+
+    Kaggle runs one free-GPU session at a time, so a kernel that is still working is waited on
+    rather than pushed again. The marker is checked after the download: a session made from a
+    different voice or an older template is refused instead of being composited.
+    """
+    import time
+
+    max_wait = 100
+    if '--max-wait-min' in argv:
+        max_wait = int(argv[argv.index('--max-wait-min') + 1])
+
+    st = status()
+    print('kernel status before push: %s' % st, flush=True)
+    if st in ('running', 'queued'):
+        print('a session is already %s; waiting on it rather than pushing a second one' % st,
+              flush=True)
+    else:
+        if st == 'error':
+            print('the last session ended in error; pushing a fresh one', flush=True)
+        if not push(photo, audio, outdir):
+            return 1
+
+    t0 = time.time()
+    last = ''
+    while True:
+        st = status()
+        if st != last:
+            print('[%d min] status: %s' % (int((time.time() - t0) / 60), st), flush=True)
+            last = st
+        if st == 'complete':
+            break
+        if st in ('error', 'cancelled') or st.startswith('unknown'):
+            print('KAGGLE FAILED: the session ended as %s. https://www.kaggle.com/code/%s/%s'
+                  % (st, OWNER, SLUG), flush=True)
+            return 1
+        if time.time() - t0 > max_wait * 60:
+            print('KAGGLE WAIT TIMEOUT: still %s after %d min; the session is not lost, it is at '
+                  'https://www.kaggle.com/code/%s/%s. Nothing was collected.'
+                  % (st, max_wait, OWNER, SLUG), flush=True)
+            return 1
+        time.sleep(45)
+
+    got = collect(outdir)
+    if not got:
+        print('KAGGLE COLLECT FAILED: the session finished but produced no lipsync files.', flush=True)
+        return 1
+    want = kl.source_marker(audio, ROOT / 'kaggle' / 'lipsync_template.py')
+    marker_path = Path(outdir) / 'lipsync-source.txt'
+    have = marker_path.read_text(encoding='utf-8').strip() if marker_path.is_file() else ''
+    if have != want:
+        print('KAGGLE MARKER MISMATCH: the output was made from a different voice or an older '
+              'template (got %s..., wanted %s...). Nothing was composited.'
+              % (have[:16], want[:16]), flush=True)
+        return 1
+    print('collected %s' % ', '.join('%s (%d bytes)' % (n, s) for n, s in got), flush=True)
+    return 0
+
+
 def main(argv=None):
     argv = argv or sys.argv[1:]
     if not argv:
@@ -110,6 +174,8 @@ def main(argv=None):
         return 0
     if argv[0] == 'collect':
         return 0 if collect(argv[1]) else 1
+    if argv[0] == 'wait':
+        return wait(argv[1], argv[2], argv[3], argv)
     print(__doc__)
     return 2
 

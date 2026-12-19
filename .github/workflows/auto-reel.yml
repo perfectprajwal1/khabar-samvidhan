@@ -80,8 +80,9 @@ jobs:
 
       - name: 5. Join the presenter face on Kaggle (one session at a time)
         run: |
-          python3 scripts/kaggle_lipsync.py assets/face/presenter_face.png \
-            "stories/${{ steps.pick.outputs.slug }}/voice.ogg" "out/${{ steps.pick.outputs.slug }}/face"
+          python3 scripts/kaggle_push_bearer.py wait assets/face/presenter_face.png \
+            "stories/${{ steps.pick.outputs.slug }}/voice.ogg" \
+            "out/${{ steps.pick.outputs.slug }}/face" --max-wait-min 110
 
       - name: 6. Composite the finished reel
         run: |
@@ -103,14 +104,25 @@ jobs:
           git commit -m "reel: article ${{ steps.pick.outputs.number }}" || true
           git push origin main || true
 
+      - name: 8b. Host the reel where Buffer can fetch it
+        id: host
+        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/host_reel.py "out/${{ steps.pick.outputs.slug }}/reel.mp4" \
+            "${{ github.run_id }}" > host.log 2>&1 || { cat host.log; exit 1; }
+          cat host.log
+          grep -E '^(url|file)=' host.log >> "$GITHUB_OUTPUT"
+
       - name: 9. Publish, only when it is armed
-        if: ${{ inputs.publish == 'yes' && vars.PUBLISH_ENABLED == 'true' }}
+        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
         run: |
           python3 scripts/publish.py "stories/${{ steps.pick.outputs.slug }}" \
-            "out/${{ steps.pick.outputs.slug }}/reel.mp4"
+            "out/${{ steps.pick.outputs.slug }}/run-${{ github.run_id }}.mp4"
 
       - name: Publish is unarmed
-        if: ${{ !(inputs.publish == 'yes' && vars.PUBLISH_ENABLED == 'true') }}
+        if: ${{ !(vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes')) }}
         run: |
           echo "PUBLISH NOT ARMED: the reel is built and kept, not posted." | tee -a "$GITHUB_STEP_SUMMARY"
 
