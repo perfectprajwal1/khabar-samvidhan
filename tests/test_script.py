@@ -838,3 +838,26 @@ def test_the_gate_card_is_one_ask_with_the_word(monkeypatch):
     cards3[2]['beats'][0]['text'] = 'यहाँ कमेन्ट गर्नुस।'
     cards3[-2]['beats'][0]['text'] = gate_on['card']
     assert 'close' in [p.code for p in script.problems(story(cards3))]
+
+
+# ---- pk's two rules for the close (2026-12-19) -----------------------------
+
+
+def test_a_close_that_asks_for_agreement_is_refused():
+    cards = seven()
+    cards[-1] = card('phrase', ['तिमी सहमत छौ? %s' % GATE_LINE], 24.0, 27.5)
+    found = [p for p in script.problems(story(cards)) if p.code == 'close']
+    assert any('सहमत' in p.message for p in found), found
+
+
+def test_a_close_that_asks_for_caste_or_a_humiliation_is_refused():
+    cards = seven()
+    cards[-1] = card('phrase', ['तिमीलाई कुन जातले होच्यायो? %s' % GATE_LINE], 24.0, 27.5)
+    found = [p for p in script.problems(story(cards)) if p.code == 'close']
+    assert any('caste or a humiliation' in p.message for p in found), found
+
+
+def test_the_close_the_spec_asks_for_passes_both_of_those():
+    cards = seven()
+    found = [p for p in script.problems(story(cards)) if p.code == 'close']
+    assert found == [], found

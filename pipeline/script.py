@@ -39,6 +39,10 @@ ALL_CODES = ('quote', 'marks', 'lead', 'opening', 'close', 'split', 'banned', 'e
              'steps', 'count', 'duration')
 COMMENT_ASK = ('कमेन्ट', 'कमेन्ट')
 NEVER_ASK = ('लाइक', 'सेयर', 'फलो', 'like', 'share', 'follow', 'सब्सक्राइब')
+# pk's rules for the close: never ask anyone to reveal their caste or a humiliation they
+# suffered, and never ask whether they agree.
+REVEAL = ('जात', 'जाति', 'अपमान', 'होच्याइ', 'भोगेको', 'भोग्नुभएको')
+AGREEMENT = ('सहमत', 'मन पर्यो भने', 'ठिक छ भने')
 # main 2026-12-18: the card after the quote turns the article's hardest word into
 # something a child can picture, in the shape "X भनेको ...".
 DEFINITION_MARKERS = ('भनेको', 'मतलब')
@@ -378,6 +382,22 @@ def problems(story):
     if len(talk) >= 2:
         last, before = card_text(talk[-1]), card_text(talk[-2])
         gate_on = gate()
+        # pk's rule, 2026-12-19: never ask anyone to reveal their caste or a humiliation
+        # they suffered. The close is where it would happen, so the close is where it stops.
+        if any(w in last for w in REVEAL):
+            found.append(Problem(
+                'close', cards.index(talk[-1]),
+                'card %d asks the viewer to say their caste or a humiliation they lived '
+                'through ("%s"). The reel never asks for that: the close asks a question '
+                'about what someone would do, not what was done to them.'
+                % (cards.index(talk[-1]) + 1, last)))
+        # pk's rule: "सहमत भए कमेन्ट गर्नु" is not a close. It asks for agreement, not a reply.
+        if any(w in last for w in AGREEMENT):
+            found.append(Problem(
+                'close', cards.index(talk[-1]),
+                'card %d asks whether the viewer agrees ("%s"). The close asks a question '
+                'whose answer is their own, never agreement with the reel.'
+                % (cards.index(talk[-1]) + 1, last)))
         if any(bad in last.lower() for bad in NEVER_ASK):
             found.append(Problem(
                 'close', cards.index(talk[-1]),

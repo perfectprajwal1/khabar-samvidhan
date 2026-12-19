@@ -1,156 +1,62 @@
-# The script rules
+संविधानको छोटो भिडियो लेख्ने पूरा नियम
+मुख्य नियम — हकको नाम सुनाएर नथाल। हक चाहिने क्षणबाट थाल।
+दर्शकले भिडियो सकेपछि तीन कुरा बुझ्नुपर्छ। - मलाई के हक छ? - कुन बेला त्यो हक चाहिन्छ? - त्यस्तो बेला म के गर्न सक्छु?
 
-Who a reel is written for, what that forbids, and what the machine can and cannot check.
-`pipeline/script.py` is the check, `pipeline/repair.py` is the repair, and both run inside
-`pipeline/build_reel.check()`, so a story that cannot pass does not build.
+क. पहिलो पङ्क्ति — पहिलो दुई सेकेन्डमै दर्शकले आफ्नै जीवनको कुरा चिन्नुपर्छ।
+चल्ने चार ढाँचा (ढाँचा / बोल्ने नमुना):
+रोकिएको काम — तिमीलाई जात सोधेर काम दिएनन्?
+आफ्नै अनुभव — तिमीले पैसा तिर्यौ, सामान चाहिँ बिग्रेको पर्यो?
+कसैले भनेको कुरा — तिमीलाई “पढ्न पैसा चाहिन्छ” भने?
+मनमा उठ्ने प्रश्न — तिम्रो घर भत्काउनुअघि तिमीलाई सोध्नुपर्दैन?
+छोड्ने ढाँचा (यी पङ्क्तिले दर्शकलाई किन सुन्ने भन्ने कारण दिँदैनन्):
+- हाम्रो संविधानको धारा चौबीसमा के छ, थाहा छ?
+- आज हामी एउटा मौलिक हकबारे कुरा गर्छौं।
+- नेपालको संविधानले विभिन्न हकको व्यवस्था गरेको छ।
 
-pk, 2026-12-19, from the spec he pasted: this is awareness content, not news, and it has to be
-understandable in very basic language. The rules below are his, in order. Where a rule cannot be
-checked by a machine, this file says so instead of pretending.
+ख. मुख्य भाग — पहिलो पङ्क्तिपछि एउटै घटना अघि बढाऊ।
+२ तिमी कहाँ छौ, के गर्दैछौ भन्ने देखाऊ।
+३ कसले के गर्यो वा भन्यो भन्ने सुनाऊ।
+४ तिम्रो मनमा उठ्ने प्रश्न सोध।
+उदाहरण: तिमी खाजा खान अरूसँगै बस्यौ। / तिम्रो जात थाहा पाएपछि तिमीलाई पर बस्न भने। / यसो गर्न पाइन्छ त?
+अर्को घटना, अर्को हक वा अर्को उदाहरण नथप।
 
-## The reader
+ग. संविधानको मूल पाठ — मूल पाठलाई जस्ताको तस्तै राख।
+- धारा र उपधारा आधिकारिक पाठसँग जाँच।
+- शब्द, हिज्जे र अर्थ नफेर।
+- पङ्क्ति लामो भए पूरा छोटो उपधारा छान।
+- धारा नम्बर पर्दामा देखाऊ।
+- अघिल्लो पङ्क्तिको प्रश्नसँग मूल पाठको सीधा सम्बन्ध हुनुपर्छ।
+३० सेकेन्डमा अटेन भने बोल्ने गति नबढाऊ। अर्को उपधारा छान।
 
-**A class 6 student, about 12 years old.** Every line is something a 12 year old would say out
-loud to a friend. A difficult article gets simpler words, never a smarter reader.
+घ. खुलाउने पङ्क्ति — सबैभन्दा गाह्रो शब्दलाई देख्न सकिने कामसँग जोड। ढाँचा: X भनेको ... हो।
+उदाहरण: निःशुल्क भनेको पैसा तिर्नु नपर्ने हो। अनिवार्य भनेको गर्नैपर्ने हो। उपयुक्त घर भनेको सुरक्षितसँग बस्न मिल्ने घर हो। भेदभाव भनेको उस्तै अवस्थामा तिमीलाई चाहिँ फरक व्यवहार गर्नु हो। क्षतिपूर्ति भनेको भएको नोक्सानको भरपाई हो।
+एउटा गाह्रो शब्द बुझाउन अर्को गाह्रो शब्द नल्याऊ।
 
-## 1. The opening
+ङ. अन्त्य — अन्तिम दुई पङ्क्तिमा दर्शकले आफ्नो जीवनसँग हक जोड्नुपर्छ।
+पहिलो काम हकको अर्थ जीवनमा फर्काऊ: तिमीलाई जातकै कारण काममा छुट्याउन पाइँदैन।
+दोस्रो काम जवाफ दिन मन लाग्ने प्रश्न सोध: यस्तो बेला तिमी कसरी साथ दिन सक्छौ?
+“सहमत भए कमेन्ट गर” हटाऊ। कसैलाई आफ्नो जात वा आफूले भोगेको अपमान खुलाउन नलगाऊ।
 
-Never open by naming the right, and never open with the article number. Open on the moment the
-right is needed, in the second person.
+च. भाषा — मूल पाठबाहिर यी शब्द देखिए पहिले फेर्न खोज।
+लिखित → बोल्ने: प्रत्येक→हरेक; तथा→र; अर्थात्→भन्नाले/भनेको; सम्बन्धी→...बारे; बमोजिम→...अनुसार; प्रदान गर्नु→दिनु; प्राप्त गर्नु→पाउनु; सुनिश्चित गर्नु→पक्का गर्नु; अनिवार्य→गर्नैपर्ने; निःशुल्क→पैसा नलाग्ने; खाद्य→खाना; शिक्षा→पढाइ; आवास→बस्ने ठाउँ; उपयुक्त→सुहाउँदो/काम लाग्ने; व्यक्ति→मान्छे; पेशा→काम; रोजगारी→काम पाउनु; पारिश्रमिक→काम गरेको पैसा; वञ्चित गर्नु→पाउन नदिनु; निषेध गर्नु→रोक्नु; उल्लङ्घन गर्नु→नियम तोड्नु; कार्यस्थल→काम गर्ने ठाउँ; भुक्तानी गर्नु→पैसा तिर्नु; क्षतिपूर्ति→नोक्सानको भरपाई; उल्लेख गर्नु→भन्नु/लेख्नु; कार्यान्वयन गर्नु→लागू गर्नु; उक्त→त्यो; उपर्युक्त→माथि भनिएको; यस सम्बन्धमा→यसबारे; व्यवस्था गरिएको छ→...भन्ने नियम छ; गर्न सकिनेछ→गर्न मिल्छ; गरिने छैन→गरिँदैन; गर्न पाइने छैन→गर्न पाइँदैन।
+कानुनी अर्थ बदलिने ठाउँमा शब्द नफेर। जस्तै “नागरिक” लाई सधैँ “मान्छे” बनाउँदा हक कसलाई लागू हुन्छ भन्ने बदलिन सक्छ। त्यस्तो शब्दको अर्थ खोल।
+बोल्दा निस्कने शब्द: तिमीलाई, तिमीले, तिमीलाई चाहिँ, अनि, नि, त, है, बस। यी शब्द जबरजस्ती नथप। पङ्क्ति ठूलो स्वरमा पढ्दा आफैँ निस्कन्छन् भने राख।
 
-The shapes that work:
+छ. जाँच — बोलेको र लेखेको नेपाली छुट्याउने भरपर्दो एउटै स्वचालित जाँच छैन। सबैभन्दा उपयोगी सुरुको जाँच लिखित शब्द र वाक्यांश खोज्ने हो।
+१. मूल पाठको कार्ड जाँचबाट हटाऊ। २. बाँकी पङ्क्तिमा च. भागको सूची खोज। ३. यी वाक्यांश भेटिए सुधार्न चिनो लगाऊ: गरिने व्यवस्था, प्रदान गरिनेछ, उल्लेख गरिएको छ, सम्बन्धमा, गर्नुपर्ने व्यवस्था, कार्यान्वयन गरिनेछ, प्राप्त गर्न सकिनेछ।
+जाँचको नमुना: “तिमीले पैसा नतिरे के हुन्छ?” → चिनो लाग्दैन। “शुल्क भुक्तानी गर्नुपर्ने व्यवस्था रहेको छ।” → चिनो लाग्छ।
+चिनो नलाग्दैमा पङ्क्ति राम्रो हुँदैन। अन्तिम जाँच ठूलो स्वरमा पढेर गर। बोल्दा अड्किने पङ्क्ति फेरि लेख।
 
-- a task that was stopped: "जात सोधेर काम दिएनन् भने?"
-- your own experience: "पैसा तिर्यौ, सामान फुटेर आयो?"
-- something said to you: "पढ्न पैसा चाहिन्छ भन्ने सुन्यौ?"
-- the question in your head: "घर भत्काउनु अघि तिमीलाई सोध्नुपर्ने होइन?"
+धारा २४ को नमुना — छानिएको उपधारा २४ को चौथो उपधारा। यसले काम गर्ने ठाउँमा जातका आधारमा गरिने भेदभाव समेट्छ। नेपाल कानून आयोगको मूल पाठ।
+कमजोर पङ्क्तिहरू तुलना देखाउन बनाइएका नमुना हुन्।
+(बोल्ने पङ्क्ति / कमजोर नमुना)
+१ काममा जातकै कारण छुट्टै बसाए? / कार्यस्थलमा जातीय भेदभावबारे थाहा छ?
+२ तिमी पनि अरूसँगै खाजा खान बस्यौ। / तिमी सामूहिक रूपमा खाजा खान बस्यौ।
+३ तिमीलाई चाहिँ “तिमी पर बस” भने। / जातीय आधारमा तिमीलाई अलग बस्न भनियो।
+४ यसो गर्न पाइन्छ त? / यस विषयमा संविधानमा व्यवस्था गरिएको छ।
+५ (मूल पाठ, उही रहन्छ)
+६ खुलाउने पङ्क्ति: छुवाछूत भनेको जातकै कारण तिमीलाई छुन नहुने ठान्नु हो। / छुवाछूत भन्नाले जातीय विभेदलाई बुझिन्छ।
+७ तिमीलाई जातकै कारण काममा छुट्याउन पाइँदैन। / कार्यस्थलमा जातीय विभेद निषेध गरिएको छ।
+८ यस्तो बेला तिमी कसरी साथ दिन सक्छौ? / यस विषयमा आफ्नो प्रतिक्रिया दिनुहोस्।
 
-Refused: "धारा २४ मा के छ थाहा छ?", "आज हामी मौलिक हकको कुरा गर्छौं", "नेपालको संविधानले
-विभिन्न अधिकार दिएको छ". They give nobody a reason to keep listening.
-
-**The hook test.** Delete the other seven lines. If the first line alone makes the viewer recall
-something from his own life, keep it; if not, the hook is wrong. A machine can hold the shape
-(second person, a situation, no article number) but not the recall: **a person still reads the
-first line before a reel ships**, and the check says so in its own message.
-
-## 2. By the end, three things are clear
-
-What right I have, when I need it, and what I can do then. A reel that leaves any of the three
-out has not done its job, whatever else it gets right.
-
-## 3. The body: one incident, carried forward
-
-One incident only, in three beats: where you are and what you are doing; who did or said what;
-the question in your head. For धारा २४:
-
-> तिमी अरूसँगै खान बस्यौ। जात थाहा पाएपछि अलग बस्न भने। त्यो मिल्छ?
-
-No second incident, no second right, no second example.
-
-## 4. The line before the quote, and the quote
-
-Before every quote the script says the article and the constitution out loud, in this exact
-shape, with the number spoken and never written:
-
-> धारा चौबीस, हाम्रो संविधानमा यस्तो छ।
-
-Then the clause, and nothing else on that card. The line is generated, not written by the model,
-and the check compares the card before the quote to it word for word.
-
-The quote itself: verbatim, checked against the Nepal Law Commission's own text. No word, spelling or meaning is
-ever changed. If the clause is too long for the card, **choose a shorter sub-clause that answers
-the question the line before it asked**; the voice is never sped up to fit thirty seconds. The
-article number is shown on screen.
-
-## 5. The explain card
-
-The hardest word, tied to something visible, in the shape "X भनेको ... हो":
-
-- निःशुल्क भनेको पैसा तिर्नु नपर्ने हो।
-- अनिवार्य भनेको गर्नैपर्ने हो।
-- भेदभाव भनेको उस्तै अवस्थामा तिमीलाई चाहिँ फरक व्यवहार गर्नु हो।
-
-Never explain a hard word with another hard word. Every hard word the script uses is explained
-on that one card, and two explanations fit on the same card rather than adding a card.
-
-## 6. The close: two lines
-
-1. Put the right back into the viewer's life: "तिमीलाई जातकै कारण काममा छुट्याउन पाइँदैन।"
-2. Ask a question worth answering: "यस्तो बेला तिमी कसरी साथ दिन सक्छौ?"
-
-Remove "सहमत भए कमेन्ट गर्नु". Never ask anyone to reveal their caste or a humiliation they
-suffered.
-
-## 7. Language: the swap table
-
-Use the everyday word before anything else:
-
-| written | spoken |
-| --- | --- |
-| प्रत्येक | हरेक |
-| तथा | र |
-| अर्थात् | भन्नाले |
-| सम्बन्धी | ...बारे |
-| बमोजिम | ...अनुसार |
-| प्रदान गर्नु | दिनु |
-| प्राप्त गर्नु | पाउनु |
-| सुनिश्चित गर्नु | पक्का गर्नु |
-| अनिवार्य | गर्नैपर्ने |
-| निःशुल्क | पैसा नलाग्ने |
-| खाद्य | खाना |
-| शिक्षा | पढाइ |
-| आवास | बस्ने ठाउँ |
-| उपयुक्त | सुहाउँदो |
-| व्यक्ति | मान्छे |
-| पेशा | काम |
-| रोजगारी | काम पाउनु |
-| पारिश्रमिक | काम गरेको पैसा |
-| वञ्चित गर्नु | पाउन नदिनु |
-| निषेध गर्नु | रोक्नु |
-| उल्लङ्घन गर्नु | नियम तोड्नु |
-| कार्यस्थल | काम गर्ने ठाउँ |
-| भुक्तानी गर्नु | पैसा तिर्नु |
-| क्षतिपूर्ति | नोक्सानको भरपाई |
-| उल्लेख गर्नु | भन्नु |
-| कार्यान्वयन गर्नु | लागू गर्नु |
-| उक्त | त्यो |
-| उपर्युक्त | माथि भनिएको |
-| व्यवस्था गरिएको छ | ...भन्ने नियम छ |
-| गर्न सकिनेछ | गर्न मिल्छ |
-| गरिने छैन | गरिँदैन |
-| गर्न पाइने छैन | गर्न पाइँदैन |
-
-**The guard on this table: never swap a word whose legal meaning would change.** नागरिक is the
-example. Turning it into मान्छे changes who the right covers, so नागरिक is not swapped; it is
-explained on the explain card instead.
-
-## 8. What the check can and cannot do
-
-There is no reliable automatic test that separates spoken Nepali from written Nepali, and this
-spec says so plainly. What `pipeline/script.py` does is the best first pass:
-
-- it searches the narration (never the quote card) for the written words and the written verb
-  forms, and refuses the card;
-- it holds the shape of the opening, the close, the explain card and the card count;
-- it checks the quote against the printed article, word for word.
-
-**The final check is reading the line aloud.** A line a person stumbles on gets rewritten. The
-automatic check is a first pass and never the last one; a person still reads every script before
-it ships.
-
-## 9. The steps card, "अब के गर्ने?"
-
-One card, after the plain meaning, carrying up to three steps: the thing people save. A step
-may only state an action the article itself provides - an office to go to, a remedy, a duty to
-perform, an application to make. It is written as an instruction ("निवेदन दिनु"), not as a
-statement.
-
-Two things fail a step, and either one drops the card:
-
-- a step whose words are not in the quoted article (the check compares the phrase the step
-  rests on against the printed text);
-- a step that only says the rule again. "काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन" is the
-  article restated, not something the reader does, and it teaches nobody anything.
-
-An article that names a right and no action gets no card at all. Nothing is invented: no fee,
-no deadline, no office the text does not name, and no promise of an outcome.
+सम्पादकको अन्तिम नियम: बाँकी सात पङ्क्ति हटाएर पहिलो पङ्क्ति मात्रै सुनाऊ। त्यसले आफ्नै जीवनको घटना सम्झाउँछ भने राख। मूल पाठबाहेक कुनै पङ्क्ति बच्चाले आफ्नै शब्दमा भन्न सक्दैन भने फेरि लेख।
