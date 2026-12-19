@@ -40,7 +40,7 @@ GATE = ROOT / 'assets' / 'gate.json'
 
 # main 2026-12-19: the one place the reply is written, and the wording he approved. Change it
 # here and nowhere else.
-REPLY_TEXT = 'अब के गर्ने? कमेन्टमा khabarminute लेख्नुस्।'
+REPLY_TEXT = 'संविधानको धारा पढ्न कमेन्टमा khabarminute लेख्नुस्।'
 
 GRAPH = 'https://graph.facebook.com'
 IG_GRAPH = 'https://graph.instagram.com'   # where an Instagram-login token (IG...) is valid
@@ -505,9 +505,19 @@ def main():
 
     if not args.dry_run:
         prune(state)
-        # main 2026-12-19: the file is committed only when an answer was recorded. The post
-        # counts ride along with it, so a quiet run leaves the repo untouched.
-        if json.dumps(state.get('answered') or {}, sort_keys=True) != before:
+        # main 2026-12-19: an answer is committed at once. The post counts are saved at most
+        # once an hour: they keep a quiet run from re-reading every post's comments, which
+        # would spend the account's 200-calls-an-hour allowance for nothing.
+        saved_at = state.get('seen_saved')
+        stale = True
+        if saved_at:
+            try:
+                stale = (now_utc() - datetime.datetime.fromisoformat(saved_at)).total_seconds() > 3600
+            except ValueError:
+                stale = True
+        if json.dumps(state.get('answered') or {}, sort_keys=True) != before \
+                or (stale and state.get('seen')):
+            state['seen_saved'] = iso(now_utc())
             save_state(state)
             log('state: written, %d answered id(s) on file' % len(state['answered']))
         else:
