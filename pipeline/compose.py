@@ -381,7 +381,9 @@ class Composer:
             tier = RED_SIZE if red else STORY
             colour = C.RED if red else C.PAPER
             self.beat_words(beat, start, end, card['in'], tier, colour=colour,
-                            max_lines=3 if red else 2,
+                            # a card with a drawing keeps two lines, so the object still owns
+                            # the band under the type; a plain card may use three
+                            max_lines=3 if (red or not card.get('drawn')) else 2,
                             fallback_move=beat.get('move')
                             or moves.entrance(card['type'], i),
                             next_start=(beats[i + 1][1] if i + 1 < len(beats)
