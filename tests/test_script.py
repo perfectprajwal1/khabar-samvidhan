@@ -788,3 +788,34 @@ def test_a_step_that_is_not_in_the_article_fails():
     steps = [{'text': 'नजिकको श्रम कार्यालयमा उजुरी दिनु।', 'from': 'श्रम कार्यालयमा उजुरी'}]
     probs = [p for p in script.problems(_steps_story(steps)) if p.code == 'steps']
     assert probs and 'not traceable' in probs[0].message
+
+
+# ---- the comment gate, behind its switch ------------------------------------------------
+
+def test_the_gate_is_off_until_it_is_turned_on():
+    from pipeline import script
+    assert script.gate() == {'enabled': False}
+    cards = seven()
+    probs = [p.code for p in script.problems(story(cards))]
+    assert 'close' not in probs, probs          # the plain close still passes
+
+
+def test_the_gate_card_is_one_ask_with_the_word(monkeypatch):
+    import json as _json
+    from pipeline import script
+    import importlib
+    gate_on = {'enabled': True, 'word': 'khabarminute',
+               'card': 'यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।',
+               'accepts': ['khabarminute', 'खबरमिनेट']}
+    monkeypatch.setattr(script, 'gate', lambda: gate_on)
+    cards = seven()
+    cards[-2]['beats'][0]['text'] = gate_on['card']
+    assert [p.code for p in script.problems(story(cards))] == []
+    # without the word it fails, and it fails when the reel asks twice
+    cards2 = seven()
+    cards2[-2]['beats'][0]['text'] = 'यो धारा जान्न कमेन्ट गर्नुस।'
+    assert 'close' in [p.code for p in script.problems(story(cards2))]
+    cards3 = seven()
+    cards3[2]['beats'][0]['text'] = 'यहाँ कमेन्ट गर्नुस।'
+    cards3[-2]['beats'][0]['text'] = gate_on['card']
+    assert 'close' in [p.code for p in script.problems(story(cards3))]

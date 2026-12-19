@@ -1,0 +1,17 @@
+{
+  "_": "The comment gate, off until pk says go. On: every reel closes on one line asking for the word khabarminute, and each channel's caption carries the promise that channel can keep. The bot accepts khabarminute in any case and खबरमिनेट in Devanagari.",
+  "enabled": false,
+  "word": "khabarminute",
+  "card": "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
+  "promise": {
+    "instagram": "म्यासेज पठाउँछौं।",
+    "facebook": "म्यासेज पठाउँछौं।",
+    "tiktok": "जवाफ यहीँ दिन्छौं।",
+    "youtube": "जवाफ यहीँ दिन्छौं।"
+  },
+  "accepts": [
+    "khabarminute",
+    "खबरमिनेट"
+  ],
+  "limits": "Instagram and Facebook: one private message per comment, within 7 days, which is Meta's limit. TikTok and YouTube: the answer is public under the comment."
+}

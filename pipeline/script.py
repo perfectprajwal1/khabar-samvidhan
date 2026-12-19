@@ -17,9 +17,11 @@ an opening that names the article, the card count, the length, and whether the q
 article is still the article.
 """
 import argparse
+import json
 import re
 import sys
 from collections import namedtuple
+from pathlib import Path
 
 from . import story as story_mod
 
@@ -205,6 +207,17 @@ def spoken_number(number):
     return SPOKEN_NUMBERS.get(digits, '')
 
 
+def gate():
+    """The comment gate, if pk has turned it on. Off by default, and the reel is complete
+    without it: the gate is extra, never the price of the information."""
+    path = Path(__file__).resolve().parent.parent / 'assets' / 'gate.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except Exception:                       # noqa: BLE001 - a missing file is simply off
+        return {'enabled': False}
+    return data if data.get('enabled') else {'enabled': False}
+
+
 def lead_line(number):
     """The line that comes straight before every quote.
 
@@ -348,19 +361,35 @@ def problems(story):
     # the close is two lines: the right put back into the viewer's life, then a question.
     if len(talk) >= 2:
         last, before = card_text(talk[-1]), card_text(talk[-2])
+        gate_on = gate()
         if any(bad in last.lower() for bad in NEVER_ASK):
             found.append(Problem(
                 'close', cards.index(talk[-1]),
                 'card %d asks for a like, a share or a follow ("%s"). The close asks one '
                 'question and invites a comment, and asks for nothing else.'
                 % (cards.index(talk[-1]) + 1, last)))
-        if not any(ask in last for ask in COMMENT_ASK):
+        if gate_on.get('enabled'):
+            word = str(gate_on.get('word') or '')
+            if word and ('"%s"' % word) not in last and word not in last:
+                found.append(Problem(
+                    'close', cards.index(talk[-1]),
+                    'card %d is the close and it does not ask for the gate word "%s" ("%s").'
+                    % (cards.index(talk[-1]) + 1, word, last)))
+            asks = sum(card_text(c).count('कमेन्ट') for c in talk)
+            if asks > 1:
+                found.append(Problem(
+                    'close', cards.index(talk[-1]),
+                    'the reel asks for a comment %d times; it asks once, on the last card, and '
+                    'never before the explanation.' % asks))
+        elif not any(ask in last for ask in COMMENT_ASK):
             found.append(Problem(
                 'close', cards.index(talk[-1]),
                 'card %d does not invite a comment ("%s"). Every reel closes with a question '
                 'and an invitation to comment: "कुन धारा अर्को? कमेन्ट गर्नुस।"'
                 % (cards.index(talk[-1]) + 1, last)))
-        if '?' not in last:
+        # with the gate on, the close is the ask itself, not a question
+        if '?' not in last and not (gate_on.get('enabled')
+                                    and str(gate_on.get('word') or '') in last):
             found.append(Problem(
                 'close', cards.index(talk[-1]),
                 'card %d is the last line and it does not ask a question ("%s"). The close asks '

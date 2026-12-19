@@ -266,6 +266,8 @@ def main(argv=None):
         return 1
 
     caption = str(story.get('caption') or '')
+    gate_on = script_mod.gate()
+    promises = (gate_on.get('promise') or {}) if gate_on.get('enabled') else {}
     url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
     when = None if args.now else due_time()
     due = when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if when else None
@@ -281,7 +283,8 @@ def main(argv=None):
     posted = []
     failed = []
     for service, channel_id, name in live:
-        inp = post_input(service, channel_id, caption, url, str(story.get('title') or ''),
+        text = caption + ((' ' + promises[service]) if promises.get(service) else '')
+        inp = post_input(service, channel_id, text, url, str(story.get('title') or ''),
                          due_at=due)
         try:
             answer = gql(key, MUTATION, {'input': inp})

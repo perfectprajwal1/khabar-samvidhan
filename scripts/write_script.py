@@ -310,7 +310,11 @@ def build_story(story_id, article, lines, caption, steps=None):
     # pk via main 2026-12-19: the reel closes on a question that invites a comment and asks
     # for nothing else. The invitation is added here so every reel ends the same way.
     last = cards[-1]['beats'][0]
-    if 'कमेन्ट' not in str(last['text']):
+    gate_on = script_mod.gate()
+    if gate_on.get('enabled'):
+        # the gate replaces the close line: one ask, on the last card, after the explanation
+        last['text'] = str(gate_on.get('card') or last['text'])
+    elif 'कमेन्ट' not in str(last['text']):
         last['text'] = str(last['text']).rstrip() + ' कमेन्ट गर्नुस।'
     if steps:
         # the card people save: what the article itself gives them to do
