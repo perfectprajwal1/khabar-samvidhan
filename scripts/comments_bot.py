@@ -292,6 +292,7 @@ def run_platform(platform, token, state, accepted, dry):
         log('%s: cannot list posts: %s' % (platform, e))
         return 0, 0, 'post list failed'
 
+    log('%s: %d post(s) read' % (platform, len(items)))
     seen = state.setdefault('seen', {})
     for item in items:
         key = item['id']
