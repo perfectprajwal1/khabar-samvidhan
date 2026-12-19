@@ -1,6 +1,6 @@
 {
-  "_": "The comment gate, on (pk via main 2026-12-19). One sentence, the same on the closing card, in every caption and in the bot's reply: \"line\". The bot accepts khabarminute in any case and खबरमिनेट in Devanagari. Turned back on 2026-12-19 18:23: pk approved the reply wording. Turned off again 2026-12-19 18:30: pk said nothing may go out from his account until he says otherwise.",
-  "enabled": false,
+  "_": "The comment gate. Public replies are on: pk approved the wording 2026-12-19 18:23. The DM half is parked 2026-12-19 20:36 pending Meta App Review for instagram_manage_messages and the account's \"Allow access to messages\" switch, so dm_enabled stays false. One sentence, the same on the closing card, in every caption and in the bot's reply: \"line\". The bot accepts khabarminute in any case and खबरमिनेट in Devanagari.",
+  "enabled": true,
   "word": "khabarminute",
   "line": "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।",
   "link": "https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/",
