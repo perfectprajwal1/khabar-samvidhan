@@ -54,8 +54,12 @@ SIL_THR = 0.18            # below this a frame is silence
 MIN_PAUSE = 0.06          # a valley this long splits one island from the next
 SNAP = 0.06               # a word boundary may move this far to land on a dip
 MIN_ISLAND = 0.12         # an island shorter than this is a breath, not speech
+FLOOR_DB = 6.9            # ln(mean square) this far under the take's peak is silence: 30 dB
+LEAD_DB = 3.0             # a breath at the head of a take is this far under its speech
 SKIP_COST = 0.08          # what it costs to leave an island with no words
 VALLEY_SNAP = 0.12         # a card edge this close to a silence edge is put on it
+VALLEY_SNAP_HEARD = 0.45   # a transcriber's word time is a guess inside its own phrase: the
+                           # nearest real silence within this of it is where the card cuts
 HEARD_MIN_PROB = 0.35      # a heard word below this confidence is not used for a boundary
 SPLIT_PAUSE = 0.30         # a card break needs this much silence, KM's rule
 MIN_CARD = 1.2             # no card on screen for less than this
@@ -368,6 +372,105 @@ def _norm_word(text):
     return t
 
 
+MATCH_MIN = 0.55          # two long words this alike are the same word, spelled differently
+GAP_WANT = -0.55          # what it costs to drop a script word the transcriber missed
+GAP_HEARD = -0.30         # ... and to skip a word the transcriber heard twice
+
+
+SKELETON_SKIP = set('\u093e\u093f\u0940\u0941\u0942\u0943\u0947\u0948\u094b\u094c\u0902\u0903\u094d\u0901\u094d')
+
+
+def skeleton(word):
+    """The consonants of a Devanagari word: what is left when the vowels go.
+
+    A transcriber that mishears a vowel writes "करनोस" for "गर्नुस"; the consonants are
+    still the same word, so the skeleton is a second chance at a match.
+    """
+    return ''.join(ch for ch in str(word) if ch not in SKELETON_SKIP)
+
+
+def similar_word(a, b):
+    """How alike two words are, 0..1.
+
+    The transcriber writes Nepali its own way ("तिमिले" for "तिमीले", "कुट्पिट" for
+    "कुटपिट"), so a word is matched on its shape rather than on equality, and a word of
+    four letters or more is also matched on its consonants alone.
+    """
+    if a == b:
+        return 1.0
+    if not a or not b:
+        return 0.0
+    import difflib
+    best = difflib.SequenceMatcher(a=a, b=b, autojunk=False).ratio()
+    if len(a) >= 4 and len(b) >= 4:
+        sa, sb = skeleton(a), skeleton(b)
+        if sa and sb:
+            best = max(best, difflib.SequenceMatcher(a=sa, b=sb, autojunk=False).ratio())
+    return best
+
+
+def match_min(word):
+    """How alike two words must be to be the same word.
+
+    A long word survives a transcriber's misspelling ("गर्नुस" against "करनोस"); a short
+    one does not, because a two-letter word is close to every other two-letter word.
+    """
+    n = len(word)
+    if n <= 2:
+        return 1.0
+    if n == 3:
+        return 0.80
+    return MATCH_MIN
+
+
+def match_words(want, have, thresh=None):
+    """Pair the script's words with the heard ones, in order, by how alike they are.
+
+    Equality alone throws away every word the transcriber misspelled, and one dropped
+    word shifts every time after it. Here a word matches when it is alike, and the
+    alignment may skip a word on either side instead of forcing a false pair.
+    """
+    n, m = len(want), len(have)
+    NEG = float('-inf')
+    score = [[NEG] * (m + 1) for _ in range(n + 1)]
+    back = [[None] * (m + 1) for _ in range(n + 1)]
+    score[0][0] = 0.0
+    for i in range(1, n + 1):
+        score[i][0] = score[i - 1][0] + GAP_WANT
+        back[i][0] = 'w'
+    for j in range(1, m + 1):
+        score[0][j] = score[0][j - 1] + GAP_HEARD
+        back[0][j] = 'h'
+    for i in range(1, n + 1):
+        wi = want[i - 1]
+        need = match_min(wi) if thresh is None else thresh
+        for j in range(1, m + 1):
+            sim = similar_word(wi, have[j - 1])
+            diag = score[i - 1][j - 1] + (sim - 0.45 if sim >= need else NEG)
+            up = score[i - 1][j] + GAP_WANT
+            left = score[i][j - 1] + GAP_HEARD
+            best, step = diag, 'm'
+            if up > best:
+                best, step = up, 'w'
+            if left > best:
+                best, step = left, 'h'
+            score[i][j], back[i][j] = best, step
+    pairs = []
+    i, j = n, m
+    while i > 0 or j > 0:
+        step = back[i][j]
+        if step == 'm':
+            pairs.append((i - 1, j - 1))
+            i -= 1
+            j -= 1
+        elif step == 'w':
+            i -= 1
+        else:
+            j -= 1
+    pairs.reverse()
+    return pairs
+
+
 def heard_words(story):
     """The take's own word times, when a transcriber has written them beside the story.
 
@@ -396,25 +499,15 @@ def heard_words(story):
     if len(kept) < max(3, int(0.75 * len(heard))):
         return None
     heard = kept
-    want = []
+    want, card_of = [], []
     for ci, card in enumerate(story['cards']):
         for ui, unit in enumerate(spoken_units(card)):
             for w in align_text(unit['text']).split():
                 want.append(_norm_word(w))
+                card_of.append(ci)
     have = [_norm_word(h['w']) for h in heard]
-    times = {}
-    sm = difflib.SequenceMatcher(a=want, b=have, autojunk=False)
-    for tag, i1, i2, j1, j2 in sm.get_opcodes():
-        if tag == 'equal':
-            for k in range(i2 - i1):
-                times[i1 + k] = (float(heard[j1 + k]['start']), float(heard[j1 + k]['end']))
-        elif tag == 'replace':
-            n_want, n_have = i2 - i1, j2 - j1
-            if not n_have:
-                continue
-            for k in range(n_want):
-                h = heard[j1 + min(k, n_have - 1)]
-                times[i1 + k] = (float(h['start']), float(h['end']))
+    pairs = match_words(want, have)
+    times = {i: (float(heard[j]['start']), float(heard[j]['end'])) for i, j in pairs}
     if len(times) < max(1, int(0.6 * len(want))):
         return None
     starts, ends = [], []
@@ -426,6 +519,13 @@ def heard_words(story):
             # between the nearest known neighbours
             prev = max((j for j in times if j < i), default=None)
             nxt = min((j for j in times if j > i), default=None)
+            # a word with no match of its own belongs inside its own card: taking its time
+            # from the next card's first word put a trailing word half way into the pause,
+            # and the card then ended 200 ms past the silence it should have cut on
+            if prev is not None and card_of[prev] != card_of[i]:
+                prev = None
+            if nxt is not None and card_of[nxt] != card_of[i]:
+                nxt = None
             if prev is None and nxt is None:
                 return None
             if prev is None:
@@ -452,11 +552,15 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     and every one of them is marked `rate` in the table.
     """
     x = decode(story['voice'])
-    s, _ = speechiness(x)
+    s, e = speechiness(x)
     isl = islands(s, min_pause)
     if not isl:
         raise story_mod.StoryError('the voice in %s has no speech in it' % story['voice'])
     T = np.arange(len(s)) * HOP / float(SR)
+    # where the take's own voice first reaches the level it keeps: a breath at the head of
+    # the file is not the first word, and a card that opened on it opened on nothing
+    loud = e >= float(np.percentile(e, 95)) - LEAD_DB
+    lead = float(T[int(np.argmax(loud))]) if loud.any() else None
 
     words = []
     for ci, card in enumerate(story['cards']):
@@ -468,7 +572,7 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
 
     starts, ends, island_of = _rate_times(story, words, s, T, isl)
     source = np.array(['rate'] * len(words), dtype=object)
-    base = _build(story, words, starts, ends, isl, T, 'rate')
+    base = _build(story, words, starts, ends, isl, T, 'rate', lead=lead)
     windows = [(c['speech_start'], c['speech_end']) for c in base.cards]
     method, note = 'rate', None
 
@@ -479,7 +583,7 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     if heard is not None:
         starts, ends = heard
         source = np.array(['whisper'] * len(words), dtype=object)
-        return _build(story, words, starts, ends, isl, T, 'whisper', None, None, source)
+        return _build(story, words, starts, ends, isl, T, 'whisper', None, None, source, lead=lead)
 
     model = (model_path or ctc_model.find_model()) if use_ctc else None
     if model:
@@ -512,7 +616,7 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
             note = '%s: %s' % (type(exc).__name__, exc)
             method = 'rate'
 
-    return _build(story, words, starts, ends, isl, T, method, note, windows, source)
+    return _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
 
 
 def _rate_times(story, words, s, T, isl):
@@ -621,7 +725,8 @@ def script_text(card):
     return ' '.join(str(u.get('text', '')).strip() for u in spoken_units(card)).strip()
 
 
-def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, source=None):
+def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, source=None,
+           lead=None):
     """Card windows and line times from the per-word times, whichever method made them."""
     cards = [dict(c) for c in story['cards']]
     for card in cards:
@@ -677,7 +782,8 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
         else:
             edge = min(valleys, key=lambda v: abs(v - card['speech_start'])) \
                 if valleys else card['speech_start']
-            snapped = edge if abs(edge - card['speech_start']) <= VALLEY_SNAP else card['speech_start']
+            snap = VALLEY_SNAP if method != 'whisper' else VALLEY_SNAP_HEARD
+            snapped = edge if abs(edge - card['speech_start']) <= snap else card['speech_start']
             if abs(snapped - card['speech_start']) > 1e-6:
                 card['edge_source'] = 'valley'
                 shift = snapped - card['speech_start']
@@ -691,6 +797,33 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
                 ends[first] += shift
             else:
                 card['edge_source'] = 'ctc' if method == 'ctc' else 'rate'
+            card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
+        # the closing edge is the same tie-break as the opening one: a word time ends
+        # somewhere inside the last syllable, and the silence just after it is where the
+        # card really cuts. Without this a card ended 140-520 ms off the voice it belongs to.
+        if card['speech_end'] is not None and valleys:
+            snap = VALLEY_SNAP if method != 'whisper' else VALLEY_SNAP_HEARD
+            edge = min(valleys, key=lambda v: abs(v - card['speech_end']))
+            # never drag the edge back into the last word it is meant to follow
+            last_w = card['units'][-1]['_w'][-1]
+            if (abs(edge - card['speech_end']) <= snap
+                    and edge > float(starts[last_w])
+                    and edge > (card['speech_start'] or 0) + 0.2):
+                shift = edge - card['speech_end']
+                card['speech_end'] = round(edge, 3)
+                card['units'][-1]['end'] = round(card['units'][-1]['end'] + shift, 3)
+                last = card['units'][-1]['_w'][-1]
+                ends[last] += shift
+        if (lead is not None and ci == 0 and card['speech_start'] is not None
+                and card['speech_start'] < lead <= card['speech_start'] + 0.5):
+            # the take opens on a breath before the first word: the card opens on the word
+            shift = lead - card['speech_start']
+            card['speech_start'] = round(lead, 3)
+            card['units'][0]['start'] = round(card['units'][0]['start'] + shift, 3)
+            card['units'][0]['at'] = card['units'][0]['start']
+            first = card['units'][0]['_w'][0]
+            starts[first] += shift
+            ends[first] += shift
             card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
         prev_end = card['speech_end'] if card['speech_end'] is not None else card['in']
     # a card cuts a short tail after its own last word, and the next card starts there
