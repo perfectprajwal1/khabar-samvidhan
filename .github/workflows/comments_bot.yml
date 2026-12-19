@@ -18,6 +18,11 @@ on:
         required: false
         default: 'true'
         type: string
+      diagnose:
+        description: 'true logs the shape of the Facebook token and what Meta says about it'
+        required: false
+        default: 'false'
+        type: string
 
 permissions:
   contents: write      # the answered-comment ids are committed back to main
@@ -39,6 +44,7 @@ jobs:
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          DIAG: ${{ inputs.diagnose }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then
             python3 scripts/comments_bot.py --dry-run

@@ -21,6 +21,7 @@ logged by name and the run ends 0, so a repo without the secrets cannot go red o
 here prints a token.
 """
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -114,6 +115,45 @@ def api(method, path, params, token):
         raise ApiError(err.get('code'), redact(err.get('message') or body[:300]), e.code)
     except (urllib.error.URLError, TimeoutError) as e:
         raise ApiError(None, redact('network: %s' % e))
+
+
+def diagnose(token):
+    """The shape of the Facebook token and what Meta says about it, one line per endpoint.
+
+    Only for a manual run with diagnose=true: this log is public on a public repo, so the
+    scheduled run never prints any part of a token.
+    """
+    bad = [i for i, c in enumerate(token) if not (c.isalnum() or c in '-_')]
+    log('DIAG facebook: length %d, first6 %s, last6 %s, bad characters %d, starts EAA %s'
+        % (len(token), token[:6], token[-6:], len(bad), token.startswith('EAA')))
+    # A token that carries its own claims is dot-separated and its middle segment is
+    # base64url JSON. An opaque token has no such segment, and that is a finding too.
+    parts = token.split('.')
+    log('DIAG facebook: %d dot-separated segment(s)' % len(parts))
+    if len(parts) >= 3:
+        seg = parts[1]
+        try:
+            raw = base64.urlsafe_b64decode(seg + '=' * (-len(seg) % 4))
+            claims = json.loads(raw)
+            for key in ('app_id', 'type', 'application', 'user_id', 'page_id',
+                        'expires', 'issued_at', 'scopes', 'sub'):
+                if key in claims:
+                    log('DIAG claim %s = %s' % (key, claims[key]))
+            log('DIAG claims decoded')
+        except Exception as e:      # noqa: BLE001 - a broken segment is the answer here
+            log('DIAG middle segment does not decode: %s' % e)
+    else:
+        log('DIAG token is opaque: no claims to read')
+    log('DIAG transport: token sent as the access_token query parameter on GET and as a form '
+        'field on POST; no appsecret_proof is added')
+    for path, params in (('me', {'fields': 'id,name'}),
+                         ('me/accounts', {'fields': 'id,name'}),
+                         (PAGE_ID, {'fields': 'name'})):
+        try:
+            res = api('GET', path, params, token)
+            log('DIAG %s -> 200 %s' % (path, json.dumps(res, ensure_ascii=False)[:200]))
+        except ApiError as e:
+            log('DIAG %s -> status %s, code %s: %s' % (path, e.status, e.code, e.message))
 
 
 def load_json(path, default):
@@ -408,6 +448,9 @@ def main():
     if missing:
         log('SUMMARY nothing done: missing secret %s' % ', '.join(missing))
         return 0
+
+    if os.environ.get('DIAG', '').strip().lower() in ('1', 'true', 'yes'):
+        diagnose(tokens['facebook'])
 
     total_answered = total_skipped = 0
     stopped = []
