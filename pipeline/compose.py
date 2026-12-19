@@ -235,8 +235,13 @@ class Composer:
             floor_y = 12
         # main 2026-12-19: the block is centred in the space it actually has, so the panel
         # does not read as small type at the top of a big dark box.
-        top = int(y) if y is not None else int(self.band * 0.46 - h / 2)
-        top = max(floor_y, min(top, self.band - h - 40))
+        if y is not None:
+            top = int(y)
+        elif centre_at is not None:
+            top = int(centre_at - h / 2)      # a drawn card keeps its type high
+        else:
+            top = int((self.band - h) / 2)    # centred in the band: the gap is split
+        top = max(floor_y, min(top, self.band - h - 24))
         return img, top, size, lines, box, lead
 
     def block_top(self, text, tier, max_lines=2, weight='xb', min_size=None, top_floor=None):
@@ -428,11 +433,16 @@ class Composer:
         lowest = max([y + h for name, x, y, w, h, tin, tout in self.boxes
                       if name == 'type' and min(tout, card['out']) > max(tin, card['in'])]
                      or [0])
-        if source and lowest <= self.band - 70:
+        src_y = None
+        if source:
             src = C.text_img([(source, 24, 'b', C.FAINT, 0)], width=self.L.cx_w)
-            self.boxes.append(('source', X, self.band - 58, src.width, src.height,
+            src_y = self.band - 28 - src.height
+            if lowest > src_y - 16:
+                src_y = None          # no room: the caption carries the article instead
+        if source and src_y is not None:
+            self.boxes.append(('source', X, src_y, src.width, src.height,
                                card['in'], card['out']))
-            layer = Layer(src, X, self.band - 58, card['in'], card['out'],
+            layer = Layer(src, X, src_y, card['in'], card['out'],
                           mode='rise', frames=motion.RISE_FRAMES, curve='quint-out')
             self.layers.append(moves.apply(layer, 'source_fade'))
 

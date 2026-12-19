@@ -319,6 +319,10 @@ def build_story(story_id, article, lines, caption, steps=None):
         cards.insert(law_index + 2, {'type': 'phrase', 'in': 0.0, 'out': 1.0,
                                      'steps': steps, 'beats': beats})
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
+    # main 2026-12-19: when the quote fills the band there is no room for the source line on
+    # the card, so the caption names the article instead
+    cite = '%s, नेपालको संविधान।' % article['clause']
+    caption = (str(caption).strip() + ' ' + cite).strip()
     placeholder_times(cards)
     return {
         'id': story_id,
