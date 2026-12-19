@@ -18,6 +18,11 @@ on:
         required: false
         default: 'true'
         type: string
+      probe:
+        description: 'true checks what the Instagram token can do and publishes nothing'
+        required: false
+        default: 'false'
+        type: string
       diagnose:
         description: 'true logs the shape of the Facebook token and what Meta says about it'
         required: false
@@ -45,6 +50,7 @@ jobs:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
           DIAG: ${{ inputs.diagnose }}
+          PROBE: ${{ inputs.probe }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then
             python3 scripts/comments_bot.py --dry-run

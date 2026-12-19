@@ -243,6 +243,38 @@ def count_reply(state):
     day['replies'] = int(day.get('replies') or 0) + 1
 
 
+def probe_instagram(token):
+    """What the Instagram token can do, without publishing anything.
+
+    main 2026-12-19: a token carries the permissions it was minted with, and there is no scope
+    endpoint this app can read without its secret, so the proof is a media container created
+    with a deliberately bad video URL: a token without instagram_business_content_publish is
+    refused at the permission check, a token with it gets past that and fails on the URL. No
+    container is ever published.
+    """
+    BASE[0] = IG_GRAPH if token.startswith('IG') else GRAPH
+    log('PROBE token family %s' % ('Instagram login (IGAA)' if token.startswith('IG')
+                                   else 'Facebook login (EAA)'))
+    try:
+        perms = api('GET', 'me/permissions', {}, token)
+        log('PROBE me/permissions -> %s' % json.dumps(perms, ensure_ascii=False)[:400])
+    except ApiError as e:
+        log('PROBE me/permissions -> status %s code %s: %s' % (e.status, e.code, e.message))
+    try:
+        me = api('GET', 'me', {'fields': 'id,username'}, token)
+        log('PROBE account %s (%s)' % (me.get('id'), me.get('username') or ''))
+    except ApiError as e:
+        log('PROBE me -> status %s code %s: %s' % (e.status, e.code, e.message))
+        return
+    try:
+        res = api('POST', '%s/media' % me.get('id'),
+                  {'media_type': 'REELS', 'video_url': 'https://example.invalid/probe.mp4',
+                   'caption': 'probe'}, token)
+        log('PROBE media create ACCEPTED, container %s - not published' % res.get('id'))
+    except ApiError as e:
+        log('PROBE media create -> status %s code %s: %s' % (e.status, e.code, e.message))
+
+
 def load_json(path, default):
     if path.is_file():
         try:
@@ -580,6 +612,10 @@ def main():
 
     if os.environ.get('DIAG', '').strip().lower() in ('1', 'true', 'yes'):
         diagnose(tokens['facebook'])
+    if os.environ.get('PROBE', '').strip().lower() in ('1', 'true', 'yes'):
+        probe_instagram(tokens['instagram'])
+        log('SUMMARY probe only: nothing was replied to and nothing was published')
+        return 0
 
     total_answered = total_skipped = 0
     stopped = []
