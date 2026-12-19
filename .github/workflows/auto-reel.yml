@@ -169,7 +169,8 @@ jobs:
         if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
         run: |
           python3 scripts/publish.py "stories/${{ steps.pick.outputs.slug }}" \
-            "out/${{ steps.pick.outputs.slug }}/run-${{ github.run_id }}.mp4"
+            "out/${{ steps.pick.outputs.slug }}/reel.mp4" \
+            --url "${{ steps.host.outputs.url }}"
 
       - name: 9b. Record what was scheduled, and push it
         # The ledger says which slot is taken, so the next run does not reuse it, and

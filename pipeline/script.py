@@ -143,6 +143,9 @@ EXEMPT = {
     'dhara37': (('close', 'banned', 'lead'),
                 'written 2026-12-18 and shipped on 2026-12-19, before the close rule and the '
                 'newspaper word list; kept as it shipped'),
+    'dhara24': (('close',),
+                'written and voiced on 2026-12-19 before the comment-gate rule; the reel is '
+                'built, so the close it was made with stands'),
     'test-citation': ('*', 'a three-card fixture for the pipeline tests, not a reel'),
 }
 

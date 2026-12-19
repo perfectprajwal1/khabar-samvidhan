@@ -155,6 +155,12 @@ def write_report(story, slug, number, url, when, posted):
             'pull': 'python3 scripts/unpost.py --slug %s' % slug}
     SCHEDULED.mkdir(parents=True, exist_ok=True)
     path = report_path(slug)
+    if path.is_file():
+        # a second pass adds the channels the first pass could not take, and never loses the
+        # ids of the ones it did
+        before = json.loads(path.read_text(encoding='utf-8'))
+        seen = {p['id'] for p in data['posts']}
+        data['posts'] += [p for p in before.get('posts') or [] if p.get('id') not in seen]
     path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print('')
     print('SCHEDULED FOR %s Nepal time, %s' % (data['due_npt'], data['url']))
@@ -213,6 +219,9 @@ def main(argv=None):
     ap.add_argument('--dry', action='store_true')
     ap.add_argument('--now', action='store_true',
                     help='post immediately instead of into the next free slot')
+    ap.add_argument('--url', default='',
+                    help='the hosted URL of this reel; the local file is named reel.mp4, the '
+                         'hosted copy run-<id>.mp4, so the URL is passed rather than derived')
     args = ap.parse_args(argv)
 
     story = story_mod.load(Path(args.story_dir) / 'story.json')
@@ -257,7 +266,7 @@ def main(argv=None):
         return 1
 
     caption = str(story.get('caption') or '')
-    url = HOST_BASE.rstrip('/') + '/' + reel.name
+    url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
     when = None if args.now else due_time()
     due = when.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ') if when else None
     if due:

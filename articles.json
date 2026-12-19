@@ -2,7 +2,14 @@
   "_": "The article queue. scripts/pick_article.py takes the first unused article that has its text on file, marks it used, and prints it. An article without a quote is never picked: the reel quotes the article word for word, and a quote is copied off the Law Commission's page, never written by a machine.",
   "source": "नेपालको संविधान, भाग ३ (मौलिक हक), नेपाल कानून आयोग, भाद्र २०८१ (Unicode) संस्करण",
   "source_url": "https://lawcommission.gov.np/content/13437/the-constitution-of-nepal/",
-  "used": ["२९", "३१", "३५", "३६", "३८"],
+  "used": [
+    "२९",
+    "३१",
+    "३५",
+    "३६",
+    "३८",
+    "२४"
+  ],
   "articles": [
     {
       "number": "२४",
@@ -72,6 +79,31 @@
   ],
   "pending": {
     "_": "Articles in Part 3 whose text is not transcribed into this file yet. They are not picked until someone copies the clause off the same PDF, so the chain can never invent law.",
-    "numbers": ["१६", "१७", "१८", "१९", "२०", "२७", "२८", "२९", "३०", "३१", "३२", "३३", "३४", "३५", "३६", "३८", "३९", "४०", "४१", "४२", "४३", "४४", "४५", "४६"]
+    "numbers": [
+      "१६",
+      "१७",
+      "१८",
+      "१९",
+      "२०",
+      "२७",
+      "२८",
+      "२९",
+      "३०",
+      "३१",
+      "३२",
+      "३३",
+      "३४",
+      "३५",
+      "३६",
+      "३८",
+      "३९",
+      "४०",
+      "४१",
+      "४२",
+      "४३",
+      "४४",
+      "४५",
+      "४६"
+    ]
   }
 }
