@@ -34,7 +34,9 @@ PROMPT = """तपाईं नेपालको संविधानबार
 लेख्ने नियम:
 - एउटा कार्डमा एउटै कुरा। एउटा वाक्य कहिल्यै दुई कार्डमा नबाड्नुहोस्, र कुनै कार्ड वाक्य बीचमा नरोक्नुहोस्।
 - कानुनी वा औपचारिक शब्द प्रयोग नगर्नुहोस्: खाद्य, सम्बन्धी, नागरिक, अर्थात्, तथा, बमोजिम, प्रत्येक, सुनिश्चित, मौलिक, प्रदान। त्यसको सट्टा खाना, मान्छे, मतलब, हरेक जस्ता सजिलो शब्द लेख्नुहोस्।
-- पहिलो कार्ड दृश्य वा प्रश्नबाट सुरु हुनुपर्छ, धारा नम्बरबाट होइन।
+- पहिलो कार्ड सिधै हेर्ने मान्छेलाई सम्बोधन गर्नुपर्छ ("तिमी", "तिम्रो") वा प्रश्न हुनुपर्छ। धारा नम्बर, हकको नाम ("...को हक"), वा "आज हामी..." जस्तो वाक्य पहिलो कार्डमा कहिल्यै नलेख्नुहोस्।
+- अन्तिम कार्ड प्रश्नले सकिनुपर्छ: "तिमीलाई यस्तो भयो भने के गर्छौ?" जस्तो, जसको जवाफ सुन्ने मान्छेले मनमा दिन सक्छ। "कमेन्ट गर्नुहोस्" वा "सहमत हुनुहुन्छ?" जस्तो कुरा नलेख्नुहोस्।
+- अन्तिमभन्दा अघिल्लो कार्ड पूरा वाक्य (।) ले सकिनुपर्छ, र त्यसले हकलाई उसको आफ्नै दिनमा फर्काउँछ।
 - जम्मा ७ वा ८ कार्ड, र सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
 - कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, त्यो हामी आफैं राख्छौं।
 - उद्धरणपछिको पहिलो कार्ड अनिवार्य छ: त्यस धाराको सबैभन्दा कठिन शब्द कुन हो, त्यो नै भनेर अर्थ लेख्नुहोस्, यसरी: "उपयुक्त भनेको बस्न लायक घर हो।" शब्द नछोप्नुहोस्, र यो कार्ड कहिल्यै नछोड्नुहोस्।
@@ -83,6 +85,50 @@ EXPLAIN_PROMPT = """तपाईं नेपालको संविधान�
 सोह्र शब्दभन्दा बढी नहोस्। कानुनी शब्द नचलाउनुहोस्। JSON मात्र फर्काउनुहोस्:
 {{"line": "X भनेको ... हो।"}}
 """
+
+
+CLOSE_PROMPT = """तपाईं नेपालको संविधानको धारा {number} बारे छोटो भिडियोको अन्तिम वाक्य लेख्दै हुनुहुन्छ।
+पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
+
+यसअघिको कार्ड: "{before}"
+
+अब अन्तिम कार्ड लेख्नुहोस्: एउटा छोटो प्रश्न, जसले हेर्ने मान्छेलाई आफ्नै दिन सम्झाउँछ र जसको जवाफ उसले मनमा दिन सक्छ।
+"तिमी" भन्नुहोस्। आठ शब्दभन्दा बढी नहोस्। "कमेन्ट" वा "सहमत" जस्तो कुरा नलेख्नुहोस्। प्रश्नचिन्ह (?) ले सकिनुपर्छ।
+JSON मात्र फर्काउनुहोस्: {{"line": "तिम्रो ... के हो?"}}
+"""
+
+
+def close_retry(story, article, key, ask_fn=None):
+    """One model request for the closing question, when the last line is not one.
+
+    pk via main 2026-12-19: the close is two lines, the right back in the viewer's life and
+    then a question worth answering. The repairer has no model, so a script whose last line is
+    a statement would stop the run; this asks for that one line and replaces that one card.
+    """
+    ask_fn = ask_fn or ask
+    cards = story.get('cards') or []
+    talk = [c for c in cards if c.get('type') != 'end' and script_mod.card_text(c)]
+    if len(talk) < 2:
+        print('close retry: there are not two spoken cards to work with')
+        return False
+    last, before = talk[-1], talk[-2]
+    prompt = CLOSE_PROMPT.format(number=article.get('number'),
+                                 before=script_mod.card_text(before))
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('close retry: no model answered (%s)' % str(exc)[:160])
+        return False
+    line = str((data or {}).get('line') or '').strip()
+    if not line.endswith('?') or len(line.split()) > 12 or 'कमेन्ट' in line:
+        print('close retry: the model did not return a usable question: %r' % line[:80])
+        return False
+    last['beats'] = [{'text': line, 'at': float((last.get('beats') or [{}])[0].get('at') or 0.1)}]
+    placeholder_times(cards)
+    if story.get('sound') is not None:
+        story['sound'] = {'hits': sound_hits(cards)}
+    print('close retry (%s): %s' % (model, line))
+    return True
 
 
 def write_story(story):
@@ -261,27 +307,29 @@ def main(argv=None):
     print(script_mod.table(story_mod.load(path)))
 
     loaded = story_mod.load(path)
-    try:
-        repair.run(loaded, write=True)
-    except story_mod.StoryError as exc:
-        if 'hardest word' not in str(exc):
-            print(exc)
-            return 1
-        # one card, never the quote, and a second request only for the words still missing
-        for attempt in (1, 2):
-            if not script_mod.unexplained(loaded):
-                break
-            if not explain_retry(loaded, article, key):
+    last_error = None
+    for attempt in (1, 2, 3):
+        try:
+            repair.run(loaded, write=True)
+            last_error = None
+            break
+        except story_mod.StoryError as exc:
+            last_error = exc
+            codes = {p.code for p in script_mod.problems(loaded)}
+            fixed = False
+            # one card at a time, and never the quote: the explanation line the repairer cannot
+            # write, or the closing question when the last card is a statement
+            if 'explain' in codes and script_mod.unexplained(loaded):
+                fixed = explain_retry(loaded, article, key)
+            elif 'close' in codes:
+                fixed = close_retry(loaded, article, key)
+            if not fixed:
                 break
             write_story(loaded)
             loaded = story_mod.load(path)
-            try:
-                repair.run(loaded, write=True)
-                break
-            except story_mod.StoryError as again:
-                if attempt == 2 or 'hardest word' not in str(again):
-                    print(again)
-                    return 1
+    if last_error is not None:
+        print(last_error)
+        return 1
     print(script_mod.table(story_mod.load(path)))
     return 0
 

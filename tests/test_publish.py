@@ -63,3 +63,25 @@ def test_pulling_a_post_takes_the_channel_back_off_the_ledger(tmp_path, monkeypa
     row = json.loads(ledger.read_text(encoding='utf-8'))['posts'][0]
     assert row['posted'] == []
     assert row['due'] == []
+
+
+def test_the_close_retry_replaces_a_statement_with_a_question():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(ROOT / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    story = {'cards': [
+        {'type': 'phrase', 'in': 0.0, 'out': 2.0, 'beats': [{'text': 'तिम्रो काममा के भयो?', 'at': 0.1}]},
+        {'type': 'phrase', 'in': 2.0, 'out': 4.0, 'beats': [{'text': 'यो नियम सबैको लागि हो।', 'at': 2.1}]},
+        {'type': 'end', 'in': 4.0, 'out': 5.0}]}
+    article = {'number': 'धारा २४', 'heading': 'h'}
+    assert mod.close_retry(story, article, 'k',
+                           ask_fn=lambda p, k: ({'line': 'तिमी के गर्छौ?'}, 'm'))
+    assert story['cards'][1]['beats'][0]['text'] == 'तिमी के गर्छौ?'
+    # a statement back from the model is refused, and the card is left alone
+    story2 = {'cards': [dict(c) for c in story['cards']]}
+    story2['cards'][1]['beats'] = [{'text': 'यो नियम सबैको लागि हो।', 'at': 2.1}]
+    assert not mod.close_retry(story2, article, 'k',
+                               ask_fn=lambda p, k: ({'line': 'यो नियम सबैको लागि हो।'}, 'm'))
+    assert story2['cards'][1]['beats'][0]['text'] == 'यो नियम सबैको लागि हो।'
