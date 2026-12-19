@@ -276,6 +276,22 @@ def probe_instagram(token):
     except ApiError as e:
         log('PROBE media list -> status %s code %s: %s' % (e.status, e.code, e.message))
     try:
+        media = api('GET', '%s/media' % me.get('id'),
+                    {'fields': 'id,comments_count', 'limit': 1}, token).get('data') or []
+        if media:
+            mid = media[0].get('id')
+            for fields in ('id,text,from,timestamp,username',
+                           'id,text,timestamp,username'):
+                try:
+                    got = api('GET', '%s/comments' % mid, {'fields': fields, 'limit': 10}, token)
+                    log('PROBE comments on %s (%s) -> %s'
+                        % (mid, fields, json.dumps(got, ensure_ascii=False)[:600]))
+                except ApiError as e:
+                    log('PROBE comments on %s (%s) -> status %s code %s: %s'
+                        % (mid, fields, e.status, e.code, e.message))
+    except ApiError as e:
+        log('PROBE comments probe failed: %s' % e)
+    try:
         res = api('POST', '%s/media' % me.get('id'),
                   {'media_type': 'REELS', 'video_url': 'https://example.invalid/probe.mp4',
                    'caption': 'probe'}, token)
