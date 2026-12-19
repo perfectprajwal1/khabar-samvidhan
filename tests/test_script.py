@@ -33,7 +33,8 @@ def seven():
     2026-12-19 spec asks: the first line speaks to the viewer, the last one asks a question."""
     cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 4.0, i * 4.0 + 3.5) for i in range(7)]
     cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 3.5)
-    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ?'], 24.0, 27.5)
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? कुन धारा अर्को? कमेन्ट गर्नुस।'],
+                     24.0, 27.5)
     cards.append({'type': 'end', 'in': 28.0, 'out': 29.0})
     return cards
 
@@ -89,10 +90,10 @@ def test_an_opening_that_names_the_article_fails():
 
 
 def test_too_many_cards_fail():
-    cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 3.0, i * 3.0 + 2.5) for i in range(9)]
+    cards = [card('phrase', ['तिमी यहाँ आयौ।'], i * 3.0, i * 3.0 + 2.5) for i in range(11)]
     cards[0] = card('phrase', ['तिमी काममा गयौ, काम दिएनन्?'], 0.0, 2.5)
-    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ?'], 24.0, 26.5)
-    cards.append({'type': 'end', 'in': 27.0, 'out': 28.0})
+    cards[-1] = card('phrase', ['यस्तो बेला तिमी के गर्छौ? कमेन्ट गर्नुस।'], 30.0, 32.5)
+    cards.append({'type': 'end', 'in': 33.0, 'out': 34.0})
     found = script.problems(story(cards))
     assert [p.code for p in found] == ['count'], [p.code for p in found]
 
@@ -741,3 +742,49 @@ def test_the_line_before_the_quote_is_the_one_rule():
                   'हाम्रो संविधानमा यस्तो छ।'):
         probs = script.problems(_quote_story(wrong))
         assert [p.code for p in probs if p.code == 'lead'], (wrong, [p.code for p in probs])
+
+
+# ---- the close invites a comment, and the steps card only says what the article says ------
+
+def test_the_close_asks_a_question_and_invites_a_comment():
+    from pipeline import script
+    cards = seven()
+    probs = [p.code for p in script.problems(story(cards))]
+    assert 'close' not in probs, probs
+    # no comment ask at all
+    cards2 = seven()
+    cards2[-2]['beats'][0]['text'] = 'यस्तो बेला तिमी के गर्छौ?'
+    assert 'close' in [p.code for p in script.problems(story(cards2))]
+    # asking for a like or a share is not the close
+    cards3 = seven()
+    cards3[-2]['beats'][0]['text'] = 'यस्तो बेला तिमी के गर्छौ? लाइक गर्नुस। कमेन्ट गर्नुस।'
+    assert 'close' in [p.code for p in script.problems(story(cards3))]
+
+
+def _steps_story(steps):
+    cards = seven()
+    card_ = {'type': 'phrase', 'in': 20.0, 'out': 24.0, 'steps': steps,
+             'beats': [{'text': 'अब के गर्ने?', 'at': 20.1}] + [{'text': s['text'], 'at': 21.0 + i}
+                                                              for i, s in enumerate(steps)]}
+    cards.insert(3, card_)
+    story_ = story(cards)
+    story_['cards'].append({'type': 'law', 'in': 30.0, 'out': 33.0, 'kicker': 'धारा २४(४)',
+                            'beats': [{'text': '"जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा '
+                                               'कुनै प्रकारको भेदभाव गर्न पाइने छैन ।"',
+                                       'at': 30.1}]})
+    return story_
+
+
+def test_a_step_that_rests_on_the_articles_words_passes():
+    from pipeline import script
+    steps = [{'text': 'काममा जातको आधारमा फरक व्यवहार गर्न पाइँदैन।',
+              'from': 'कार्यस्थलमा कुनै प्रकारको भेदभाव गर्न पाइने छैन'}]
+    probs = [p for p in script.problems(_steps_story(steps)) if p.code == 'steps']
+    assert probs == [], [p.message for p in probs]
+
+
+def test_a_step_that_is_not_in_the_article_fails():
+    from pipeline import script
+    steps = [{'text': 'नजिकको श्रम कार्यालयमा उजुरी दिनु।', 'from': 'श्रम कार्यालयमा उजुरी'}]
+    probs = [p for p in script.problems(_steps_story(steps)) if p.code == 'steps']
+    assert probs and 'not traceable' in probs[0].message

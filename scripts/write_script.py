@@ -98,6 +98,48 @@ JSON मात्र फर्काउनुहोस्: {{"line": "तिम�
 """
 
 
+STEPS_PROMPT = """तपाईं नेपालको संविधानको धारा {number} बारे छोटो भिडियो बनाउँदै हुनुहुन्छ।
+पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
+
+धाराको उद्धरण:
+"{quote}"
+
+यो धाराले मान्छेलाई के गर्ने बाटो दिन्छ? धाराकै शब्दमा भएको उपाय, कर्तव्य, अधिकार वा निकाय मात्र लेख्नुहोस्, बढीमा तीन छोटा कदम (आठ शब्दभन्दा कम प्रत्येक)।
+हरेक कदमसँगै धाराको त्यो वाक्यांश पनि लेख्नुहोस् जसमा त्यो कदम टेकेको छ ("from"), धाराकै शब्दमा, नबदली।
+
+धाराले कुनै उपाय, निकाय वा अधिकार नभनेको भए कदम नलेख्नुहोस्: खाली सूची फर्काउनुहोस्।
+आफ्नै सल्लाह, शुल्क, म्याद, फोन नम्बर वा आश्वासन कहिल्यै नथप्नुहोस्।
+
+JSON मात्र फर्काउनुहोस्:
+{{"steps": [{{"text": "कदम", "from": "धाराको वाक्यांश"}}]}}
+"""
+
+
+def ask_steps(article, key, ask_fn=None):
+    """Up to three steps the article itself gives, each tied to the article's own words.
+
+    pk via main 2026-12-19: the "अब के गर्ने?" card is the thing people save, and it may only
+    state what the article provides. An article that names no remedy, office or right gets no
+    card at all: nothing is invented, and no outcome is promised.
+    """
+    ask_fn = ask_fn or ask
+    prompt = STEPS_PROMPT.format(number=article.get('clause') or article.get('number'),
+                                 quote=article.get('quote'))
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('steps: no model answered (%s)' % str(exc)[:160])
+        return []
+    steps = []
+    for item in (data or {}).get('steps') or []:
+        text = str((item or {}).get('text') or '').strip()
+        source = str((item or {}).get('from') or '').strip()
+        if text and source and len(text.split()) <= 12:
+            steps.append({'text': text, 'from': source})
+    print('steps (%s): %d' % (model, len(steps)))
+    return steps[:3]
+
+
 def close_retry(story, article, key, ask_fn=None):
     """One model request for the closing question, when the last line is not one.
 
@@ -242,7 +284,7 @@ def sound_hits(cards):
     return sorted(hits, key=lambda h: h['at'])
 
 
-def build_story(story_id, article, lines, caption):
+def build_story(story_id, article, lines, caption, steps=None):
     # the quote goes straight before the card that explains its hardest word, because the
     # explanation belongs on the card after the quote; failing that, two from the end.
     law_index = next((i for i, text in enumerate(lines)
@@ -262,6 +304,17 @@ def build_story(story_id, article, lines, caption):
                        for i, part in enumerate(quote_beats(article['quote']))]}
     cards.insert(law_index, lead)
     cards.insert(law_index + 1, quote)
+    # pk via main 2026-12-19: the reel closes on a question that invites a comment and asks
+    # for nothing else. The invitation is added here so every reel ends the same way.
+    last = cards[-1]['beats'][0]
+    if 'कमेन्ट' not in str(last['text']):
+        last['text'] = str(last['text']).rstrip() + ' कमेन्ट गर्नुस।'
+    if steps:
+        # the card people save: what the article itself gives them to do
+        beats = [{'text': 'अब के गर्ने?', 'at': 0.1, 'tone': 'red'}]
+        beats += [{'text': step['text'], 'at': 1.0 + i} for i, step in enumerate(steps)]
+        cards.insert(law_index + 2, {'type': 'phrase', 'in': 0.0, 'out': 1.0,
+                                     'steps': steps, 'beats': beats})
     cards.append({'type': 'end', 'in': 0.0, 'out': 1.0})
     placeholder_times(cards)
     return {
@@ -312,13 +365,23 @@ def main(argv=None):
 
     story_dir = Path(args.story_dir)
     story_dir.mkdir(parents=True, exist_ok=True)
-    story = build_story(story_dir.name, article, lines, caption)
+    steps = article.get('steps')
+    if steps is None:
+        steps = ask_steps(article, key) if not approved else []
+    story = build_story(story_dir.name, article, lines, caption, steps=steps)
     path = story_dir / 'story.json'
     path.write_text(json.dumps(story, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     (story_dir / 'voice.ogg').write_bytes(b'')      # the voice step fills this
     print(script_mod.table(story_mod.load(path)))
 
+    # a step that cannot be traced back to the article is dropped, never shipped
     loaded = story_mod.load(path)
+    bad = [p for p in script_mod.problems(loaded) if p.code == 'steps']
+    if bad:
+        print('steps card left out: %s' % bad[0].message)
+        story = build_story(story_dir.name, article, lines, caption, steps=[])
+        path.write_text(json.dumps(story, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        loaded = story_mod.load(path)
     last_error = None
     for attempt in (1, 2, 3):
         try:

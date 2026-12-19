@@ -25,14 +25,18 @@ from . import story as story_mod
 
 READER = 'class 6, about 12 years old'
 
-SPOKEN_CARDS = (7, 8)          # the end card is not counted
-SPEECH_SECONDS = (24.0, 36.0)  # "about 30 seconds", with room either side
+# main 2026-12-19: the steps card ("अब के गर्ने?") and the comment close are two more cards,
+# so a reel now carries seven to ten spoken cards and runs a little longer.
+SPOKEN_CARDS = (7, 10)         # the end card is not counted
+SPEECH_SECONDS = (24.0, 44.0)
 
 TERMINATORS = ('।', '॥', '?', '!')
 TRAILING = '"\'”’»«'
 QUOTE_TYPES = ('law',)
 ALL_CODES = ('quote', 'lead', 'opening', 'close', 'split', 'banned', 'explain', 'written',
-             'count', 'duration')
+             'steps', 'count', 'duration')
+COMMENT_ASK = ('कमेन्ट', 'कमेन्ट')
+NEVER_ASK = ('लाइक', 'सेयर', 'फलो', 'like', 'share', 'follow', 'सब्सक्राइब')
 # main 2026-12-18: the card after the quote turns the article's hardest word into
 # something a child can picture, in the shape "X भनेको ...".
 DEFINITION_MARKERS = ('भनेको', 'मतलब')
@@ -341,16 +345,23 @@ def problems(story):
     # the close is two lines: the right put back into the viewer's life, then a question.
     if len(talk) >= 2:
         last, before = card_text(talk[-1]), card_text(talk[-2])
-        if any(bad in last for bad in ('कमेन्ट', 'comment', 'सहमत भए')):
+        if any(bad in last.lower() for bad in NEVER_ASK):
             found.append(Problem(
                 'close', cards.index(talk[-1]),
-                'card %d asks for comments ("%s"). The close asks a question worth answering, '
-                'not for engagement.' % (cards.index(talk[-1]) + 1, last)))
-        if not last.strip().endswith('?'):
+                'card %d asks for a like, a share or a follow ("%s"). The close asks one '
+                'question and invites a comment, and asks for nothing else.'
+                % (cards.index(talk[-1]) + 1, last)))
+        if not any(ask in last for ask in COMMENT_ASK):
             found.append(Problem(
                 'close', cards.index(talk[-1]),
-                'card %d is the last line and it does not ask a question ("%s"). The close is two '
-                'lines: the right back in the viewer\'s life, then a question worth answering.'
+                'card %d does not invite a comment ("%s"). Every reel closes with a question '
+                'and an invitation to comment: "कुन धारा अर्को? कमेन्ट गर्नुस।"'
+                % (cards.index(talk[-1]) + 1, last)))
+        if '?' not in last:
+            found.append(Problem(
+                'close', cards.index(talk[-1]),
+                'card %d is the last line and it does not ask a question ("%s"). The close asks '
+                'the viewer something and then invites a comment.'
                 % (cards.index(talk[-1]) + 1, last)))
         if not (before.strip().endswith('।') or before.strip().endswith('!')):
             found.append(Problem(
@@ -406,6 +417,28 @@ def problems(story):
                     'word a 12 year old would not say has to be explained in the shape '
                     '"X भनेको ..." on that one card (two explanations fit on the same card).'
                     % (', '.join(missing), 'it means' if len(missing) == 1 else 'they mean')))
+
+    # "अब के गर्ने?": every step rests on words the article itself uses. A step that cannot be
+    # traced back to the text is general advice, and general advice is not the article's.
+    quote = next((bare(card_text(c)) for c in cards if c.get('type') in QUOTE_TYPES), '')
+    steps = [c for c in cards if c.get('steps')]
+    if len(steps) > 1:
+        found.append(Problem('steps', cards.index(steps[1]),
+                             'there is more than one steps card; the reel has one at most.'))
+    for card in steps:
+        if len(card.get('steps') or []) > 3:
+            found.append(Problem('steps', cards.index(card),
+                                 'the steps card has %d steps; it carries at most three.'
+                                 % len(card['steps'])))
+        for step in card.get('steps') or []:
+            text = str(step.get('text') or '')
+            source = bare(str(step.get('from') or ''))
+            if not source or source not in quote:
+                found.append(Problem(
+                    'steps', cards.index(card),
+                    'the step "%s" is not traceable to the article: it rests on "%s", and those '
+                    'words are not in the quoted text. A step may only state what the article '
+                    'gives, in the article\'s own words.' % (text, source or 'nothing')))
 
     # written Nepali: a stop, not a swap. The card has to be written again in words a person
     # says out loud, and this check says so instead of quietly rewriting law-flavoured prose.
