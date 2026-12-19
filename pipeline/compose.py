@@ -35,7 +35,11 @@ CAP = COL
 # Three sizes for the lines of a card, and no more: a story line, the law, and the red
 # key line. The law is the point of the reel, so it is larger than a story line, and the
 # red line that carries the promise is the largest thing on screen.
-STORY, LAW, RED_SIZE = 110, 135, 200
+# main 2026-12-19: the quote is the centrepiece, so it is never smaller than a body line.
+# The law is set at its own size and shrinks only to STORY, never below it; a clause that
+# cannot be set at STORY inside LAW_MAX_LINES is too long for a card and stops the build.
+STORY, LAW, RED_SIZE = 110, 120, 200
+LAW_MAX_LINES = 5
 MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
 # The drawn object: the approved pen's size, and the slot it draws in. The type on a
@@ -67,27 +71,32 @@ def wrap(text, size, weight='xb', width=COL - 10):
     return C.wrap(text, size, weight, width)
 
 
-def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10):
+def fit_block(text, tier, max_lines=2, weight='xb', width=COL - 10, min_size=None):
     """The largest size at or under the tier that fits the column in max_lines and
     leaves the right margin. A line that would run to the column's edge steps the
-    size down instead of breaking, so a phrase stays one phrase."""
+    size down instead of breaking, so a phrase stays one phrase.
+
+    min_size is the floor the size may not go under: the quote is never set smaller than a
+    body line, so a clause that will not fit at min_size stops the build instead of shrinking
+    quietly."""
+    floor = max(FLOOR, int(min_size or FLOOR))
     size = int(tier)
-    while size > FLOOR - 2:
+    while size > floor - 2:
         lines = wrap(text, size, weight, width)
         if len(lines) <= max_lines:
             widest = max(C.fnt(size, weight).getlength(l) for l in lines)
             if widest <= CAP:
                 return size, lines
         size -= 2
-    lines = wrap(text, FLOOR, weight, width)
-    widest = max(C.fnt(FLOOR, weight).getlength(l) for l in lines)
+    lines = wrap(text, floor, weight, width)
+    widest = max(C.fnt(floor, weight).getlength(l) for l in lines)
     if widest > CAP or len(lines) > max_lines:
         raise StoryError('"%s" cannot be set inside the %d px column with a %d px right '
-                         'margin: at %d px it still needs %d px over %d line%s. Shorten it '
-                         'or split it into two beats.'
-                         % (text, COL, MARGIN, FLOOR, int(round(widest)),
+                         'margin: at %d px it still needs %d px over %d line%s. Shorten it, '
+                         'pick a shorter sub-clause, or split it into two beats.'
+                         % (text, COL, MARGIN, floor, int(round(widest)),
                             len(lines), '' if len(lines) == 1 else 's'))
-    return FLOOR, lines
+    return floor, lines
 
 
 def layout(text, size, weight, colour, max_lines=2, lead_ratio=1.16):
@@ -187,6 +196,7 @@ class Composer:
         self.fps = timeline.fps
         self.layers = []
         self.drawn_log = []
+        self.sizes = []          # (card in-time, font size, 'law' or 'body'), for the check
         self.article = story.get('article') or {}
         self.duration = timeline.duration
         self.bg = None
@@ -206,14 +216,14 @@ class Composer:
         self.layers.append(Layer(img, x, y, tin, tout, mode=mode, **kw))
 
     def block(self, text, tier, y=None, weight='xb', colour=C.PAPER, max_lines=2,
-              max_size=None):
-        """A phrase laid out as one block: at most two lines, centred in the band."""
-        size, _ = fit_block(text, max_size or tier, max_lines, weight)
+              max_size=None, top_floor=None, min_size=None, centre_at=None):
+        """A phrase laid out as one block: at most max_lines, centred in the band."""
+        size, _ = fit_block(text, max_size or tier, max_lines, weight, min_size=min_size)
         img, lines, box, lead = layout(text, size, weight, colour, max_lines)
         h = img.height
-        top = int(self.band * 0.46 - h / 2) if y is None else int(y)
-        top = min(top, self.band - h - 40)
-        floor_y = KICKER_Y + 70
+        # main 2026-12-19: a phrase card has no kicker, so its block may start at the channel
+        # mark and use the whole panel; a card with a kicker leaves room for it.
+        floor_y = int(top_floor) if top_floor is not None else KICKER_Y + 70
         if h > self.band - floor_y - 40:
             # too tall to sit under the kicker: start below the channel mark instead, so
             # the mark stays on every card (pk, 2026-12-17). Only if it cannot fit even
@@ -221,16 +231,21 @@ class Composer:
             floor_y = MARK_CLEAR
         if h > self.band - floor_y - 40:
             floor_y = 12
-        top = max(floor_y, top)
+        # main 2026-12-19: the block is centred in the space it actually has, so the panel
+        # does not read as small type at the top of a big dark box.
+        top = int(y) if y is not None else int(self.band * 0.46 - h / 2)
+        top = max(floor_y, min(top, self.band - h - 40))
         return img, top, size, lines, box, lead
 
-    def block_top(self, text, tier, max_lines=2, weight='xb'):
-        """Where the block for a line would sit, without drawing it: the kicker hangs off this."""
-        size, _ = fit_block(text, tier, max_lines, weight)
-        img, lines, box, lead = layout(text, size, weight, C.PAPER, max_lines)
-        h = img.height
-        top = int(self.band * 0.46 - h / 2)
-        return max(KICKER_Y + 70, min(top, self.band - h - 40))
+    def block_top(self, text, tier, max_lines=2, weight='xb', min_size=None):
+        """Where the block for a line would sit, without drawing it: the kicker hangs off this.
+
+        It runs the same placement as block(), so a kicker can never land on the type.
+        """
+        _img, top, _size, _lines, _box, _lead = self.block(text, tier, colour=C.PAPER,
+                                                          max_lines=max_lines,
+                                                          min_size=min_size)
+        return top
 
     def kicker(self, text, tin, tout, size=38, colour=C.DIM, above=None):
         # main 2026-12-18: the kicker is not pinned to y=250. It sits 48 px above the block it
@@ -297,7 +312,7 @@ class Composer:
 
     def beat_words(self, beat, start, end, card_in, tier, colour=C.PAPER, weight='xb',
                    max_lines=2, fallback_move='rise_settle', next_start=None,
-                   card_out=None):
+                   card_out=None, min_size=None, top_floor=None, centre_at=None):
         """A spoken beat: one block, one masked rise, then still.
 
         The block stays on screen until the next one is four frames into its own rise:
@@ -306,7 +321,10 @@ class Composer:
         dark ground, 50% is the floor)."""
         img, top, size, lines, box, lead = self.block(beat['text'], beat.get('size') or tier,
                                                      y=beat.get('y'), colour=colour,
-                                                     weight=weight, max_lines=max_lines)
+                                                     weight=weight, max_lines=max_lines,
+                                                     min_size=min_size, top_floor=top_floor,
+                                                     centre_at=centre_at)
+        self.sizes.append((card_in, size, 'law' if tier in (LAW, RED_SIZE) else 'body'))
         # the line stays on screen through the pause after its own words: it dims to 50%
         # and holds, then lifts and fades out over the four frames before the next line
         # starts, so it is gone on the frame the next line lands and two lines of type are
@@ -375,14 +393,16 @@ class Composer:
         self.ghost_numeral(card['in'], card['out'])
         if not self._band_is_full(card.get('beats') or []):
             first = (card.get('beats') or [{}])[0]
-            above = self.block_top(first.get('text', ''), LAW) if first.get('text') else None
+            above = self.block_top(first.get('text', ''), LAW, LAW_MAX_LINES,
+                                   min_size=STORY) if first.get('text') else None
             self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
         beats = self.beats(card)
         for i, (beat, start, end) in enumerate(beats):
             red = beat.get('tone') == 'red'
             colour = C.RED if red else C.PAPER
             self.beat_words(beat, start, end, card['in'], RED_SIZE if red else LAW,
-                            colour=colour, max_lines=3 if red else 2,
+                            colour=colour, max_lines=3 if red else LAW_MAX_LINES,
+                            min_size=None if red else STORY,
                             fallback_move=beat.get('move')
                             or ('clip_reveal' if i == 0 else 'rise_settle'),
                             next_start=(beats[i + 1][1] if i + 1 < len(beats)

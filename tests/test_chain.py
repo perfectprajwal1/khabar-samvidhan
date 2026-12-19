@@ -79,6 +79,9 @@ def test_the_watchdog_is_quiet_after_a_recent_success(monkeypatch):
 
 
 def test_the_watchdog_starts_an_idle_chain(monkeypatch):
+    # the real ledger now has posts scheduled ahead, which would make the chain hold; this
+    # test is about the watchdog's own rule, so the ledger is empty here
+    monkeypatch.setattr(chain, 'ledger', lambda: {'posts': []})
     now = datetime.datetime.now(datetime.timezone.utc)
     monkeypatch.setenv('LAST_RUN_STATUS', 'failure')
     monkeypatch.setenv('LAST_RUN_AT', (now - datetime.timedelta(hours=3)).isoformat())

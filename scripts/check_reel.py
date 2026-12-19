@@ -19,7 +19,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pipeline import script as script_mod, story as story_mod  # noqa: E402
+from pipeline import compose, script as script_mod, story as story_mod, timing  # noqa: E402
 
 DURATION_BAND = (20.0, 45.0)      # a reel, not a short and not a long one
 LOUDNESS_TARGET = -14.0           # LUFS, the same master the card layer is built to
@@ -82,6 +82,19 @@ def main(argv=None):
                        'no measurable loudness' if lufs is None else
                        '%.1f LUFS (takes %.1f +/- %.1f)' % (lufs, LOUDNESS_TARGET,
                                                             LOUDNESS_TOLERANCE)))
+
+    # main 2026-12-19: the quote is the centrepiece, so it is never set smaller than a body
+    # line. The sizes come from the same layout the reel was drawn with.
+    try:
+        comp, _layers = compose.build(story, timing.Timeline(story, False))
+        law_sizes = [size for _t, size, kind in comp.sizes if kind == 'law']
+        body_sizes = [size for _t, size, kind in comp.sizes if kind == 'body']
+        biggest_body = max(body_sizes) if body_sizes else 0
+        smallest_law = min(law_sizes) if law_sizes else 0
+        checks.append(('quote size', bool(law_sizes) and smallest_law >= biggest_body,
+                       'quote %d px, body up to %d px' % (smallest_law, biggest_body)))
+    except Exception as exc:                 # noqa: BLE001 - a layout failure is a failed check
+        checks.append(('quote size', False, str(exc)[:160]))
 
     caption = str(story.get('caption') or '').strip()
     checks.append(('caption', bool(caption), '%d characters' % len(caption)))
