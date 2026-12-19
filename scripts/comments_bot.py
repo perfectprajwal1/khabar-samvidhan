@@ -43,7 +43,8 @@ REPLY_TEXT = ('धन्यवाद! यो भिडियोमा नेप�
               'https://perfectprajwal1.github.io/khabar-samvidhan/')
 
 GRAPH = 'https://graph.facebook.com'
-VERSION = 'v23.0'          # bump here when Meta retires it; the app's permissions do not change
+VERSION = 'v23.0'
+PAGE_ID = '1404139492777541'   # the Khabar Minute Page; FB_PAGE_ID overrides it          # bump here when Meta retires it; the app's permissions do not change
 TIMEOUT = 30
 RECENT_MEDIA = 25          # how many of the newest posts per platform a run looks at
 COMMENT_PAGE = 50          # comments read per post
@@ -173,12 +174,30 @@ def reply(comment_id, token, platform, text):
 
 
 def channel_identity(token, platform):
-    """Who this token is, so the bot never answers itself."""
+    """Who this token speaks for, and the token the rest of the run should use.
+
+    main 2026-12-19: username is deprecated on /me (error 12), so the account is read by id
+    alone. And the token in FB_PAGE_TOKEN may be a person's token rather than the Page's: /me
+    then answers with the person, and the Page and its own token come from /me/accounts. A
+    reply has to be made as the Page, so the Page's token is the one used afterwards.
+    """
     if platform == 'instagram':
-        me = api('GET', 'me', {'fields': 'id,username'}, token)
-        return {'id': str(me.get('id')), 'name': str(me.get('username') or '')}
-    me = api('GET', 'me', {'fields': 'id,name'}, token)
-    return {'id': str(me.get('id')), 'name': str(me.get('name') or '')}
+        me = api('GET', 'me', {'fields': 'id'}, token)
+        return {'id': str(me.get('id')), 'name': '', 'token': token}
+    me = api('GET', 'me', {'fields': 'id,name,category'}, token)
+    if me.get('category'):
+        return {'id': str(me.get('id')), 'name': str(me.get('name') or ''), 'token': token}
+    page_id = os.environ.get('FB_PAGE_ID', '').strip() or PAGE_ID
+    acc = api('GET', 'me/accounts', {'fields': 'id,name,access_token', 'limit': 100}, token)
+    pages = [p for p in (acc.get('data') or []) if p.get('access_token')]
+    pick = next((p for p in pages if str(p.get('id')) == page_id), None)
+    if pick is None and len(pages) == 1:
+        pick = pages[0]
+    if pick is None:
+        raise ApiError(None, 'token is a person, and no Page token was returned for it '
+                             '(%d page(s) with a token; wanted %s)' % (len(pages), page_id))
+    return {'id': str(pick.get('id')), 'name': str(pick.get('name') or ''),
+            'token': pick['access_token']}
 
 
 def recent_items(token, platform, self_id):
@@ -221,6 +240,7 @@ def run_platform(platform, token, state, accepted, dry):
         return 0, 0, 'account read failed'
 
     log('%s: account %s (%s)' % (platform, me['id'], me['name']))
+    token = me['token']      # a Page token when FB_PAGE_TOKEN is a person's token
     try:
         items = recent_items(token, platform, me['id'])
     except ApiError as e:
