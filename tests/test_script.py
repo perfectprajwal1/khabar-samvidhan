@@ -338,10 +338,11 @@ def test_the_take_loses_its_tail_of_silence(tmp_path):
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
 
+    # a real take: speech, then a short tail of silence (not mostly silence)
     src = tmp_path / 'take.ogg'
     subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'lavfi', '-i',
-                    'sine=frequency=300:duration=1.0', '-f', 'lavfi', '-i',
-                    'anullsrc=r=24000:cl=mono:d=6.0', '-filter_complex',
+                    'sine=frequency=300:duration=6.0', '-f', 'lavfi', '-i',
+                    'anullsrc=r=24000:cl=mono:d=0.9', '-filter_complex',
                     '[0:a][1:a]concat=n=2:v=0:a=1[a]', '-map', '[a]', '-c:a', 'libvorbis',
                     str(src)], check=True)
     before = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
@@ -351,8 +352,8 @@ def test_the_take_loses_its_tail_of_silence(tmp_path):
     after = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
                                   'format=duration', '-of', 'csv=p=0', str(src)],
                                  capture_output=True, text=True).stdout)
-    assert before - after > 4.0, (before, after)
-    assert after > 0.9, after
+    assert before - after > 0.4, (before, after)
+    assert after > 5.9, after
 
 
 def test_word_times_beside_the_take_are_used_in_order(tmp_path):
@@ -433,3 +434,54 @@ def test_a_script_that_is_too_long_loses_its_longest_body_card():
     assert kinds[-1] == 'end'
     assert 'उत्पत्ति भनेको जन्मिएको ठाउँ हो।' in [b['text'] for c in story['cards']
                                                 for b in c.get('beats') or []]
+
+
+def test_a_picked_article_is_claimed_and_the_next_pick_gets_it_too(tmp_path, monkeypatch):
+    """A run that dies must not hand the same article to the next run, and it must not burn the
+    article either: the claim goes stale after a few hours."""
+    import importlib.util
+    import json as _json
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'pick', str(Path(__file__).resolve().parent.parent / 'scripts' / 'pick_article.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    queue = tmp_path / 'articles.json'
+    queue.write_text(_json.dumps({'used': [], 'articles': [
+        {'number': '२४', 'heading': 'h', 'clause': 'धारा २४(१)', 'quote': 'q'},
+        {'number': '२५', 'heading': 'h2', 'clause': 'धारा २५(१)', 'quote': 'q2'},
+    ]}, ensure_ascii=False), encoding='utf-8')
+    monkeypatch.setattr(mod, 'QUEUE', queue)
+
+    assert mod.main(['--claim-run', 'r1']) == 0
+    first = _json.loads(queue.read_text(encoding='utf-8'))
+    assert first['claims']['२४']['run'] == 'r1'
+    assert first['used'] == [], 'a pick must not mark used'
+
+    # a second pick inside the claim window must not take the claimed one again
+    assert mod.main(['--claim-run', 'r2']) == 0
+    second = _json.loads(queue.read_text(encoding='utf-8'))
+    assert '२५' in second['claims']
+
+    # marking used clears the claim
+    assert mod.main(['--mark', '२४']) == 0
+    third = _json.loads(queue.read_text(encoding='utf-8'))
+    assert '२४' in third['used'] and '२४' not in (third.get('claims') or {})
+
+
+def test_a_truncated_queue_raises_instead_of_looking_empty(tmp_path, monkeypatch):
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'pick', str(Path(__file__).resolve().parent.parent / 'scripts' / 'pick_article.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    queue = tmp_path / 'articles.json'
+    queue.write_text('{"used": [], "articles": [{"number": "२४",', encoding='utf-8')
+    monkeypatch.setattr(mod, 'QUEUE', queue)
+    try:
+        mod.main(['--list'])
+    except ValueError:
+        return
+    raise AssertionError('a truncated queue must raise, not print an empty list')

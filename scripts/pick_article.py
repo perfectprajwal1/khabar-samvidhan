@@ -13,7 +13,9 @@ Exit 1, with one line, when there is nothing left to pick. That is a stop, not a
 it means the queue needs another article transcribed.
 """
 import argparse
+import datetime
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -25,22 +27,73 @@ def load():
     return json.loads(QUEUE.read_text(encoding='utf-8'))
 
 
+CLAIM_HOURS = 6          # a claim older than this is stale and the article may be picked again
+
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def claims(queue):
+    """The live claims: {number: {'run': ..., 'at': iso}}. A stale claim is not a claim.
+
+    main 2026-12-19: an article is claimed when it is picked, so a run that dies halfway does
+    not hand the same article to the next run, and the claim goes stale after CLAIM_HOURS so a
+    dead run cannot hold it forever.
+    """
+    live = {}
+    for number, claim in (queue.get('claims') or {}).items():
+        try:
+            at = datetime.datetime.fromisoformat(str(claim.get('at')))
+        except (TypeError, ValueError):
+            continue
+        if at.tzinfo is None:
+            at = at.replace(tzinfo=datetime.timezone.utc)
+        if (now() - at).total_seconds() < CLAIM_HOURS * 3600:
+            live[number] = claim
+    return live
+
+
 def ready(queue):
     used = set(queue.get('used') or [])
-    return [a for a in queue['articles'] if a['number'] not in used and a.get('quote')]
+    held = set(claims(queue))
+    return [a for a in queue['articles']
+            if a['number'] not in used and a['number'] not in held and a.get('quote')]
 
 
 def save(queue):
-    QUEUE.write_text(json.dumps(queue, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    """Write the queue atomically: a run that dies mid-write must not leave half a file."""
+    tmp = QUEUE.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(queue, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    os.replace(tmp, QUEUE)
 
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Pick the next article off the queue.')
-    ap.add_argument('--peek', action='store_true', help='show it without marking it used')
+    ap.add_argument('--peek', action='store_true', help='show it without claiming it')
     ap.add_argument('--list', action='store_true', help='list what is left')
+    ap.add_argument('--claim-run', default='', help='the run id this pick belongs to')
+    ap.add_argument('--mark', default='', help='mark this article used (after the reel is kept)')
+    ap.add_argument('--release', default='', help='drop this article\'s claim (the run failed)')
     args = ap.parse_args(argv)
 
     queue = load()
+
+    if args.mark:
+        number = args.mark
+        queue.setdefault('used', [])
+        if number not in queue['used']:
+            queue['used'].append(number)
+        (queue.get('claims') or {}).pop(number, None)
+        save(queue)
+        print('marked used: %s' % number)
+        return 0
+    if args.release:
+        (queue.get('claims') or {}).pop(args.release, None)
+        save(queue)
+        print('released: %s' % args.release)
+        return 0
+
     left = ready(queue)
     if args.list:
         for a in left:
@@ -54,7 +107,8 @@ def main(argv=None):
 
     pick = left[0]
     if not args.peek:
-        queue.setdefault('used', []).append(pick['number'])
+        queue.setdefault('claims', {})[pick['number']] = {
+            'run': args.claim_run or 'local', 'at': now().isoformat(timespec='seconds')}
         save(queue)
     print(json.dumps(pick, ensure_ascii=False, indent=2))
     return 0

@@ -54,7 +54,7 @@ jobs:
       - name: 1. Pick the article
         id: pick
         run: |
-          python3 scripts/pick_article.py --peek > art.json
+          python3 scripts/pick_article.py --claim-run "${{ github.run_id }}" > art.json
           python3 - <<'PY' >> "$GITHUB_OUTPUT"
           import json
           a = json.load(open('art.json'))
@@ -105,7 +105,7 @@ jobs:
 
       - name: 8. Mark the article used, and keep the story
         run: |
-          python3 scripts/pick_article.py > /dev/null
+          python3 scripts/pick_article.py --mark "${{ steps.pick.outputs.number }}"
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
           git add articles.json "stories/${{ steps.pick.outputs.slug }}"

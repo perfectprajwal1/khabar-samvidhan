@@ -109,18 +109,29 @@ def post_input(service, channel_id, caption, url, title=''):
     return inp
 
 
-def record(number, posted):
-    """Merge into the article's row, so a partial post that is finished later stays one row."""
+def record(number, posted=(), unknown=()):
+    """Write the ledger straight after each service, so a crash cannot re-post.
+
+    main 2026-12-19 (GLM audit): the row used to be written once after the whole loop. A
+    transport error on Facebook and a crash before the write left TikTok posted and unrecorded,
+    and the next run posted it again. One write per service, and an unknown outcome is recorded
+    as unknown: it is never retried automatically, because a retry could double-post.
+    """
     data = ledger()
     rows = data.setdefault('posts', [])
     for row in rows:
         if row.get('article') == number:
-            row['posted'] = sorted(set(row.get('posted') or []) | set(posted))
             break
     else:
-        rows.append({'article': number, 'posted': sorted(set(posted))})
+        row = {'article': number, 'posted': [], 'unknown': []}
+        rows.append(row)
+    row['posted'] = sorted(set(row.get('posted') or []) | set(posted))
+    row['unknown'] = sorted(set(row.get('unknown') or []) | set(unknown))
+    row['unknown'] = [u for u in row['unknown'] if u not in row['posted']]
     LEDGER.parent.mkdir(parents=True, exist_ok=True)
-    LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    tmp = LEDGER.with_suffix('.json.tmp')
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    os.replace(tmp, LEDGER)
 
 
 def main(argv=None):
@@ -204,19 +215,20 @@ def main(argv=None):
                 except Exception as exc:        # noqa: BLE001 - the read-back is a nicety
                     print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
                 posted.append((service, name, post['id'], status))
+                record(number, [service])          # straight away, before the next service
                 print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
             else:
                 why = str(result.get('message') or answer.get('errors') or 'no post in the answer')
                 failed.append((service, why[:200]))
                 print('PUBLISH FAILED on %s: %s' % (service, why[:200]))
         except Exception as exc:            # noqa: BLE001 - a transport error is an unknown outcome
+            record(number, unknown=[service])
             failed.append((service, 'transport error, outcome unknown: %s' % str(exc)[:160]))
             print('PUBLISH UNKNOWN on %s: transport error, outcome unknown: %s'
                   % (service, str(exc)[:160]))
     if not posted:
         print('PUBLISH FAILED: nothing was posted.')
         return 1
-    record(number, [s for s, _n, _i, _st in posted])
     print('posted article %s to %s' % (number, ', '.join(s for s, _n, _i, _st in posted)))
     for service, why in failed:
         print('not posted to %s: %s' % (service, why))

@@ -56,6 +56,7 @@ SNAP = 0.06               # a word boundary may move this far to land on a dip
 MIN_ISLAND = 0.12         # an island shorter than this is a breath, not speech
 SKIP_COST = 0.08          # what it costs to leave an island with no words
 VALLEY_SNAP = 0.12         # a card edge this close to a silence edge is put on it
+HEARD_MIN_PROB = 0.35      # a heard word below this confidence is not used for a boundary
 SPLIT_PAUSE = 0.30         # a card break needs this much silence, KM's rule
 MIN_CARD = 1.2             # no card on screen for less than this
 PACING_HOLE = 1.6          # a hole this long inside a read is a pacing flag, not a cut
@@ -388,8 +389,13 @@ def heard_words(story):
     except (OSError, ValueError):
         return None
     heard = [h for h in heard if str(h.get('w') or '').strip()]
-    if not heard:
+    # main 2026-12-19 (GLM audit): a low-confidence transcript produces plausible times that pass
+    # the rate checks and drift silently. Words the transcriber was not sure of are dropped; if
+    # too few words are left, the file is not used at all and the aligner keeps its own path.
+    kept = [h for h in heard if float(h.get('p', 1.0)) >= HEARD_MIN_PROB]
+    if len(kept) < max(3, int(0.75 * len(heard))):
         return None
+    heard = kept
     want = []
     for ci, card in enumerate(story['cards']):
         for ui, unit in enumerate(spoken_units(card)):
@@ -610,6 +616,11 @@ def _rate_times(story, words, s, T, isl):
     return starts, ends, island_of
 
 
+def script_text(card):
+    """The words on a card, however the card keeps them."""
+    return ' '.join(str(u.get('text', '')).strip() for u in spoken_units(card)).strip()
+
+
 def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, source=None):
     """Card windows and line times from the per-word times, whichever method made them."""
     cards = [dict(c) for c in story['cards']]
@@ -648,6 +659,17 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
             card['speech_end'] = round(card['units'][-1]['end'], 3)
         else:
             card['speech_start'] = card['speech_end'] = None
+    # main 2026-12-19 (GLM audit): a card with text that got no words at all used to pass with a
+    # printed note, and the card then played against the voice with nothing measured. That is a
+    # build stop: the reel would look in sync and not be.
+    unaligned = [i + 1 for i, c in enumerate(cards)
+                 if c.get('type') != 'end' and script_text(c) and not c['units']]
+    if unaligned:
+        raise story_mod.StoryError(
+            'card%s %s could not be aligned to the voice: no word of %s was placed in the take. '
+            'The reel would play that line against nothing, so it does not build.'
+            % ('' if len(unaligned) == 1 else 's', ', '.join(str(i) for i in unaligned),
+               'it' if len(unaligned) == 1 else 'them'))
     prev_end = 0.0
     for ci, card in enumerate(cards):
         if card['speech_start'] is None:

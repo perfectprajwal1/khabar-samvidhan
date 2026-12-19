@@ -48,7 +48,7 @@ def synth(text, key, model):
         return json.loads(r.read())
 
 
-def trim_tail(path, keep=0.25):
+def trim_tail(path, keep=0.30):
     """Cut the silence the take ends on, keeping a short pad.
 
     The aligner puts the last card on the voice, so a take with eight seconds of tail makes that
@@ -60,12 +60,26 @@ def trim_tail(path, keep=0.25):
     try:
         subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-i', str(path), '-af',
                         'areverse,silenceremove=start_periods=1:start_silence=%.2f:'
-                        'start_threshold=-45dB,areverse' % keep,
+                        'start_threshold=-40dB,areverse' % keep,
                         '-c:a', 'libvorbis', '-q:a', '4', str(out)], check=True)
     except subprocess.CalledProcessError:
         print('voice: the tail could not be trimmed; keeping the take as it came')
         return False
     if out.is_file() and out.stat().st_size > 0:
+        # main 2026-12-19 (GLM audit): -45 dB on a breathy last word can take the syllable with
+        # it. If the trim removed more than a sixth of the take, that is not a tail, and it stops.
+        before = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                       'format=duration', '-of', 'csv=p=0', str(path)],
+                                      capture_output=True, text=True).stdout or 0)
+        after = float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries',
+                                      'format=duration', '-of', 'csv=p=0', str(out)],
+                                     capture_output=True, text=True).stdout or 0)
+        if before > 0 and after < before * 0.85:
+            print('VOICE STOPPED: trimming the tail took %.1f s of a %.1f s take, which is more '
+                  'than the tail. The take is kept as it came and the run stops rather than '
+                  'build on a clipped word.' % (before - after, before))
+            out.unlink(missing_ok=True)
+            raise SystemExit(1)
         os.replace(out, path)
         return True
     return False

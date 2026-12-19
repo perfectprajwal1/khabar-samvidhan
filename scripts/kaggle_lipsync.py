@@ -236,7 +236,9 @@ def main():
         if time.time() - t0 > max_wait * 60:
             note(f'Stopped waiting after {max_wait} min, Kaggle status is still {st}. The session `{SLUG}` is NOT cancelled and is not lost: https://www.kaggle.com/code/{SLUG} . '
                  'Run the collect workflow later to download the result. Do not start a second job.')
-            return
+            # main 2026-12-19 (GLM audit): this used to return None, which is exit 0, and a step
+            # gating on success() then walked into the composite with no lipsync.mp4.
+            sys.exit(5)
     finish(outdir, marker)
 
 

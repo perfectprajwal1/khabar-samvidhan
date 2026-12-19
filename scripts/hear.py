@@ -37,8 +37,12 @@ def transcribe(voice):
         for word in seg.words or []:
             text = str(word.word or '').strip()
             if text:
-                out.append({'w': text, 'start': round(float(word.start), 3),
-                            'end': round(float(word.end), 3)})
+                item = {'w': text, 'start': round(float(word.start), 3),
+                        'end': round(float(word.end), 3)}
+                prob = getattr(word, 'probability', None)
+                if prob is not None:
+                    item['p'] = round(float(prob), 3)
+                out.append(item)
     return out
 
 
