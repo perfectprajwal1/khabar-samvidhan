@@ -326,7 +326,7 @@ def build_story(story_id, article, lines, caption, steps=None):
         'voice': 'voice.ogg',
         'voice_stale': 'no voice yet: scripts/voice.py has not run for this story',
         'fps': 30,
-        'band': 960,
+        'band': 700,
         'article': {'number': article['clause'].split('(')[0].strip(),
                     'ghost': article['number'],
                     'heading': article['heading'],

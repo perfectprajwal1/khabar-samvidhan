@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 COVERED = ROOT / 'assets' / 'covered.json'
 OUT = ROOT / 'site' / 'index.html'
 CHANNEL = 'संविधान, सजिलो भाषामा'
+SERIES = 'खबर मिनेटको एउटा श्रृंखला'   # main 2026-12-19: this runs inside Khabar Minute
 
 PAGE = """<!doctype html>
 <html lang="ne">
@@ -56,10 +57,10 @@ PAGE = """<!doctype html>
 <main>
 <header>
   <h1>{title}</h1>
-  <p class="sub">{count} धारा · नयाँ माथि · हरेक दिन दुई</p>
+  <p class="sub">{series} · {count} धारा · नयाँ माथि · हरेक दिन दुई</p>
 </header>
 {entries}
-<footer>स्रोत: नेपालको संविधान, भाग ३ (मौलिक हक), नेपाल कानून आयोग।</footer>
+<footer>खबर मिनेटको श्रृंखला · स्रोत: नेपालको संविधान, भाग ३ (मौलिक हक), नेपाल कानून आयोग।</footer>
 </main>
 </body>
 </html>
@@ -109,8 +110,9 @@ def render(data):
             meaning=html.escape(str(e.get('meaning') or ''), quote=False),
             steps=steps, reel=reel))
     body = '\n'.join(entries) or '<p class="sub">अझै कुनै धारा छैन।</p>'
-    return PAGE.format(title=html.escape(CHANNEL, quote=False), count=len(entries),
-                       entries=body)
+    return PAGE.format(title=html.escape(CHANNEL, quote=False),
+                       series=html.escape(SERIES, quote=False),
+                       count=len(entries), entries=body)
 
 
 def main(argv=None):

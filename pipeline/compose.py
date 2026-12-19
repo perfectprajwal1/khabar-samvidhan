@@ -38,7 +38,7 @@ CAP = COL
 # main 2026-12-19: the quote is the centrepiece, so it is never smaller than a body line.
 # The law is set at its own size and shrinks only to STORY, never below it; a clause that
 # cannot be set at STORY inside LAW_MAX_LINES is too long for a card and stops the build.
-STORY, LAW, RED_SIZE = 110, 120, 200
+STORY, LAW, RED_SIZE = 95, 100, 200
 LAW_MAX_LINES = 5
 MARK_CLEAR = 170   # the channel mark is pinned at y=88 and is about 66 px tall
 HERO, NORMAL, SMALL, CITATION = STORY, STORY, 72, LAW
@@ -65,6 +65,7 @@ UNIT_SIZE = 84
 FLOOR = 44
 GHOST = 760
 FPS = 30
+QUOTE_TYPES = ('law',)      # the cards that carry the article itself
 
 
 def wrap(text, size, weight='xb', width=COL - 10):
@@ -238,14 +239,15 @@ class Composer:
         top = max(floor_y, min(top, self.band - h - 40))
         return img, top, size, lines, box, lead
 
-    def block_top(self, text, tier, max_lines=2, weight='xb', min_size=None):
+    def block_top(self, text, tier, max_lines=2, weight='xb', min_size=None, top_floor=None):
         """Where the block for a line would sit, without drawing it: the kicker hangs off this.
 
         It runs the same placement as block(), so a kicker can never land on the type.
         """
         _img, top, _size, _lines, _box, _lead = self.block(text, tier, colour=C.PAPER,
                                                           max_lines=max_lines,
-                                                          min_size=min_size)
+                                                          min_size=min_size,
+                                                          top_floor=top_floor)
         return top
 
     def kicker(self, text, tin, tout, size=38, colour=C.DIM, above=None):
@@ -400,9 +402,12 @@ class Composer:
         if not self._band_is_full(card.get('beats') or []):
             first = (card.get('beats') or [{}])[0]
             above = self.block_top(first.get('text', ''), LAW, LAW_MAX_LINES,
-                                   min_size=STORY) if first.get('text') else None
+                                   min_size=STORY, top_floor=20) if first.get('text') else None
             # no room between the mark and a tall quote: the source line carries the article
-            if above is not None and above >= MARK_CLEAR + 48:
+            # a card split into two beats puts its second beat where the kicker sits, and the
+            # source line names the article anyway
+            if (above is not None and above >= MARK_CLEAR + 48
+                    and len(card.get('beats') or []) == 1):
                 self.kicker(card.get('kicker'), card['in'], card['out'], above=above)
         beats = self.beats(card)
         for i, (beat, start, end) in enumerate(beats):
@@ -411,17 +416,23 @@ class Composer:
             self.beat_words(beat, start, end, card['in'], RED_SIZE if red else LAW,
                             colour=colour, max_lines=3 if red else LAW_MAX_LINES,
                             min_size=None if red else STORY,
+                            top_floor=None if red else 20,
                             fallback_move=beat.get('move')
                             or ('clip_reveal' if i == 0 else 'rise_settle'),
                             next_start=(beats[i + 1][1] if i + 1 < len(beats)
                                         else self._next_card_beat_start(card)),
                             card_out=card['out'])
         source = card.get('source') or self.article.get('citation')
-        if source:
-            src = C.text_img([(source, 30, 'b', C.FAINT, 0)], width=self.L.cx_w)
-            self.boxes.append(('source', X, self.band - 76, src.width, src.height,
+        # the source line only goes on when the type leaves room for it; the article is named
+        # in the caption and the ghost numeral either way
+        lowest = max([y + h for name, x, y, w, h, tin, tout in self.boxes
+                      if name == 'type' and min(tout, card['out']) > max(tin, card['in'])]
+                     or [0])
+        if source and lowest <= self.band - 70:
+            src = C.text_img([(source, 24, 'b', C.FAINT, 0)], width=self.L.cx_w)
+            self.boxes.append(('source', X, self.band - 58, src.width, src.height,
                                card['in'], card['out']))
-            layer = Layer(src, X, self.band - 76, card['in'], card['out'],
+            layer = Layer(src, X, self.band - 58, card['in'], card['out'],
                           mode='rise', frames=motion.RISE_FRAMES, curve='quint-out')
             self.layers.append(moves.apply(layer, 'source_fade'))
 
@@ -687,6 +698,20 @@ def overlaps(comp):
     return found
 
 
+def mark_windows(story, quiet):
+    """The stretches of the reel the badge is on screen: everything but the quote cards."""
+    end = max((c.get('out') or 0.0) for c in story['cards']) + 2.0
+    windows = []
+    at = 0.0
+    for tin, tout in sorted(quiet):
+        if tin > at:
+            windows.append((at, tin))
+        at = max(at, tout)
+    if at < end:
+        windows.append((at, end))
+    return windows
+
+
 def build(story, timeline):
     """The whole reel as (background, layers, composer)."""
     comp = Composer(story, timeline)
@@ -705,8 +730,13 @@ def build(story, timeline):
     # camera resamples. One layer for the whole reel, so it never blinks off in the gap
     # between two cards (pk, 2026-12-17).
     mark, mx, my = C.mark()
-    comp.boxes.append(('mark', mx, my, mark.width, mark.height, 0.0, 1e9))
-    comp.layers.append(Layer(mark, mx, my, 0.0, 1e9, mode='cut', bleed=True))
+    # main 2026-12-19: the badge stays off the quote card. On that card the source line under
+    # the quote names the article, so the badge would only repeat it, and the card needs the
+    # room for the type.
+    quiet = [(c['in'], c['out']) for c in story['cards'] if c.get('type') in QUOTE_TYPES]
+    for tin, tout in mark_windows(story, quiet):
+        comp.boxes.append(('mark', mx, my, mark.width, mark.height, tin, tout))
+        comp.layers.append(Layer(mark, mx, my, tin, tout, mode='cut', bleed=True))
     comp.bg = background(story, timeline)
     return comp, comp.layers
 
