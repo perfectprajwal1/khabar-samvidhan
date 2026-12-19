@@ -167,15 +167,7 @@ jobs:
           git push origin main || true
           echo "### Scheduled, not yet live" >> "$GITHUB_STEP_SUMMARY"
           for f in scheduled/*.json; do
-            python3 - "$f" >> "$GITHUB_STEP_SUMMARY" <<'PY'
-import json, sys
-d = json.load(open(sys.argv[1], encoding='utf-8'))
-print('- article %s, %s' % (d['article'], d['url']))
-print('- posts at %s Nepal time (%s)' % (d['due_npt'], d['due_utc']))
-for p in d['posts']:
-    print('  - %s %s id `%s`' % (p['service'], p['channel'], p['id']))
-print('- pull: `%s`' % d['pull'])
-PY
+            python3 -c 'import json,sys; d=json.load(open(sys.argv[1],encoding="utf-8")); print("- article %s, %s" % (d["article"], d["url"])); print("- posts at %s Nepal time (%s)" % (d["due_npt"], d["due_utc"])); [print("  - %s %s id %s" % (p["service"], p["channel"], p["id"])) for p in d["posts"]]; print("- pull: %s" % d["pull"])' "$f" >> "$GITHUB_STEP_SUMMARY"
           done
 
       - name: Publish is unarmed
