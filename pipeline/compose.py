@@ -220,12 +220,23 @@ class Composer:
     def block(self, text, tier, y=None, weight='xb', colour=C.PAPER, max_lines=2,
               max_size=None, top_floor=None, min_size=None, centre_at=None):
         """A phrase laid out as one block: at most max_lines, centred in the band."""
-        size, _ = fit_block(text, max_size or tier, max_lines, weight, min_size=min_size)
+        # main 2026-12-19: the size picker respects the band, not only the line count. A block
+        # is capped at the number of lines the smallest allowed size can set inside the panel,
+        # so a long clause steps down or stops instead of overflowing the band.
+        floor_y = int(top_floor) if top_floor is not None else KICKER_Y + 70
+        floor_size = int(min_size or FLOOR)
+        room = self.band - floor_y - 24
+        want_lines = int(max_lines)
+        max_lines = max(1, min(want_lines, int(room / (floor_size * 1.16))))
+        try:
+            size, _ = fit_block(text, max_size or tier, max_lines, weight, min_size=min_size)
+        except StoryError:
+            # the panel cannot hold it even at the smallest size: lay it out as asked and let
+            # the band guard below refuse it with the message that says why
+            max_lines = want_lines
+            size, _ = fit_block(text, max_size or tier, max_lines, weight, min_size=min_size)
         img, lines, box, lead = layout(text, size, weight, colour, max_lines)
         h = img.height
-        # main 2026-12-19: a phrase card has no kicker, so its block may start at the channel
-        # mark and use the whole panel; a card with a kicker leaves room for it.
-        floor_y = int(top_floor) if top_floor is not None else KICKER_Y + 70
         if h > self.band - floor_y - 40:
             # too tall to sit under the kicker: start below the channel mark instead, so
             # the mark stays on every card (pk, 2026-12-17). Only if it cannot fit even

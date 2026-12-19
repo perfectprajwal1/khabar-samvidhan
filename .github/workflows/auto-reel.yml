@@ -104,8 +104,12 @@ jobs:
           # The transcriber died on every run with "open() got an unexpected keyword argument
           # 'metadata_errors'": huggingface-hub 0.28 calls fsspec.open with that argument and
           # the 2026 fsspec release dropped it. Both are pinned to the pair that works together.
+          # faster-whisper first, then the two pins on top: installed the other way round,
+          # faster-whisper's own requirements put fsspec back and the pins are lost
+          python3 -m pip install --user --break-system-packages faster-whisper
           python3 -m pip install --user --break-system-packages \
-            "huggingface-hub==0.28.1" "fsspec==2024.6.1" faster-whisper
+            "huggingface-hub==0.28.1" "fsspec==2024.6.1"
+          python3 -c "import fsspec, huggingface_hub; print('fsspec', fsspec.__version__, 'hf', huggingface_hub.__version__)"
           python3 scripts/hear.py "stories/${{ steps.pick.outputs.slug }}"
 
       - name: 4. Build the cards and the mix

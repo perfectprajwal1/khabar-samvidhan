@@ -249,6 +249,25 @@ def placeholder_times(cards):
     end['out'] = round(end['in'] + 1.2, 2)
 
 
+def quote_card_beats(text):
+    """The quote as law-card beats, with the quotation marks on the outside only.
+
+    main 2026-12-19: a quote split over two blocks is still one quotation. The opening mark
+    goes on the first block, the closing mark on the last, and nothing marks the join: no
+    ellipsis, no dash, because no word was left out.
+    """
+    parts = quote_beats(text)
+    beats = []
+    for i, part in enumerate(parts):
+        line = part
+        if i == 0:
+            line = '"' + line
+        if i == len(parts) - 1:
+            line = line.rstrip() + '"'
+        beats.append({'text': line, 'at': 1.0 + i})
+    return beats
+
+
 def quote_beats(text, fits=None):
     """The clause, set in one block when it fits the law card and in two when it does not.
 
@@ -303,8 +322,7 @@ def build_story(story_id, article, lines, caption, steps=None):
             'beats': [{'text': script_mod.lead_line(article['number']), 'at': 0.1}]}
     quote = {'type': 'law', 'in': 0.0, 'out': 1.0, 'kicker': article['clause'],
              'source': 'नेपालको संविधान · भाग ३ · %s' % article['clause'],
-             'beats': [{'text': '"%s"' % part if i == 0 else part, 'at': 1.0 + i}
-                       for i, part in enumerate(quote_beats(article['quote']))]}
+             'beats': quote_card_beats(article['quote'])}
     cards.insert(law_index, lead)
     cards.insert(law_index + 1, quote)
     # pk via main 2026-12-19: the reel closes on a question that invites a comment and asks

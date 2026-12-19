@@ -63,22 +63,28 @@ def test_a_legal_word_outside_the_quote_fails():
     assert 'तथा' in found[0].message and 'र' in found[0].message
 
 
+def _with_quote(cards):
+    """The lead line, the quote as one block, and the explanation after it."""
+    cards[3] = card('phrase', ['धारा छत्तिस, हाम्रो संविधानमा यस्तो छ।'], 12.0, 13.5)
+    cards[4] = card('law', ['"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'], 13.5, 16.0)
+    cards[4]['kicker'] = 'धारा ३६(१)'
+    cards[5] = card('phrase', ['हक भनेको तिमीले पाउनैपर्ने कुरा हो।'], 16.0, 19.0)
+    return cards
+
+
 def test_the_same_words_inside_the_quote_card_pass():
-    cards = seven()
-    cards[3] = card('law', ['संविधानको धारा ३६:', '"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'],
-                    12.0, 15.0)
-    cards[3]['kicker'] = 'धारा ३६(१)'
-    # main 2026-12-18: the card after the quote turns its hardest word into something concrete
-    cards[4] = card('phrase', ['हक भनेको तिमीले पाउनैपर्ने कुरा हो।'], 15.0, 18.0)
-    assert script.problems(story(cards)) == []
+    cards = _with_quote(seven())
+    story_ = story(cards)
+    story_['source_article'] = '३६'
+    assert script.problems(story_) == []
 
 
 def test_a_quote_with_nothing_explaining_it_fails():
-    cards = seven()
-    cards[3] = card('law', ['संविधानको धारा ३६:', '"प्रत्येक नागरिकलाई खाद्य सम्बन्धी हक हुनेछ।"'],
-                    12.0, 15.0)
-    cards[3]['kicker'] = 'धारा ३६(१)'
-    found = script.problems(story(cards))
+    cards = _with_quote(seven())
+    cards[5] = card('phrase', ['यो कुरा सबैले जान्नुपर्छ।'], 16.0, 19.0)
+    story_ = story(cards)
+    story_['source_article'] = '३६'
+    found = script.problems(story_)
     assert [p.code for p in found] == ['explain']
 
 

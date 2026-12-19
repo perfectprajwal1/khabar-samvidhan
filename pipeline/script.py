@@ -35,7 +35,7 @@ SPEECH_SECONDS = (24.0, 44.0)
 TERMINATORS = ('।', '॥', '?', '!')
 TRAILING = '"\'”’»«'
 QUOTE_TYPES = ('law',)
-ALL_CODES = ('quote', 'lead', 'opening', 'close', 'split', 'banned', 'explain', 'written',
+ALL_CODES = ('quote', 'marks', 'lead', 'opening', 'close', 'split', 'banned', 'explain', 'written',
              'steps', 'count', 'duration')
 COMMENT_ASK = ('कमेन्ट', 'कमेन्ट')
 NEVER_ASK = ('लाइक', 'सेयर', 'फलो', 'like', 'share', 'follow', 'सब्सक्राइब')
@@ -139,10 +139,10 @@ OFFICIAL = {
 EXEMPT = {
     'dhara31': ('*', 'written 2026-12-16, before the rules; the reference cut, kept as it '
                 'shipped'),
-    'dhara36': (('opening', 'close', 'lead'),
+    'dhara36': (('opening', 'close', 'lead', 'marks'),
                 'written 2026-12-18, before the opening and close rules of 2026-12-19; kept as '
                 'it shipped, and every other rule still applies to it'),
-    'dhara37': (('close', 'banned', 'lead'),
+    'dhara37': (('close', 'banned', 'lead', 'marks'),
                 'written 2026-12-18 and shipped on 2026-12-19, before the close rule and the '
                 'newspaper word list; kept as it shipped'),
     'dhara24': (('close',),
@@ -314,6 +314,22 @@ def problems(story):
                 'card %d is the %s quote and it does not match the article: it says "%s", '
                 'the printed clause is "%s". This is not a rewrite; it stops and goes to pk.'
                 % (i + 1, card.get('kicker'), card_text(card), official)))
+
+    # a quote split over two blocks is one quotation: the marks are on the outside only
+    for i, card in enumerate(cards):
+        if card.get('type') not in QUOTE_TYPES:
+            continue
+        parts = [str(b.get('text', '')) for b in beats(card)]
+        marks = ''.join(parts).count('"')
+        opens = bool(parts) and parts[0].lstrip().startswith('"')
+        closes = bool(parts) and parts[-1].rstrip().endswith('"')
+        if marks != 2 or not opens or not closes:
+            found.append(Problem(
+                'marks', i,
+                'card %d is the quote and its quotation marks are wrong: %d mark%s across %d '
+                'block%s. One opening mark on the first block and one closing mark on the last, '
+                'and nothing at the join.' % (i + 1, marks, '' if marks == 1 else 's',
+                                              len(parts), '' if len(parts) == 1 else 's')))
 
     # the line before every quote names the article and the constitution, in spoken form
     for i, card in enumerate(cards):
