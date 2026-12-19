@@ -213,7 +213,13 @@ def explain_retry(story, article, key, ask_fn=None):
     except SystemExit as exc:
         print('explain retry: no model answered (%s)' % str(exc)[:160])
         return False
-    line = str((data or {}).get('line') or '').strip()
+    if not isinstance(data, dict):
+        # main 2026-12-19: a model that answers with a list used to crash the whole build
+        # here. The retry is an extra card, never the price of the reel.
+        print('explain retry: the model answered with %s, not an object: %r'
+              % (type(data).__name__, str(data)[:80]))
+        return False
+    line = str(data.get('line') or '').strip()
     if 'भनेको' not in line or len(line.split()) > 16:
         print('explain retry: the model did not return a usable "X भनेको ..." line: %r' % line[:80])
         return False
