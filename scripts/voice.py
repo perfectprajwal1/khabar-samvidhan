@@ -97,6 +97,13 @@ def main(argv=None):
 
     path = Path(args.story_dir) / 'story.json'
     story = story_mod.load(path)
+    # main 2026-12-19 (GLM audit): hear.py leaves the last take's word times in place when the
+    # transcriber fails, and this step overwrites voice.ogg. A stale heard.json would then cut
+    # the new cards on the old take's speech, so it goes before the new voice is asked for.
+    heard = path.with_name('heard.json')
+    if heard.exists():
+        heard.unlink()
+        print('voice: dropped the previous take\'s heard.json')
     text = '\n\n'.join(spoken_lines(story))
     print('one request, %d words, voice %s' % (len(text.split()), VOICE))
 

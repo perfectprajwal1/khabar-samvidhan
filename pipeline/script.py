@@ -230,7 +230,12 @@ def lead_line(number):
     """
     spoken = spoken_number(number)
     if not spoken:
-        return ''
+        # main 2026-12-19 (GLM audit): this returned an empty line, which built a blank card
+        # that passed every gate. A number with no spoken form stops here instead.
+        raise story_mod.StoryError(
+            'the article number %r has no spoken form in script.SPOKEN_NUMBERS, so the line '
+            'before the quote would be a blank card. Add its spoken form before this article '
+            'can be used.' % str(number))
     return 'धारा %s, हाम्रो संविधानमा यस्तो छ।' % spoken
 
 
@@ -339,10 +344,17 @@ def problems(story):
     for i, card in enumerate(cards):
         if card.get('type') not in QUOTE_TYPES:
             continue
-        want = lead_line(story.get('source_article') or
-                         str((story.get('article') or {}).get('number') or ''))
+        number = (story.get('source_article')
+                  or str((story.get('article') or {}).get('number') or ''))
         before = card_text(cards[i - 1]) if i else ''
-        if not want:
+        if not number:
+            continue                      # a fixture with no article: nothing to announce
+        try:
+            want = lead_line(number)
+        except story_mod.StoryError as exc:
+            # an article whose number has no spoken form would build a blank card; the check
+            # says so instead of the build dying later
+            found.append(Problem('lead', i, str(exc)))
             continue
         if bare(before) != bare(want):
             found.append(Problem(

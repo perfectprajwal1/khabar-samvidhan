@@ -64,7 +64,15 @@ def ask(prompt, key):
             with urllib.request.urlopen(req, timeout=180) as r:
                 out = json.loads(r.read())
             text = out['candidates'][0]['content']['parts'][0]['text']
-            return json.loads(text), model
+            parsed = json.loads(text)
+            # main 2026-12-19 (GLM audit): every caller reads keys off an object, and a model
+            # that answers with a list crashed one of them. A non-object is a failed model
+            # here, so the next model is asked instead and no call site has to guard it.
+            if not isinstance(parsed, dict):
+                last = ('%s: answered with %s, not an object: %r'
+                        % (model, type(parsed).__name__, str(parsed)[:120]))
+                continue
+            return parsed, model
         except urllib.error.HTTPError as exc:
             last = '%s: %s %s' % (model, exc.code, exc.read()[:200].decode('utf-8', 'replace'))
         except Exception as exc:            # noqa: BLE001 - any failure moves to the next model
@@ -353,7 +361,13 @@ def build_story(story_id, article, lines, caption, steps=None):
     cards.insert(law_index + 1, quote)
     # pk via main 2026-12-19: the reel closes on a question that invites a comment and asks
     # for nothing else. The invitation is added here so every reel ends the same way.
-    last = cards[-1]['beats'][0]
+    last_card = cards[-1]
+    if last_card.get('type') != 'phrase' or not last_card.get('beats'):
+        raise story_mod.StoryError(
+            'the story has no spoken card to close on: the last card is %s. The closing line '
+            'is written onto a spoken card and never onto the quote.'
+            % (last_card.get('type') or 'untyped'))
+    last = last_card['beats'][0]
     gate_on = script_mod.gate()
     if gate_on.get('enabled') and str(gate_on.get('line') or '').strip():
         # main 2026-12-19: the ask is the last thing on screen. The closing question stays in
@@ -419,6 +433,13 @@ def main(argv=None):
         data, model = ask(PROMPT.format(**article), key)
     lines = [str(x) for x in (data.get('cards') or []) if str(x).strip()]
     caption = str(data.get('caption') or '').strip()
+    # main 2026-12-19 (GLM audit): with no cards the story is [lead, quote], and the closing
+    # line was appended to the quote card's own first beat. The quote is never machine-edited,
+    # so an empty answer is a stop here.
+    if not lines:
+        print('SCRIPT WRITER STOPPED: the model returned no cards (%s). Nothing is written: '
+              'with no lines the closing line would land on the quote card.' % model)
+        return 1
     print('written by %s: %d cards' % (model, len(lines)))
 
     story_dir = Path(args.story_dir)
