@@ -75,18 +75,18 @@ jobs:
           python3 -m pipeline.build_reel "stories/${{ steps.pick.outputs.slug }}/story.json" \
             --out "out/${{ steps.pick.outputs.slug }}"
 
-      - name: 5a. The presenter still is a portrait, not a frame of an old reel
-        run: python3 -m pipeline.face assets/face/esrgan_frame.png
+      - name: 5a. The presenter still is a portrait, and it is framed on the face
+        run: python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png
 
       - name: 5. Join the presenter face on Kaggle (one session at a time)
         run: |
-          python3 scripts/kaggle_lipsync.py assets/face/esrgan_frame.png \
+          python3 scripts/kaggle_lipsync.py assets/face/presenter_face.png \
             "stories/${{ steps.pick.outputs.slug }}/voice.ogg" "out/${{ steps.pick.outputs.slug }}/face"
 
       - name: 6. Composite the finished reel
         run: |
           python3 -m pipeline.composite --build "out/${{ steps.pick.outputs.slug }}" \
-            --presenter "out/${{ steps.pick.outputs.slug }}/face/lipsync.mp4" \
+            --presenter "out/${{ steps.pick.outputs.slug }}/face/esrgan_strip_1080x960.mp4" \
             --out "out/${{ steps.pick.outputs.slug }}/reel.mp4"
 
       - name: 7. Every check, on the joined file
