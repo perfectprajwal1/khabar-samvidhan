@@ -333,6 +333,9 @@ def comments_of_item(token, platform, item_id):
 def run_platform(platform, token, state, accepted, dry):
     """One platform's pass. Returns (answered, skipped, stopped_because)."""
     answered = skipped = 0
+    # The host is chosen per platform: an Instagram-login token stays on graph.instagram.com,
+    # and every Facebook call goes back to graph.facebook.com after an Instagram pass.
+    BASE[0] = IG_GRAPH if (platform == 'instagram' and token.startswith('IG')) else GRAPH
     try:
         me = channel_identity(token, platform)
     except ApiError as e:
