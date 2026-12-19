@@ -43,9 +43,6 @@ jobs:
         with:
           ref: main
 
-      - name: Tools
-        run: python3 -m pip install --user --break-system-packages pillow
-
       - name: Post the named channels
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}

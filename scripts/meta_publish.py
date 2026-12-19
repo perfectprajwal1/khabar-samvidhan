@@ -30,9 +30,7 @@ import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT))
-
-from pipeline import script as script_mod  # noqa: E402
+GATE = ROOT / 'assets' / 'gate.json'
 
 VERSION = os.environ.get('META_API_VERSION', 'v25.0')
 IG = 'https://graph.instagram.com/' + VERSION
@@ -142,10 +140,18 @@ def receipt_says_sent(number, network):
 
 
 # ---- the caption: the reel's own, with the gate line, as the Buffer path composes it ----
+def gate():
+    """The gate file on its own: this module must not drag the render pipeline in."""
+    try:
+        return json.loads(GATE.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
 def caption_for(story):
     caption = str(story.get('caption') or '')
-    gate = script_mod.gate()
-    line = str(gate.get('line') or '').strip() if gate.get('enabled') else ''
+    gate_ = gate()
+    line = str(gate_.get('line') or '').strip() if gate_.get('enabled') else ''
     if line and line not in caption:
         caption = (caption.rstrip() + ' ' + line).strip()
     return caption
