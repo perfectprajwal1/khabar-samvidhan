@@ -218,43 +218,52 @@ def reply(comment_id, token, platform, text):
     return api('POST', '%s/comments' % comment_id, {'message': text}, token)
 
 
+def page_token(page_id, token):
+    """The Page's own token, asked for on its own: a bad request here must not fail a read."""
+    try:
+        res = api('GET', page_id, {'fields': 'access_token'}, token)
+    except ApiError as e:
+        log('facebook: no Page token for %s (%s)' % (page_id, e))
+        return ''
+    return str(res.get('access_token') or '')
+
+
 def page_identity(token):
     """The Page, and a token that may speak as the Page.
 
     main 2026-12-19: FB_PAGE_TOKEN holds a person's token, so /me answers with the person.
-    The Page and its own token come from /me/accounts; when that list is not allowed, the Page
-    is read by id, which returns its own token when the person can manage it. A reply has to be
-    made as the Page, so the Page's token is the one the rest of the run uses.
+    Requesting `access_token` inside the same read as other fields makes Meta answer 190
+    "Cannot parse access token" and lose the whole read, so the Page is found first (id, name)
+    and its token is asked for in a call of its own. A reply has to be made as the Page, so
+    without a Page token there is nothing this run can do.
     """
     page_id = os.environ.get('FB_PAGE_ID', '').strip() or PAGE_ID
-    # What shape the value has, never the value: a paste that is not a token is named here.
-    odd = [i for i, c in enumerate(token) if not (c.isalnum() or c in '-_')]
-    log('facebook: token family %s, length %d, %d character(s) a token cannot hold%s'
-        % ('Instagram login (IGAA)' if token.startswith('IG')
-           else 'Facebook login (EAA)' if token.startswith('EAA') else 'other',
-           len(token), len(odd), (', first at %d' % odd[0]) if odd else ''))
-    pages = []
-    try:
-        acc = api('GET', 'me/accounts', {'fields': 'id,name,access_token', 'limit': 100}, token)
-        pages = [p for p in (acc.get('data') or []) if p.get('access_token')]
-    except ApiError as e:
-        log('facebook: /me/accounts not readable (%s); reading the Page by id' % e)
-    if pages:
-        pick = next((p for p in pages if str(p.get('id')) == page_id), None)
-        if pick is None and len(pages) == 1:
-            pick = pages[0]
-        if pick is None:
-            raise ApiError(None, '%d pages and none is %s' % (len(pages), page_id))
-        return {'id': str(pick.get('id')), 'name': str(pick.get('name') or ''),
-                'token': pick['access_token']}
     me = api('GET', 'me', {'fields': 'id,name'}, token)
     if str(me.get('id')) == page_id:
         return {'id': page_id, 'name': str(me.get('name') or ''), 'token': token}
-    res = api('GET', page_id, {'fields': 'id,name,access_token'}, token)
-    if not res.get('access_token'):
-        raise ApiError(None, 'no Page token for %s: this token cannot manage the Page' % page_id)
-    return {'id': str(res.get('id') or page_id), 'name': str(res.get('name') or ''),
-            'token': res['access_token']}
+    try:
+        acc = api('GET', 'me/accounts', {'fields': 'id,name', 'limit': 100}, token)
+    except ApiError as e:
+        log('facebook: /me/accounts not readable: %s' % e)
+        acc = {}
+    pages = acc.get('data') or []
+    log('facebook: /me/accounts returned %d page(s)' % len(pages))
+    pick = next((p for p in pages if str(p.get('id')) == page_id), None)
+    if pick is None and len(pages) == 1:
+        pick = pages[0]
+    if pick is not None:
+        ptok = page_token(str(pick.get('id')), token)
+        if not ptok:
+            raise ApiError(None, 'Page %s found but no Page token: the token lacks pages '
+                                 'permissions' % pick.get('id'))
+        return {'id': str(pick.get('id')), 'name': str(pick.get('name') or ''), 'token': ptok}
+    res = api('GET', page_id, {'fields': 'name'}, token)
+    ptok = page_token(page_id, token)
+    if not ptok:
+        raise ApiError(None, 'the token reads Page %s (%s) but returns no Page token: it was '
+                             'issued without pages permissions'
+                       % (page_id, res.get('name') or '?'))
+    return {'id': page_id, 'name': str(res.get('name') or ''), 'token': ptok}
 
 
 def channel_identity(token, platform):
