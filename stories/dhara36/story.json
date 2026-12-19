@@ -244,5 +244,12 @@
   "dir": "stories/dhara36",
   "director": {
     "rules": "card type, red word, moves, full frame, sound and pacing"
-  }
+  },
+  "legacy": [
+    "opening",
+    "close",
+    "lead",
+    "marks"
+  ],
+  "legacy_reason": "written 2026-12-18, before the opening and close rules of 2026-12-19; kept as it shipped, and every other rule still applies to it"
 }

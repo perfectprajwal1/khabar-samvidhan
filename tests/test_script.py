@@ -117,7 +117,9 @@ def test_a_script_that_is_too_short_fails():
 
 
 def test_a_legacy_story_is_exempt_and_says_why():
-    assert script.exempt_reason({'id': 'dhara31'})
+    # the waiver is the story's own legacy flag now, not its id
+    assert script.exempt_reason({'id': 'dhara31', 'legacy': True})
+    assert script.exempt_reason({'id': 'dhara31'}) is None
     assert script.exempt_reason({'id': 'a-new-story'}) is None
     loaded = json.loads(DHARA31.read_text(encoding='utf-8'))
     assert script.problems(loaded) == []
@@ -129,10 +131,11 @@ def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
     loaded = json.loads(FIXTURE.read_text(encoding='utf-8'))
     before = [script.card_text(c) for c in loaded['cards']]
     quote_before = [c for c in loaded['cards'] if c['type'] == 'law']
-    # the fixture's card after the quote says "अर्थात्", which the swap turns into "मतलब",
-    # so the explanation rule is one of the things the repairer has to fix as well
+    # the fixture's card after the quote says "अर्थात्", which the swap turns into "मतलब".
+    # The card also defines a word the quote itself uses, so the explain rule is satisfied
+    # from the start (main 2026-12-19: the explanation has to name a word of the article).
     codes = [p.code for p in script.problems(loaded)]
-    for code in ('split', 'banned', 'explain'):
+    for code in ('split', 'banned'):
         assert code in codes, codes
 
     changed = repair.run(loaded, write=False, log=None)
@@ -148,7 +151,7 @@ def test_the_repairer_makes_the_sentence_whole_and_leaves_the_quote_alone():
     assert before[0] + ' ' + before[1] == after[0]
     # the legal words are the everyday ones, and nothing else in the line moved
     assert 'हरेक मान्छेलाई खाना चाहिन्छ।' in after
-    assert 'मतलब खाना दया होइन, हक हो।' in after
+    assert 'मतलब नागरिक भनेको देशको मान्छे हो।' in after
     # the quote card is the same object, field for field
     assert [c for c in changed['cards'] if c['type'] == 'law'] == quote_before
 
@@ -623,7 +626,8 @@ def test_a_hard_body_word_gets_explained_on_the_card_after_the_quote():
     cards = [
         phrase('साथीसँग चिया पसलमा बस्न पाइएन?', 0.0, 2.0),
         {'type': 'law', 'in': 2.0, 'out': 4.0, 'kicker': 'धारा २४(१)',
-         'beats': [{'text': '"कुनै पनि व्यक्तिलाई भेदभाव गरिने छैन ।"', 'at': 2.1}]},
+         'beats': [{'text': '"कुनै पनि व्यक्तिलाई उत्पत्ति वा भेदभावको आधारमा भेदभाव '
+                             'गरिने छैन ।"', 'at': 2.1}]},
         phrase('उत्पत्ति भनेको जन्मिएको ठाउँ हो।', 4.0, 6.0),
         phrase('हामी सबै मिलेर बस्नुपर्छ।', 6.0, 8.0),
     ]

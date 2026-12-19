@@ -124,6 +124,10 @@ WRITTEN = (
     'गरिनेछ', 'गरिने', 'हुनेछ', 'हुनेछन्', 'पर्नेछ', 'सकिनेछ', 'रहनेछ', 'दिइनेछ',
     'गर्नुपर्नेछ', 'गरिनुपर्ने', 'छैनन्', 'भएकोले', 'भएकाले', 'गरिएको', 'रहेको छ',
     'उल्लेख्य', 'प्रतिबद्ध', 'सम्बद्ध', 'निहित', 'परिलक्षित', 'सक्षम', 'अनिवार्य',
+    # main 2026-12-19 (GLM audit): "गर्न पाइने छैन" is the written form of "गर्न पाइँदैन".
+    # The whole phrase is listed rather than the bare पाइने, because "सूचना पाइने हक" is how
+    # a person says the good news and must not be stopped.
+    'गर्न पाइने',
 )
 
 # The article as it is printed, so the quote can be checked rather than trusted. Read
@@ -136,25 +140,6 @@ OFFICIAL = {
     'धारा २४(४)': ('जातीय आधारमा छुवाछूत गरी वा नगरी कार्यस्थलमा कुनै प्रकारको भेदभाव '
                    'गर्न पाइने छैन ।'),
 }
-
-# Stories written before a rule are waived on that rule alone, by name and with the reason,
-# so a new story cannot slip past the gate by saying nothing. A star waives the whole rule,
-# for a story written before any of it.
-EXEMPT = {
-    'dhara31': ('*', 'written 2026-12-16, before the rules; the reference cut, kept as it '
-                'shipped'),
-    'dhara36': (('opening', 'close', 'lead', 'marks'),
-                'written 2026-12-18, before the opening and close rules of 2026-12-19; kept as '
-                'it shipped, and every other rule still applies to it'),
-    'dhara37': (('close', 'banned', 'lead', 'marks'),
-                'written 2026-12-18 and shipped on 2026-12-19, before the close rule and the '
-                'newspaper word list; kept as it shipped'),
-    'dhara24': (('close',),
-                'written and voiced on 2026-12-19 before the comment-gate rule; the reel is '
-                'built, so the close it was made with stands'),
-    'test-citation': ('*', 'a three-card fixture for the pipeline tests, not a reel'),
-}
-
 
 Problem = namedtuple('Problem', 'code card message')
 
@@ -246,29 +231,33 @@ def _word(word):
 
 
 def waived(story):
-    """The rule codes this story is not held to, empty for a story written under the rule."""
-    entry = EXEMPT.get(story.get('id'))
-    if not entry:
+    """The rule codes this story is not held to, from its own `legacy` flag.
+
+    main 2026-12-19 (GLM audit): the waiver used to be keyed by story id, so a forced re-make
+    of an old article shipped with the old article's waiver. It lives in the story file now,
+    and build_story never writes it: a re-make has no `legacy` and is held to every rule.
+    """
+    legacy = story.get('legacy')
+    if not legacy:
         return frozenset()
-    codes = entry[0]
-    if codes == '*':
+    if legacy is True or legacy == '*':
         return frozenset(ALL_CODES)
-    return frozenset(codes)
+    return frozenset(legacy)
 
 
 def exempt_reason(story):
     """The reason, when the whole rule is waived for this story."""
-    entry = EXEMPT.get(story.get('id'))
-    if not entry or entry[0] != '*':
-        return None
-    return entry[1]
+    legacy = story.get('legacy')
+    if legacy is True or legacy == '*':
+        return str(story.get('legacy_reason') or 'a story written before the rule')
+    return None
 
 
 def waiver_reason(story):
-    entry = EXEMPT.get(story.get('id'))
-    if not entry or entry[0] == '*':
+    legacy = story.get('legacy')
+    if not legacy or legacy is True or legacy == '*':
         return None
-    return entry[1]
+    return str(story.get('legacy_reason') or 'a story written before the rule')
 
 
 def speech_seconds(story):
@@ -300,6 +289,25 @@ def unexplained(story):
         if not said.search(explained):
             missing.append(word)
     return missing
+
+
+def explained_from_quote(story):
+    """Whether the explain card defines at least one word of the quoted article itself.
+
+    main 2026-12-19 (GLM audit): the card only had to use "भनेको", so a card that explained
+    an easy word and left the article's own hardest word standing passed the check.
+    """
+    cards = story['cards']
+    law_at = next((i for i, c in enumerate(cards) if c.get('type') in QUOTE_TYPES), None)
+    if law_at is None:
+        return True
+    quote = bare(card_text(cards[law_at]))
+    after = ' '.join(card_text(c) for c in cards[law_at + 1:] if c.get('type') != 'end')
+    for m in re.finditer(r'([^\s,।"\']+)\s*(?:भनेको|मतलब)', after):
+        word = m.group(1).strip()
+        if len(word) > 1 and word in quote:
+            return True
+    return False
 
 
 def problems(story):
@@ -372,7 +380,7 @@ def problems(story):
                 'opening', cards.index(talk[0]),
                 'card %d opens on the article number ("%s"); the opening is the moment the right '
                 'is needed, in the second person.' % (cards.index(talk[0]) + 1, first)))
-        elif 'अधिकार' in first or 'हक' in first:
+        elif _word('अधिकार').search(first) or _word('हक').search(first):
             found.append(Problem(
                 'opening', cards.index(talk[0]),
                 'card %d opens by naming the right ("%s"). The opening is the moment it is '
@@ -466,8 +474,18 @@ def problems(story):
         if card.get('type') in QUOTE_TYPES:
             continue
         for j, beat in enumerate(beats(card)):
+            text = str(beat.get('text', ''))
             for word, plainer in BANNED:
-                if _word(word).search(str(beat.get('text', ''))):
+                hit = _word(word).search(text)
+                if not hit:
+                    continue
+                # main 2026-12-19 (GLM audit): the explain card names the article's own word on
+                # purpose ("उपयुक्त भनेको सुहाउँदो घर हो।"), so a word that is being defined is
+                # the one place the narration is meant to use it.
+                tail = text[hit.end():hit.end() + 8]
+                if tail.startswith(' भनेको') or tail.startswith(' मतलब'):
+                    continue
+                if True:
                     found.append(Problem(
                         'banned', i,
                         'card %d says "%s"; the narration says "%s".'
@@ -489,6 +507,12 @@ def problems(story):
                 'no card after the quote says what its hardest word means; one of them has to '
                 'say it in the shape "X भनेको ..." (for example "उपयुक्त भनेको बस्न लायक घर हो")'))
         else:
+            if not explained_from_quote(story):
+                found.append(Problem(
+                    'explain', law_at,
+                    'the card after the quote explains a word that is not in the quoted article. '
+                    'The hardest word of the article itself is the one that has to be turned '
+                    'into something a child can picture.'))
             # every hard word in the script gets its meaning on that card, not only the quote's
             missing = unexplained(story)
             if missing:

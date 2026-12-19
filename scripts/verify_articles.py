@@ -118,6 +118,10 @@ def main(argv=None):
             continue
         if not str(art.get('clause') or '').strip():
             failures.append('%s: no clause label' % number)
+        if not str(art.get('why') or '').strip():
+            # main 2026-12-19 (GLM audit): the writer's prompt needs "why"; without it the
+            # pick crashed, the claim was released and the same article was picked forever
+            failures.append('%s: usable but has no "why" line for the writer' % number)
             continue
         # main 2026-12-19: the gate answers a comment with every clause of the article, so
         # every one of them has to be in the source text too, and the first is the quote.

@@ -53,6 +53,26 @@ def _merge(story, i):
     return a, b
 
 
+def _swap_unless_defined(pattern, plainer, text):
+    """Swap the word everywhere except where the line is defining it.
+
+    main 2026-12-19 (GLM audit): the explain card names the article's own word on purpose
+    ("उपयुक्त भनेको सुहाउँदो घर हो।"). Swapping the term being defined left the card explaining
+    a word that is no longer the article's, and the explain rule then failed on a line the
+    repairer had itself broken.
+    """
+    out, last = [], 0
+    for m in pattern.finditer(text):
+        tail = text[m.end():m.end() + 8]
+        if tail.startswith(' भनेको') or tail.startswith(' मतलब'):
+            continue
+        out.append(text[last:m.start()])
+        out.append(plainer)
+        last = m.end()
+    out.append(text[last:])
+    return ''.join(out)
+
+
 def _sound(story):
     """Whooshes sit on cuts. After a card is merged the old cuts are gone, so they are
     put back on the cuts that are there now."""
@@ -106,7 +126,7 @@ def _round(story, found, log):
             text = str(beat.get('text', ''))
             for word, plainer in script_mod.BANNED:
                 if script_mod._word(word).search(text):
-                    text = script_mod._word(word).sub(plainer, text)
+                    text = _swap_unless_defined(script_mod._word(word), plainer, text)
                     changes.append('card %d: "%s" -> "%s"' % (p.card + 1, word, plainer))
             beat['text'] = text
 
@@ -130,8 +150,13 @@ def _round(story, found, log):
     # too many cards: the two shortest neighbours become one
     talk = script_mod.spoken(story)
     while len(talk) > script_mod.SPOKEN_CARDS[1]:
+        # main 2026-12-19 (GLM audit): this merge had no law-card guard, so it could join the
+        # lead line into the quote. Same guard merge_for_timing already carries.
         pairs = [(len(script_mod.card_text(c).split()) + len(script_mod.card_text(cards[i + 1]).split()), i)
-                 for i, c in enumerate(cards[:-1]) if cards[i + 1].get('type') != 'end']
+                 for i, c in enumerate(cards[:-1])
+                 if cards[i + 1].get('type') != 'end'
+                 and cards[i].get('type') not in script_mod.QUOTE_TYPES
+                 and cards[i + 1].get('type') not in script_mod.QUOTE_TYPES]
         if not pairs:
             break
         _, i = min(pairs)

@@ -140,5 +140,12 @@
         "gain": 0.4
       }
     ]
-  }
+  },
+  "legacy": [
+    "close",
+    "banned",
+    "lead",
+    "marks"
+  ],
+  "legacy_reason": "written 2026-12-18 and shipped on 2026-12-19, before the close rule and the newspaper word list; kept as it shipped"
 }

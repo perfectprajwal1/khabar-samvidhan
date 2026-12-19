@@ -475,7 +475,14 @@ def main(argv=None):
         data, model = {'cards': approved, 'caption': article.get('caption') or ''}, \
             'approved by pk'
     else:
-        data, model = ask(PROMPT.format(**article), key)
+        # main 2026-12-19 (GLM audit): an entry with no "why" made this a KeyError, the
+        # claim was released and the same article was picked again forever. Every field the
+        # prompt needs has a fallback now.
+        filled = dict(article)
+        filled.setdefault('why', article.get('heading') or '')
+        filled.setdefault('heading', '')
+        filled.setdefault('number', '')
+        data, model = ask(PROMPT.format(**filled), key)
     lines = [str(x) for x in (data.get('cards') or []) if str(x).strip()]
     caption = str(data.get('caption') or '').strip()
     # main 2026-12-19 (GLM audit): with no cards the story is [lead, quote], and the closing

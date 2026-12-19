@@ -462,5 +462,7 @@
     ]
   },
   "path": "stories/dhara31/story.json",
-  "dir": "stories/dhara31"
+  "dir": "stories/dhara31",
+  "legacy": true,
+  "legacy_reason": "written 2026-12-16, before the rules; the reference cut, kept as it shipped"
 }

@@ -152,5 +152,9 @@
         "gain": 0.4
       }
     ]
-  }
+  },
+  "legacy": [
+    "close"
+  ],
+  "legacy_reason": "written and voiced on 2026-12-19 before the comment-gate rule; the reel is built, so the close it was made with stands"
 }
