@@ -1,0 +1,61 @@
+name: Comment replies
+
+# main 2026-12-19: every 10 minutes, read the new comments on the channel's Instagram and
+# Facebook posts and answer, in public, the ones that ask for khabarminute. The reply is the
+# article's page link. No private messages: that needs Meta's review and is a later step.
+#
+# A manual run is a dry run unless dry_run is set to false: it logs what it would answer and
+# writes nothing. The schedule is the live one. A missing secret is not a failure: the run says
+# which one is missing and ends green.
+
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'true means log what it would reply to and write nothing'
+        required: false
+        default: 'true'
+        type: string
+
+permissions:
+  contents: write      # the answered-comment ids are committed back to main
+
+concurrency:
+  group: comments-bot
+  cancel-in-progress: false
+
+jobs:
+  replies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Answer the comments
+        env:
+          IG_TOKEN: ${{ secrets.IG_TOKEN }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.dry_run }}" != "false" ]; then
+            python3 scripts/comments_bot.py --dry-run
+          else
+            python3 scripts/comments_bot.py
+          fi
+
+      - name: Keep the state file
+        if: ${{ github.event_name == 'schedule' || inputs.dry_run == 'false' }}
+        run: |
+          if git diff --quiet -- assets/comments_state.json; then
+            echo 'nothing answered, no commit' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add assets/comments_state.json
+          git commit -m "comments: answered comment ids"
+          git pull --rebase --autostash origin main || true
+          git push origin main

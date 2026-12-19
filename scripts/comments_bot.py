@@ -1,0 +1,367 @@
+#!/usr/bin/env python3
+"""Answer the comment gate: public replies on the channel's Instagram and Facebook posts.
+
+    python3 scripts/comments_bot.py            # live: replies and writes the state file
+    python3 scripts/comments_bot.py --dry-run  # logs what it would reply to, writes nothing
+
+main 2026-12-19: the reels close on one line asking for the word khabarminute, so a person who
+comments it is asking a question. This answers them in public, under their comment, with the
+page link, and it never sends a private message: that needs Meta's review and is a later step.
+
+The word and its Devanagari form are read from assets/gate.json, the same file the reel close
+uses, so the promise on the card and the bot's match cannot drift apart.
+
+What it will not do: no private messages, no likes, no deletes, no moderation, nothing posted
+to the page or the feed. A comment is answered once and never again: the state file records
+every id it answered, and before replying it also reads the comment's own replies, so a run
+that dies after posting and before saving cannot answer the same person twice.
+
+Secrets come from the environment (repo secrets): IG_TOKEN and FB_PAGE_TOKEN. A missing one is
+logged by name and the run ends 0, so a repo without the secrets cannot go red on it. Nothing
+here prints a token.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import sys
+import unicodedata
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+STATE = ROOT / 'assets' / 'comments_state.json'
+GATE = ROOT / 'assets' / 'gate.json'
+
+# main 2026-12-19: the one place the reply is written. Short, polite Nepali, and the link to
+# the page that carries every article covered so far. Change it here and nowhere else.
+REPLY_TEXT = ('धन्यवाद! यो भिडियोमा नेपालको संविधानको धारा र त्यसको सरल अर्थ समेटिएको छ। '
+              'सबै धारा र पूरा विवरण यहाँ पढ्न सक्नुहुन्छ: '
+              'https://perfectprajwal1.github.io/khabar-samvidhan/')
+
+GRAPH = 'https://graph.facebook.com'
+VERSION = 'v23.0'          # bump here when Meta retires it; the app's permissions do not change
+TIMEOUT = 30
+RECENT_MEDIA = 25          # how many of the newest posts per platform a run looks at
+COMMENT_PAGE = 50          # comments read per post
+MAX_AGE_DAYS = 7           # older comments are left alone: the promise is for new ones
+MAX_REPLIES_PER_RUN = 20   # a burst on an old post cannot turn into a mass reply
+# Errors that mean "this token may not do this": stop the platform for the run, never retry.
+PERMISSION_CODES = {10, 190, 200, 272, 803}
+
+WORDS = ['khabarminute', 'खबरमिनेट']
+
+
+def now_utc():
+    return datetime.datetime.now(datetime.timezone.utc)
+
+
+def iso(dt):
+    return dt.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def log(line):
+    print(line, flush=True)
+
+
+def redact(text):
+    """Nothing a log line carries may hold a token, whatever the URL it came from."""
+    return re.sub(r'(access_token=)[^&\s]+', r'\1<redacted>', str(text))
+
+
+class ApiError(Exception):
+    def __init__(self, code, message, status=None):
+        self.code = code
+        self.message = message
+        self.status = status
+        super().__init__('code %s: %s' % (code, message))
+
+    @property
+    def permission(self):
+        return self.code in PERMISSION_CODES
+
+
+def api(method, path, params, token):
+    """One Graph API call. The token travels in the body or the query, never in a log line."""
+    params = dict(params)
+    params['access_token'] = token
+    url = '%s/%s/%s' % (GRAPH, VERSION, path.lstrip('/'))
+    data = None
+    if method == 'GET':
+        url += '?' + urllib.parse.urlencode(params)
+    else:
+        data = urllib.parse.urlencode(params).encode()
+    req = urllib.request.Request(url, data=data, method=method,
+                                 headers={'User-Agent': 'khabar-samvidhan-comments'})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode('utf-8') or '{}')
+    except urllib.error.HTTPError as e:
+        body = e.read().decode('utf-8', 'replace')
+        try:
+            err = json.loads(body).get('error') or {}
+        except ValueError:
+            err = {}
+        raise ApiError(err.get('code'), redact(err.get('message') or body[:300]), e.code)
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise ApiError(None, redact('network: %s' % e))
+
+
+def load_json(path, default):
+    if path.is_file():
+        try:
+            return json.loads(path.read_text(encoding='utf-8'))
+        except ValueError:
+            log('state: %s is not valid JSON, starting from empty' % path.name)
+    return default
+
+
+def save_state(state):
+    state['updated'] = iso(now_utc())
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    STATE.write_text(json.dumps(state, ensure_ascii=False, indent=2, sort_keys=True) + '\n',
+                     encoding='utf-8')
+
+
+def words():
+    gate = load_json(GATE, {})
+    got = [w for w in (gate.get('accepts') or []) if isinstance(w, str) and w.strip()]
+    return got or WORDS
+
+
+def has_word(text, accepted):
+    low = (text or '').casefold()
+    return any(w.casefold() in low for w in accepted)
+
+
+def emoji_only(text):
+    """True when nothing in the comment is a letter or a digit: an emoji, a sticker, a heart."""
+    return not any(unicodedata.category(ch)[0] in 'LN' for ch in (text or ''))
+
+
+def too_old(stamp):
+    try:
+        when = datetime.datetime.fromisoformat(str(stamp).replace('+0000', '+00:00'))
+    except ValueError:
+        return False
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=datetime.timezone.utc)
+    return (now_utc() - when).days > MAX_AGE_DAYS
+
+
+def comments_of(comment_id, token, platform):
+    """The replies already under a comment, so a dead run cannot answer the same person twice."""
+    path = '%s/replies' % comment_id if platform == 'instagram' else '%s/comments' % comment_id
+    try:
+        res = api('GET', path, {'fields': 'id,from,text,message,username', 'limit': 50}, token)
+    except ApiError as e:
+        if e.permission:
+            raise
+        log('  read-back failed on %s (%s); the state file is the only guard here'
+            % (comment_id, e))
+        return []
+    return res.get('data') or []
+
+
+def reply(comment_id, token, platform, text):
+    if platform == 'instagram':
+        return api('POST', '%s/replies' % comment_id, {'message': text}, token)
+    return api('POST', '%s/comments' % comment_id, {'message': text}, token)
+
+
+def channel_identity(token, platform):
+    """Who this token is, so the bot never answers itself."""
+    if platform == 'instagram':
+        me = api('GET', 'me', {'fields': 'id,username'}, token)
+        return {'id': str(me.get('id')), 'name': str(me.get('username') or '')}
+    me = api('GET', 'me', {'fields': 'id,name'}, token)
+    return {'id': str(me.get('id')), 'name': str(me.get('name') or '')}
+
+
+def recent_items(token, platform, self_id):
+    """Newest posts per platform, each with its comment count: one call, not one per post."""
+    if platform == 'instagram':
+        res = api('GET', '%s/media' % self_id,
+                  {'fields': 'id,timestamp,comments_count', 'limit': RECENT_MEDIA}, token)
+    else:
+        res = api('GET', '%s/posts' % self_id,
+                  {'fields': 'id,created_time,comments.summary(true).limit(0){id}',
+                   'limit': RECENT_MEDIA}, token)
+    items = []
+    for it in res.get('data') or []:
+        if platform == 'instagram':
+            count = it.get('comments_count')
+            stamp = it.get('timestamp')
+        else:
+            count = ((it.get('comments') or {}).get('summary') or {}).get('total_count')
+            stamp = it.get('created_time')
+        items.append({'id': str(it.get('id')), 'count': count, 'at': stamp})
+    return items
+
+
+def comments_of_item(token, platform, item_id):
+    # Instagram comments carry text and timestamp; Facebook comments carry message and
+    # created_time. Asking one platform for the other's fields is an error, not an empty list.
+    fields = ('id,text,from,timestamp,username' if platform == 'instagram'
+              else 'id,message,from,created_time,like_count')
+    res = api('GET', '%s/comments' % item_id, {'fields': fields, 'limit': COMMENT_PAGE}, token)
+    return res.get('data') or []
+
+
+def run_platform(platform, token, state, accepted, dry):
+    """One platform's pass. Returns (answered, skipped, stopped_because)."""
+    answered = skipped = 0
+    try:
+        me = channel_identity(token, platform)
+    except ApiError as e:
+        log('%s: cannot read the account: %s' % (platform, e))
+        return 0, 0, 'account read failed'
+
+    log('%s: account %s (%s)' % (platform, me['id'], me['name']))
+    try:
+        items = recent_items(token, platform, me['id'])
+    except ApiError as e:
+        log('%s: cannot list posts: %s' % (platform, e))
+        return 0, 0, 'post list failed'
+
+    seen = state.setdefault('seen', {})
+    for item in items:
+        key = item['id']
+        known = (seen.get(key) or {}).get('comments')
+        if item['count'] is not None and known == item['count']:
+            continue          # nothing new on this post since the last run
+        try:
+            comments = comments_of_item(token, platform, key)
+        except ApiError as e:
+            if e.permission:
+                log('%s: permission error on %s: %s' % (platform, key, e))
+                return answered, skipped, 'permission error %s' % e.code
+            log('%s: could not read comments on %s: %s' % (platform, key, e))
+            skipped += 1
+            continue
+
+        for c in comments:
+            cid = str(c.get('id'))
+            text = c.get('text') or c.get('message') or ''
+            sender = (c.get('from') or {}).get('id')
+            sender = str(sender) if sender is not None else ''
+            who = c.get('username') or (c.get('from') or {}).get('name') or ''
+
+            if state.get('answered', {}).get(cid):
+                continue
+            if sender == me['id'] or (me['name'] and who and str(who).casefold()
+                                      == str(me['name']).casefold()):
+                continue      # the channel's own comment
+            if not text.strip() or emoji_only(text):
+                continue      # an emoji, a sticker, a heart: nothing to answer
+            if not has_word(text, accepted):
+                continue
+            if too_old(c.get('timestamp') or c.get('created_time')):
+                skipped += 1
+                log('  old comment, left alone: %s' % cid)
+                continue
+            if answered >= MAX_REPLIES_PER_RUN:
+                log('  run cap reached (%d), the rest waits for the next run'
+                    % MAX_REPLIES_PER_RUN)
+                break
+
+            try:
+                existing = comments_of(cid, token, platform)
+            except ApiError as e:
+                log('%s: permission error reading replies on %s: %s' % (platform, cid, e))
+                return answered, skipped, 'permission error %s' % e.code
+            mine = [r for r in existing
+                    if str((r.get('from') or {}).get('id')) == me['id']]
+            if mine:
+                state.setdefault('answered', {})[cid] = {
+                    'platform': platform, 'at': iso(now_utc()),
+                    'reply_id': str(mine[0].get('id')), 'note': 'found already replied'}
+                continue
+
+            if dry:
+                log('  would reply to %s (%s): %s' % (cid, who or 'unknown', text.strip()[:80]))
+                answered += 1
+                continue
+            try:
+                res = reply(cid, token, platform, REPLY_TEXT)
+            except ApiError as e:
+                if e.permission:
+                    log('%s: permission error replying to %s: %s' % (platform, cid, e))
+                    return answered, skipped, 'permission error %s' % e.code
+                skipped += 1
+                log('%s: reply failed on %s, continuing: %s' % (platform, cid, e))
+                continue
+            state.setdefault('answered', {})[cid] = {
+                'platform': platform, 'at': iso(now_utc()),
+                'reply_id': str((res or {}).get('id') or '')}
+            answered += 1
+            log('  replied to %s (%s)' % (cid, who or 'unknown'))
+
+        if not dry and item['count'] is not None:
+            seen[key] = {'comments': item['count'], 'at': iso(now_utc())}
+    return answered, skipped, None
+
+
+def prune(state):
+    """Keep the file small: the newest 300 answered ids and 60 post counts are enough."""
+    answered = state.get('answered') or {}
+    if len(answered) > 300:
+        keep = sorted(answered.items(), key=lambda kv: kv[1].get('at') or '', reverse=True)[:300]
+        state['answered'] = dict(keep)
+    seen = state.get('seen') or {}
+    if len(seen) > 60:
+        keep = sorted(seen.items(), key=lambda kv: kv[1].get('at') or '', reverse=True)[:60]
+        state['seen'] = dict(keep)
+
+
+def main():
+    ap = argparse.ArgumentParser(description='Reply publicly to comment-gate comments.')
+    ap.add_argument('--dry-run', action='store_true',
+                    help='log what would be replied to and write nothing')
+    args = ap.parse_args()
+
+    accepted = words()
+    state = load_json(STATE, {'answered': {}, 'seen': {}})
+    state.setdefault('answered', {})
+    state.setdefault('seen', {})
+    before = json.dumps(state, sort_keys=True)
+
+    tokens = {'instagram': os.environ.get('IG_TOKEN', '').strip(),
+              'facebook': os.environ.get('FB_PAGE_TOKEN', '').strip()}
+    missing = [name for name, tok in (('IG_TOKEN', tokens['instagram']),
+                                      ('FB_PAGE_TOKEN', tokens['facebook'])) if not tok]
+    if missing:
+        log('SUMMARY nothing done: missing secret %s' % ', '.join(missing))
+        return 0
+
+    total_answered = total_skipped = 0
+    stopped = []
+    for platform in ('instagram', 'facebook'):
+        answered, skipped, why = run_platform(platform, tokens[platform], state, accepted,
+                                              args.dry_run)
+        total_answered += answered
+        total_skipped += skipped
+        if why:
+            stopped.append('%s: %s' % (platform, why))
+
+    if not args.dry_run:
+        prune(state)
+        if json.dumps(state, sort_keys=True) != before:
+            save_state(state)
+            log('state: written, %d answered id(s) on file' % len(state['answered']))
+        else:
+            log('state: unchanged, nothing to commit')
+
+    log('SUMMARY %s: %d repl%s, %d skipped, %d on file%s'
+        % ('dry run' if args.dry_run else 'run',
+           total_answered, 'y' if total_answered == 1 else 'ies', total_skipped,
+           len(state['answered']),
+           ('; stopped: ' + '; '.join(stopped)) if stopped else ''))
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())
