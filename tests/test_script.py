@@ -167,3 +167,62 @@ def test_the_repairer_never_adds_a_word_of_its_own():
     before_words = set(before.replace('।', ' ').replace('?', ' ').split())
     for word in after.replace('।', ' ').replace('?', ' ').split():
         assert word in before_words or any(word.startswith(a) for a in allowed), word
+
+
+# ---- the explanation card: required, and the one retry that writes it ----------
+
+def test_the_writer_prompt_requires_the_explanation_card():
+    """pk via main 2026-12-19: the card after the quote explains the hardest word. The model
+    used to skip it and the run stopped, because the repairer has no model."""
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert 'अनिवार्य' in mod.PROMPT, 'the prompt has to say the card is required'
+    assert 'भनेको' in mod.PROMPT, 'the prompt has to show the shape'
+    assert 'उपयुक्त भनेको बस्न लायक घर हो' in mod.PROMPT, 'one worked example, pk\'s own line'
+
+
+def test_the_explanation_retry_writes_only_the_card_after_the_quote():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    story = {'cards': [
+        {'type': 'phrase', 'beats': [{'text': 'पहिलो', 'at': 0.1}]},
+        {'type': 'law', 'beats': [{'text': 'संविधानको धारा ३७(१):', 'at': 0.1},
+                                  {'text': '"उपयुक्त आवास"', 'at': 1.0}]},
+        {'type': 'phrase', 'beats': [{'text': 'पुरानो कार्ड', 'at': 0.1}]},
+        {'type': 'end', 'beats': [{'text': 'अन्त्य', 'at': 0.1}]},
+    ]}
+    quote_before = [dict(b) for b in story['cards'][1]['beats']]
+    first_before = [dict(b) for b in story['cards'][0]['beats']]
+
+    def fake_ask(prompt, key):
+        return ({'word': 'उपयुक्त', 'line': 'उपयुक्त भनेको बस्न लायक घर हो।'}, 'fake-model')
+
+    article = {'number': '३७', 'heading': 'आवासको हक', 'quote': 'उपयुक्त आवास'}
+    assert mod.explain_retry(story, article, 'k', ask_fn=fake_ask) is True
+    assert story['cards'][2]['beats'][0]['text'] == 'उपयुक्त भनेको बस्न लायक घर हो।'
+    assert story['cards'][1]['beats'] == quote_before, 'the quote was rewritten'
+    assert story['cards'][0]['beats'] == first_before, 'a card before the quote was rewritten'
+
+
+def test_the_explanation_retry_refuses_a_line_that_does_not_explain():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    story = {'cards': [{'type': 'law', 'beats': []},
+                       {'type': 'phrase', 'beats': [{'text': 'पुरानो', 'at': 0.1}]}]}
+    before = [dict(b) for b in story['cards'][1]['beats']]
+    article = {'number': '३७', 'heading': 'आवासको हक', 'quote': 'x'}
+    assert mod.explain_retry(story, article, 'k', ask_fn=lambda p, k: ({'line': 'यो राम्रो छ।'}, 'm')) is False
+    assert story['cards'][1]['beats'] == before

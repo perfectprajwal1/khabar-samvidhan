@@ -37,6 +37,7 @@ PROMPT = """तपाईं नेपालको संविधानबार
 - पहिलो कार्ड दृश्य वा प्रश्नबाट सुरु हुनुपर्छ, धारा नम्बरबाट होइन।
 - जम्मा ७ वा ८ कार्ड, र सबै कार्ड मिलाएर ६५ देखि ७५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड।
 - कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, त्यो हामी आफैं राख्छौं।
+- उद्धरणपछिको पहिलो कार्ड अनिवार्य छ: त्यस धाराको सबैभन्दा कठिन शब्द कुन हो, त्यो नै भनेर अर्थ लेख्नुहोस्, यसरी: "उपयुक्त भनेको बस्न लायक घर हो।" शब्द नछोप्नुहोस्, र यो कार्ड कहिल्यै नछोड्नुहोस्।
 
 विषय: धारा {number} — {heading}
 यो किन साधारण मान्छेको दिनचर्यामा पर्छ: {why}
@@ -66,6 +67,52 @@ def ask(prompt, key):
         except Exception as exc:            # noqa: BLE001 - any failure moves to the next model
             last = '%s: %s' % (model, str(exc)[:200])
     raise SystemExit('SCRIPT WRITER STOPPED: no Gemini model answered (%s)' % last)
+
+
+EXPLAIN_PROMPT = """तपाईं नेपालको संविधानको धारा {number} पढाउँदै हुनुहुन्छ। पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
+
+धाराको उद्धरण:
+"{quote}"
+
+यसमा सबैभन्दा कठिन शब्द कुन हो? त्यही शब्द नै भनेर, एक छोटो वाक्यमा अर्थ लेख्नुहोस्, यसरी:
+"उपयुक्त भनेको बस्न लायक घर हो।"
+
+आठ शब्दभन्दा बढी नहोस्। कानुनी शब्द नचलाउनुहोस्। JSON मात्र फर्काउनुहोस्:
+{{"word": "कठिन शब्द", "line": "X भनेको ..."}}
+"""
+
+
+def explain_retry(story, article, key, ask_fn=None):
+    """One model request for the one card the repairer cannot write.
+
+    pk via main 2026-12-19: the repairer has no model, so a script that never explained the
+    quote used to stop the run. This asks the model for that one line and nothing else. The
+    quote is never touched: the only card this rewrites is the one straight after it.
+    """
+    ask_fn = ask_fn or ask
+    cards = story.get('cards') or []
+    law_at = next((i for i, c in enumerate(cards) if c.get('type') in ('law', 'quote')), None)
+    if law_at is None or law_at + 1 >= len(cards):
+        print('explain retry: there is no card after the quote to write into')
+        return False
+    slot = cards[law_at + 1]
+    if slot.get('type') == 'end':
+        print('explain retry: the card after the quote is the end card')
+        return False
+    prompt = EXPLAIN_PROMPT.format(number=article.get('number'), heading=article.get('heading'),
+                                   quote=article.get('quote'))
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('explain retry: no model answered (%s)' % str(exc)[:160])
+        return False
+    line = str((data or {}).get('line') or '').strip()
+    if 'भनेको' not in line or len(line.split()) > 10:
+        print('explain retry: the model did not return a usable "X भनेको ..." line: %r' % line[:80])
+        return False
+    slot['beats'] = [{'text': line, 'at': 0.1}]
+    print('explain retry (%s): %s' % (model, line))
+    return True
 
 
 def placeholder_times(cards):
@@ -154,8 +201,19 @@ def main(argv=None):
     try:
         repair.run(loaded, write=True)
     except story_mod.StoryError as exc:
-        print(exc)
-        return 1
+        if 'hardest word' not in str(exc):
+            print(exc)
+            return 1
+        # one extra request, one card, and never the quote
+        if not explain_retry(loaded, article, key):
+            print(exc)
+            return 1
+        path.write_text(json.dumps(loaded, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+        try:
+            repair.run(story_mod.load(path), write=True)
+        except story_mod.StoryError as again:
+            print(again)
+            return 1
     print(script_mod.table(story_mod.load(path)))
     return 0
 
