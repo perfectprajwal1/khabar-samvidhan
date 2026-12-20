@@ -115,3 +115,28 @@ def test_a_ledger_row_can_carry_both_lanes(ledger):
     now = at(19, 23, 45)
     assert chain.next_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'
     assert chain.next_youtube_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'
+
+
+def test_a_third_build_in_a_day_is_refused_however_often_the_cron_fires(tmp_path, monkeypatch,
+                                                                       ledger):
+    """main 2026-12-20: hourly fires plus an hour-long build would keep a build in the air all
+    day. The channel posts two reels a day, so two builds a day is the ceiling, and it holds
+    even when a slot is free."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    ledger([])                       # nothing scheduled: without the ceiling this would start
+    today = datetime.datetime.now(datetime.timezone.utc).astimezone(NPT).strftime('%Y-%m-%d')
+    path.write_text(json.dumps({'days': {today: 1}}), encoding='utf-8')
+    assert chain.main(['should-start']) == 0, 'the second build of the day is allowed'
+    path.write_text(json.dumps({'days': {today: 2}}), encoding='utf-8')
+    assert chain.main(['should-start']) == 1, 'the third build of the day is refused'
+
+
+def test_the_build_count_is_kept_per_day_in_nepal_time(tmp_path, monkeypatch):
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    at1 = datetime.datetime(2026, 12, 19, 18, 30, tzinfo=datetime.timezone.utc)   # 00:15 NPT
+    assert chain.note_build(at1) == 1
+    assert chain.note_build(at1) == 2
+    assert chain.builds(at1) == 2
+    assert chain.builds(at1 + datetime.timedelta(days=1)) == 0, 'a new Nepal day starts again'

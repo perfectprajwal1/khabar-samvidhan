@@ -16,6 +16,12 @@ succeeded in the last 90 minutes, the concurrency group never lets two runs over
 claim stops the same article being picked twice, and the ledger stops a second post.
 Rows below this point are the off-hour schedule; the rows above it are the old one.
 
+The same change adds a ceiling on builds, not just on fires: `scripts/chain.py` counts the
+builds started in a Nepal day in `assets/builds.json` (written when a run claims its
+article) and refuses a third, so an hourly cron cannot keep a build in the air all day for
+slots that are already covered. The counter starts from now; the three runs that started
+before 06:35 NPT on 2026-12-20 predate it and only the one in flight is counted.
+
 A slot counts as **fired** when a `Samvidhan auto reel` run with `event: schedule` exists in the
 two hours after it; the delay is that run's `created_at` minus the slot. It counts as
 **dropped** when the next slot arrives and no such run appeared. Times are UTC from the GitHub

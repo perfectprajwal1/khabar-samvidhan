@@ -115,10 +115,14 @@ jobs:
         # main 2026-12-19: the claim lived on the runner's disk until step 8, which runs
         # after every check. A run that failed anywhere left no claim, so the next run
         # picked the same article again, every two hours, for as long as it kept failing.
+        # main 2026-12-20: the build is counted here too, in assets/builds.json, because this
+        # is the point a run commits to building an article. The ceiling in scripts/chain.py
+        # is two builds a day, so the hourly cron cannot keep a build in the air all day.
         run: |
+          python3 scripts/chain.py note-build
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
-          git add articles.json
+          git add articles.json assets/builds.json
           git diff --cached --quiet && exit 0
           git commit -m "reel: claim article ${{ steps.pick.outputs.number }}"
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }

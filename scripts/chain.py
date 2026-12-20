@@ -39,6 +39,12 @@ QUEUE_HORIZON = datetime.timedelta(hours=26)   # build only while a slot is with
 # none of those is free within the horizon.
 YOUTUBE_HOUR = 8
 YOUTUBE_LANE_DAYS = 60
+# main 2026-12-20: the cron fires hourly now, and a build takes most of an hour, so without a
+# daily ceiling the fires could put a build in the air almost continuously. The channel posts
+# two reels a day, so the chain starts at most two builds a day, however often it is asked.
+# The count is in assets/builds.json, written when a run claims its article.
+BUILD_LEDGER = ROOT / 'assets' / 'builds.json'
+MAX_BUILDS_PER_DAY = 2
 
 
 def ledger():
@@ -97,6 +103,34 @@ def next_youtube_slot(now=None):
                      % YOUTUBE_LANE_DAYS)
 
 
+def builds(now=None):
+    """How many builds this chain has started today, Nepal time."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    day = now.astimezone(NPT).strftime('%Y-%m-%d')
+    try:
+        data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return 0
+    return int((data.get('days') or {}).get(day) or 0)
+
+
+def note_build(now=None):
+    """Count one started build against today. Called by the run that claims its article."""
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    day = now.astimezone(NPT).strftime('%Y-%m-%d')
+    try:
+        data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        data = {}
+    days = data.setdefault('days', {})
+    days[day] = int(days.get(day) or 0) + 1
+    for old_day in sorted(days)[:-31]:
+        days.pop(old_day, None)
+    BUILD_LEDGER.parent.mkdir(parents=True, exist_ok=True)
+    BUILD_LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return days[day]
+
+
 def next_slot(now=None):
     """The first slot that is free, counting from now. Never in the past."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
@@ -129,7 +163,7 @@ def queue_depth(now=None):
 def main(argv=None):
     ap = argparse.ArgumentParser(description='The chain\'s start and hold rules.')
     ap.add_argument('what', choices=('next-slot', 'next-youtube-slot', 'should-start',
-                                     'watchdog', 'waiting'))
+                                     'watchdog', 'waiting', 'note-build', 'builds'))
     args = ap.parse_args(argv)
 
     if args.what == 'next-slot':
@@ -143,8 +177,21 @@ def main(argv=None):
     if args.what == 'waiting':
         print(queue_depth())
         return 0
+    if args.what == 'builds':
+        print(builds())
+        return 0
+    if args.what == 'note-build':
+        print(note_build())
+        return 0
     if args.what == 'should-start':
         now = datetime.datetime.now(datetime.timezone.utc)
+        started = builds(now)
+        if started >= MAX_BUILDS_PER_DAY:
+            print('CHAIN HOLDING: %d build%s started today and the ceiling is %d, so no third '
+                  'reel is built for a slot that is already covered. It starts again after '
+                  'midnight Nepal time.'
+                  % (started, '' if started == 1 else 's', MAX_BUILDS_PER_DAY))
+            return 1
         at = next_slot(now)
         if at - now > QUEUE_HORIZON:
             print('CHAIN HOLDING: the next free slot is %s (%s Nepal), more than %d hours away, so '
@@ -169,6 +216,10 @@ def main(argv=None):
         if last == 'success' and when and (now - when) < datetime.timedelta(minutes=90):
             print('WATCHDOG hold: the last run succeeded %d min ago and dispatched the next one'
                   % int((now - when).total_seconds() / 60))
+            return 0
+        if builds(now) >= MAX_BUILDS_PER_DAY:
+            print('WATCHDOG hold: %d builds already started today, the ceiling is %d'
+                  % (builds(now), MAX_BUILDS_PER_DAY))
             return 0
         at = next_slot(now)
         if at - now > QUEUE_HORIZON:
