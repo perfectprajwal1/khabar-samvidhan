@@ -194,3 +194,56 @@ def test_the_read_back_is_used_when_create_post_does_not_say_the_status(monkeypa
     is kept."""
     calls = _run_one_pass(monkeypatch, tmp_path, {'post': {'id': 'p1'}})
     assert [q for q in calls if 'ReadPost' in q], 'the read-back is the proof, so it is paid for'
+
+
+def test_every_channel_line_carries_its_own_due_time(monkeypatch, tmp_path, capsys):
+    """main 2026-12-21: one "scheduled for" line stood in for all three channels, so २२'s
+    YouTube post, which went three days out, read as if it had gone into the same slot as the
+    other two. A summary standing in for three facts is how a failed post hides, so every line
+    that names a channel names that channel's own slot."""
+    import types
+
+    publish = load_publish()
+    general = datetime.datetime(2026, 12, 21, 2, 15, tzinfo=datetime.timezone.utc)
+    youtube = datetime.datetime(2026, 12, 24, 2, 15, tzinfo=datetime.timezone.utc)
+    monkeypatch.setattr(publish.chain, 'next_slot', lambda now=None: general)
+    monkeypatch.setattr(publish.chain, 'next_youtube_slot', lambda now=None: youtube)
+    monkeypatch.setattr(publish, 'buffer_queue', types.SimpleNamespace(
+        org_id=lambda key: (_ for _ in ()).throw(SystemExit('no buffer in this test'))))
+
+    def fake_gql(key, query, variables=None):
+        if 'organizations' in query:
+            return {'data': {'account': {'organizations': [{'id': 'o1', 'name': 'org'}]}}}
+        if 'channels(' in query:
+            return {'data': {'channels': [
+                {'id': 'c1', 'service': 'tiktok', 'name': 'khabarminute'},
+                {'id': 'c2', 'service': 'youtube', 'name': 'Khabar Minute'}]}}
+        if 'createPost' in query:
+            return {'data': {'createPost': {'post': {
+                'id': 'p-' + str(variables['input']['channelId']), 'status': 'scheduled'}}}}
+        raise AssertionError(query)
+
+    monkeypatch.setattr(publish, 'gql', fake_gql)
+    monkeypatch.setattr(publish, 'CHANNEL_CACHE', tmp_path / 'ch.json')
+    monkeypatch.setattr(publish, 'LEDGER', tmp_path / 'posted.json')
+    monkeypatch.setattr(publish, 'SCHEDULED', tmp_path / 'scheduled')
+    monkeypatch.setattr(publish, 'PLATFORMS', ['tiktok', 'youtube'])
+    monkeypatch.setattr(publish, 'story_mod', types.SimpleNamespace(load=lambda p: {
+        'caption': 'क्याप्सन', 'article': {'citation': 'धारा २४(४)'}, 'cards': [],
+        'source_article': '२४'}))
+    monkeypatch.setattr(publish, 'script_mod', types.SimpleNamespace(
+        problems=lambda story: [], gate=lambda: {'enabled': False}))
+    monkeypatch.setenv('BUFFER_API_KEY', 'key')
+    story_dir = tmp_path / 'stories' / 'dhara24'
+    story_dir.mkdir(parents=True)
+    reel = tmp_path / 'reel.mp4'
+    reel.write_bytes(b'x' * 32)
+    assert publish.main([str(story_dir), str(reel), '--url', 'https://example.invalid/r.mp4']) == 0
+
+    out = capsys.readouterr().out
+    assert 'general lane (facebook, tiktok): 2026-12-21 08:00 Nepal' in out, out
+    assert 'youtube lane: 2026-12-24 08:00 Nepal' in out, out
+    assert ('tiktok (khabarminute): posted, id p-c1, status scheduled, due 2026-12-21 08:00 Nepal'
+            in out), out
+    assert ('youtube (Khabar Minute): posted, id p-c2, status scheduled, due 2026-12-24 08:00 Nepal'
+            in out), out

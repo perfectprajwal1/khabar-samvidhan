@@ -372,11 +372,23 @@ def main(argv=None):
 
     due = _due(when)
     yt_due = _due(yt_when)
+
+    def lane_label(at):
+        """One channel's own slot, said the same way everywhere in this log.
+
+        main 2026-12-21: this step printed one "scheduled for" line standing in for all three
+        channels, and the YouTube post that went three days out read as if it had gone into the
+        same slot as the other two. A summary line standing in for three facts is exactly how a
+        failed post hides, so every line that names a channel names that channel's own due time.
+        """
+        if not at:
+            return 'immediately'
+        return '%s Nepal' % at.astimezone(npt).strftime('%Y-%m-%d %H:%M')
+
     if due:
-        print('scheduled for %s (%s Nepal time)' % (due, when.astimezone(npt).strftime('%Y-%m-%d %H:%M')))
-    if yt_due and yt_due != due:
-        print('youtube goes to its own slot %s (%s Nepal time)'
-              % (yt_due, yt_when.astimezone(npt).strftime('%Y-%m-%d %H:%M')))
+        print('general lane (facebook, tiktok): %s' % lane_label(when))
+    if yt_due:
+        print('youtube lane: %s' % lane_label(yt_when))
     if args.dry:
         print('would post article %s to %s as "%s"' % (number, ', '.join(s for s, _, _ in live),
                                                       caption[:60]))
@@ -417,7 +429,9 @@ def main(argv=None):
                 posted.append((service, name, post['id'], status))
                 record(number, [service], due=lane_due,
                        lane='youtube' if service == 'youtube' else 'general')   # straight away, before the next service
-                print('%s (%s): posted, id %s, status %s' % (service, name, post['id'], status))
+                print('%s (%s): posted, id %s, status %s, due %s'
+                      % (service, name, post['id'], status,
+                         lane_label(yt_when if service == 'youtube' else when)))
             else:
                 message = str(result.get('message') or '')
                 errors = str(answer.get('errors') or '')
@@ -427,7 +441,8 @@ def main(argv=None):
                     # channel can be tried again later. That is a failure, not an unknown.
                     why = (message or errors)[:200]
                     failed.append((service, why))
-                    print('PUBLISH FAILED on %s: %s' % (service, why))
+                    print('PUBLISH FAILED on %s for its %s slot: %s'
+                          % (service, lane_label(yt_when if service == 'youtube' else when), why))
                     continue
                 why = 'no post in the answer'
                 # main 2026-12-19: an answer that parsed but carried no post left no record, so

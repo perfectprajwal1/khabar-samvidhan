@@ -95,6 +95,25 @@ def in_error(nodes):
     return [n for n in nodes if str(n.get('status')) == 'error']
 
 
+def stale_errors(nodes):
+    """Posts that hold a slot and still carry an old error message on them.
+
+    main 2026-12-21: २४'s YouTube post was moved to the next free morning and its status went
+    back to scheduled, but Buffer kept the "daily posting limit" message on it. A post in that
+    state is invisible to in_error() - it is not in error, it is waiting - so the only way to
+    find it was to read the queue by hand. Nothing here moves it: it has a slot and may well
+    post. It is said out loud in the run log so that nobody has to remember to look.
+    """
+    out = []
+    for n in nodes:
+        if str(n.get('status')) not in ('scheduled', 'sending'):
+            continue
+        message = (n.get('error') or {}).get('message')
+        if message:
+            out.append(n)
+    return out
+
+
 def lane_hours(service):
     return (LANE_HOUR[service],) if service in LANE_HOUR else GENERAL_HOURS
 
@@ -153,6 +172,14 @@ def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print)
     """
     nodes = list(nodes if nodes is not None else posts(key, org))
     services = services if services is not None else {c['id']: c['service'] for c in channels(key, org)}
+    for node in stale_errors(nodes):
+        # not moved, only said: a post that holds a slot is left to post. It is here so the run
+        # log carries the warning instead of leaving it to someone to read the queue by hand.
+        at = parse(node.get('dueAt'))
+        log('WARNING post %s on %s holds the %s slot and still carries an old error: %s'
+            % (node.get('id'), service_of(node.get('channelId'), services),
+               at.astimezone(NPT).strftime('%Y-%m-%d %H:%M') if at else node.get('dueAt'),
+               (node.get('error') or {}).get('message')))
     moves = []
     for node in in_error(nodes):
         channel_id = node.get('channelId')
@@ -194,10 +221,12 @@ def show(key, org, log=print):
     log('%d posts in Buffer' % len(nodes))
     for n in nodes:
         at = parse(n.get('dueAt'))
-        log('%-9s %-9s due %-16s %s'
+        message = (n.get('error') or {}).get('message')
+        log('%-9s %-9s due %-16s %s%s'
             % (n.get('status'), service_of(n.get('channelId'), services),
                at.astimezone(NPT).strftime('%Y-%m-%d %H:%M') if at else '-',
-               (n.get('text') or '')[:48]))
+               (n.get('text') or '')[:48],
+               '  [STALE ERROR: %s]' % message if message and str(n.get('status')) != 'error' else ''))
     return nodes
 
 

@@ -112,3 +112,34 @@ def test_the_run_requeues_before_it_publishes():
                    if 'buffer_queue.py' in str(s.get('run') or ''))
     publish = next(i for i, n in enumerate(names) if n.startswith('9. Publish'))
     assert requeue < publish, 'a post in error is picked up before the next one is scheduled'
+
+
+def test_a_scheduled_post_that_still_carries_an_old_error_is_said_out_loud(monkeypatch):
+    """main 2026-12-21: २४'s YouTube post was moved to a new morning and went back to scheduled,
+    but Buffer kept the old "daily posting limit" message on it. in_error() cannot see a post
+    like that - it is waiting, not failed - so the queue read is the only thing that finds it.
+    It is left where it is and warned about, not moved."""
+    nodes = [post('scheduled', 23, 8,
+                  message='The daily posting limit for this channel has been reached!')]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
+                       log=said.append)
+    assert moves == [], 'a post that holds a slot is not moved'
+    assert any(line.startswith('WARNING post p1 on youtube') and 'daily posting limit' in line
+               for line in said), said
+
+
+def test_the_show_marks_a_stale_error_and_leaves_a_real_one_alone(monkeypatch):
+    nodes = [post('scheduled', 23, 8, message='old message'),
+             post('error', 24, 8, ident='p2', message='live message')]
+    monkeypatch.setattr(bq, 'posts', lambda key, org: nodes)
+    monkeypatch.setattr(bq, 'channels', lambda key, org: [
+        {'id': YT, 'service': 'youtube', 'name': 'Khabar Minute'}])
+    said = []
+    bq.show('k', 'o', log=said.append)
+    stale = [line for line in said if 'STALE ERROR: old message' in line]
+    assert len(stale) == 1 and stale[0].startswith('scheduled'), said
+    assert not [line for line in said if 'STALE ERROR: live message' in line], \
+        'a post actually in error is already the thing requeue acts on'
