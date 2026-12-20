@@ -85,3 +85,19 @@ def test_two_runs_can_never_overlap_and_a_repeat_fire_finds_the_work_done():
     guard = [s for s in steps if str(s.get('name', '')).startswith('0.')]
     assert guard, 'the watchdog guard step is what makes a repeat fire a no-op'
     assert 'chain.py watchdog' in guard[0]['run']
+
+
+def test_the_claim_is_released_at_the_end_of_the_job_not_beside_the_claim():
+    """Run 50569166592 failed in step 4 and left २५ claimed: the release step sat right after
+    the claim, so `if: failure()` had already been decided when the failure happened later.
+    A claimed article that never gets built is an exclusion by accident, which the gate rule
+    forbids."""
+    data = workflow()
+    steps = list(data['jobs'].values())[0]['steps']
+    names = [str(s.get('name') or '') for s in steps]
+    assert not any(n.startswith('1c.') for n in names), 'the release cannot sit beside the claim'
+    release = [i for i, n in enumerate(names) if 'Release the claim' in n]
+    assert len(release) == 1, names
+    build = next(i for i, n in enumerate(names) if n.startswith('4. Build the cards'))
+    assert release[0] > build, 'it has to run after the steps that can fail'
+    assert steps[release[0]].get('if') == 'failure()'

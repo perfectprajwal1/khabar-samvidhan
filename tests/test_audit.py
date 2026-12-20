@@ -25,10 +25,17 @@ def test_1_the_claim_is_pushed_at_the_pick_and_released_on_failure():
     claim = named('Push the claim now')
     assert claim, 'no step pushes articles.json after the pick'
     assert 'articles.json' in claim[0]['run']
-    release = named('Release the claim if this run fails')
+    # main 2026-12-20: it is called "11. Release the claim if this run failed anywhere" now and
+    # it sits at the end of the job. Beside the claim, `if: failure()` was already decided when
+    # the failure happened later, and run 50569166592 left २५ claimed after failing in step 4.
+    release = named('Release the claim')
     assert release, 'no failure step releases the claim'
     assert release[0]['if'] == 'failure()'
     assert '--release' in release[0]['run']
+    at = steps().index(release[0])
+    build = next(i for i, s in enumerate(steps())
+                 if str(s.get('name') or '').startswith('4. Build the cards'))
+    assert at > build, 'a release beside the claim cannot see a failure that happens later'
 
 
 def test_2_the_article_is_marked_after_the_post():

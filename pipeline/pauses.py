@@ -14,6 +14,14 @@ short dips the take already has, at the card boundaries, to TARGET seconds of si
 ever inserts silence inside a dip that is already silence: a boundary with no dip at all is left
 alone and reported, because splicing silence into a spoken syllable would cut a word.
 
+main 2026-12-20: it ran before the take had word times, so it found its boundaries with the
+rate fallback while the build found them with the take's own words - and on धारा २५ it spliced
+250 ms of silence into the middle of the law card's speech, at 20.41 s, where the rate path
+thought a card ended and the words said one did not. A repair that edits audio it has not
+measured is worse than no repair. It now insists on the word times, and when it does insert
+silence it moves the word times after the cut by the same amount, so the take and its words
+still agree.
+
     python3 -m pipeline.pauses stories/dhara23            # widen in place, keep the original
     python3 -m pipeline.pauses stories/dhara23 --dry      # say what it would do
 """
@@ -61,6 +69,44 @@ def _write(path, x, ch, sr):
     w.close()
 
 
+def heard_path(voice):
+    """Where the take's own word times live: beside the voice, written by scripts/hear.py."""
+    return Path(str(voice)).with_name('heard.json')
+
+
+def load_heard(voice):
+    import json
+    path = heard_path(voice)
+    if not path.is_file():
+        return None
+    try:
+        heard = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return heard if isinstance(heard, list) and heard else None
+
+
+def shift_words(heard, at, add):
+    """Move every word that starts after an inserted silence by the same amount.
+
+    The take and its word times are two records of one thing; splicing silence into the take
+    without moving the words makes every later word early by the amount spliced in, which is a
+    drift the sync gate would then blame on the voice.
+    """
+    for h in heard:
+        for key in ('start', 'end'):
+            v = h.get(key)
+            if v is None:
+                continue
+            try:
+                v = float(v)
+            except (TypeError, ValueError):
+                continue
+            if v >= at:
+                h[key] = v + add
+    return heard
+
+
 def boundaries(story):
     """Every card boundary the aligner placed, as (index, start, end) of the silence gap."""
     from pipeline import align as align_mod   # imported here so the module loads on its own
@@ -76,7 +122,7 @@ def boundaries(story):
     return out
 
 
-def widen(story_path, target=TARGET, dry=False):
+def widen(story_path, target=TARGET, dry=False, require_words=False):
     story_path = Path(story_path)
     story = story_mod.load(story_path / 'story.json')
     # main 2026-12-19: the story's voice field can be a bare file name, a path relative to the
@@ -85,6 +131,11 @@ def widen(story_path, target=TARGET, dry=False):
     raw = Path(str(story.get('voice') or 'voice.ogg'))
     tries = [raw] if raw.is_absolute() else [story_path / raw, raw, story_path / raw.name]
     voice = next((p for p in tries if p.is_file()), story_path / raw.name)
+    heard = load_heard(voice)
+    if require_words and heard is None:
+        print('%s: no heard.json beside the voice, so no boundary here can be trusted - '
+              'not widening. The word times are written before this step runs.' % story_path.name)
+        return [], []
     gaps = boundaries(story)
     x, ch, sr = _read(voice)
     plan, skipped = [], []
@@ -115,6 +166,8 @@ def widen(story_path, target=TARGET, dry=False):
         n = int(round(add * sr))
         silence = np.zeros(n, dtype=np.int16) if x.ndim == 1 else np.zeros((n, ch), dtype=np.int16)
         x = np.concatenate([x[:at], silence, x[at:]])
+        if heard:
+            shift_words(heard, at / float(sr), add)
     tmp = voice.with_suffix('.pauses.wav')
     _write(tmp, x, ch, sr)
     # the take is written back as the format the pipeline reads, through ffmpeg, so the story's
@@ -123,6 +176,10 @@ def widen(story_path, target=TARGET, dry=False):
     subprocess.run(['ffmpeg', '-y', '-hide_banner', '-loglevel', 'error', '-i', str(tmp),
                     *codec, str(voice)], check=True)
     tmp.unlink()
+    if heard:
+        import json
+        heard_path(voice).write_text(json.dumps(heard, ensure_ascii=False), encoding='utf-8')
+        print('moved %d word times by the silence inserted' % len(heard))
     print('wrote %s (%d boundaries widened)' % (voice, len(plan)))
     return plan, skipped
 
@@ -133,7 +190,7 @@ def main(argv=None):
     ap.add_argument('--target', type=float, default=TARGET)
     ap.add_argument('--dry', action='store_true')
     args = ap.parse_args(argv)
-    widen(args.story_dir, target=args.target, dry=args.dry)
+    widen(args.story_dir, target=args.target, dry=args.dry, require_words=True)
     return 0
 
 

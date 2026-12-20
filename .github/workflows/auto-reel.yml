@@ -117,17 +117,6 @@ jobs:
           git commit -m "reel: claim article ${{ steps.pick.outputs.number }}"
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
-      - name: 1c. Release the claim if this run fails
-        if: failure()
-        run: |
-          python3 scripts/pick_article.py --release "${{ steps.pick.outputs.number }}" || true
-          git add articles.json || true
-          git diff --cached --quiet && exit 0
-          git config user.name "samvidhan bot"
-          git config user.email "bot@users.noreply.github.com"
-          git commit -m "reel: release the claim on article ${{ steps.pick.outputs.number }}" || true
-          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
-
       - name: 2. Write the script, at the class 6 standard
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
@@ -140,15 +129,7 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/voice.py "stories/${{ steps.pick.outputs.slug }}"
 
-      - name: 3a. Every card boundary gets a real pause
-        # main 2026-12-19: the धारा २३ take read its last two cards as one breath (80 ms
-        # between them), the aligner split that dip and the independent detector merged it, and
-        # the sync gate refused the build at 470 ms and 280 ms. This widens the short dips the
-        # take already has to 450 ms, so both methods agree on the edge. It only inserts
-        # silence inside silence: a boundary with no dip is left alone and reported.
-        run: python3 -m pipeline.pauses "stories/${{ steps.pick.outputs.slug }}"
-
-      - name: 3b. Word times for the take
+      - name: 3a. Word times for the take
         # The aligner fits the cards to the voice. Energy valleys say where somebody stopped,
         # not where a word is, so the take's own word times are written here and used first.
         # A failure here never fails the run: the aligner falls back to its rate path.
@@ -161,6 +142,21 @@ jobs:
           python3 -m pip install --user --break-system-packages faster-whisper "av>=13,<19"
           python3 -c "import av, faster_whisper; print('av', av.__version__, 'faster-whisper', faster_whisper.__version__)"
           python3 scripts/hear.py "stories/${{ steps.pick.outputs.slug }}"
+
+      - name: 3b. Every card boundary gets a real pause, on the word times
+        # main 2026-12-19: the धारा २३ take read its last two cards as one breath (80 ms
+        # between them), the aligner split that dip and the independent detector merged it, and
+        # the sync gate refused the build at 470 ms and 280 ms. This widens the short dips the
+        # take already has to 450 ms, so both methods agree on the edge. It only inserts
+        # silence inside silence: a boundary with no dip is left alone and reported.
+        #
+        # main 2026-12-20: it runs after the word times now, not before. Before them it found
+        # its boundaries with the rate fallback while the build found them with the take's own
+        # words, and on धारा २५ it spliced 250 ms of silence into the middle of the law card's
+        # speech at 20.41 s - a card edge the words say is not there. With heard.json present
+        # it widens the real boundaries, and it moves the word times after each cut by the
+        # amount it inserted.
+        run: python3 -m pipeline.pauses "stories/${{ steps.pick.outputs.slug }}"
 
       - name: 4. Build the cards and the mix
         run: |
@@ -318,6 +314,22 @@ jobs:
           python3 scripts/chain.py should-start || { echo 'the chain is holding, no new reel'; exit 0; }
           gh workflow run auto-reel.yml --ref main -f publish=yes -f watchdog=no
           echo 'next run dispatched' | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 11. Release the claim if this run failed anywhere
+        # main 2026-12-20: this step used to sit right after the claim, where `if: failure()` had
+        # already been decided - so a run that died later, in the build or in a check, left its
+        # article claimed forever and the next run walked past it. Run 50569166592 failed in step
+        # 4 and २५ stayed claimed. It lives at the end of the job now, where "did this run fail"
+        # is a question with a real answer.
+        if: failure()
+        run: |
+          python3 scripts/pick_article.py --release "${{ steps.pick.outputs.number }}" || true
+          git add articles.json || true
+          git diff --cached --quiet && exit 0
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git commit -m "reel: release the claim on article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: Upload the reel
         if: always()

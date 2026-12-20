@@ -85,14 +85,49 @@ def test_a_boundary_with_no_dip_is_left_alone(tmp_path, monkeypatch):
     assert duration(d / 'voice.wav') == before, 'nothing is spliced into running speech'
 
 
-def test_the_workflow_widens_the_pauses_before_it_asks_for_word_times():
+def test_the_workflow_asks_for_word_times_before_it_widens_pauses():
+    """main 2026-12-20: the order was the other way round, so the widener found its boundaries
+    with the rate fallback while the build found them with the take's own words. On धारा २५ it
+    spliced 250 ms of silence into the middle of the law card's speech at 20.41 s, where the
+    rate path guessed a card ended. It cannot widen a boundary it has not measured."""
     steps = yaml.safe_load((ROOT / '.github' / 'workflows' / 'auto-reel.yml').read_text(
         encoding='utf-8'))['jobs']['reel']['steps']
     names = [str(s.get('name') or '') for s in steps]
     pauses = next(i for i, s in enumerate(steps) if 'pipeline.pauses' in str(s.get('run') or ''))
-    words = next(i for i, n in enumerate(names) if n.startswith('3b.'))
+    words = next(i for i, n in enumerate(names) if n.startswith('3a. Word times'))
     voice = next(i for i, n in enumerate(names) if n.startswith('3. Voice'))
-    assert voice < pauses < words, 'the pause fix runs after the take and before its word times'
+    assert voice < words < pauses, 'the words come first, then the pauses they locate'
+
+
+def test_the_word_times_move_with_the_silence_that_is_inserted(tmp_path, monkeypatch):
+    """The take and its word times are two records of one thing. Splicing silence without
+    moving the words makes every later word early by exactly the amount spliced in, and the
+    sync gate would blame the voice for a drift the repair created."""
+    m = mod()
+    d = write_story(tmp_path, gaps=[0.08])
+    heard = [{'w': 'एक', 'start': 0.05, 'end': 0.55, 'p': 0.9},
+             {'w': 'दुई', 'start': 0.75, 'end': 1.25, 'p': 0.9}]
+    (d / 'heard.json').write_text(json.dumps(heard, ensure_ascii=False), encoding='utf-8')
+    monkeypatch.setattr(m, 'boundaries', lambda story: [(1, 0.6, 0.68)])
+    plan, skipped = m.widen(d, target=0.45)
+    assert len(plan) == 1
+    add = plan[0][4]
+    moved = json.loads((d / 'heard.json').read_text(encoding='utf-8'))
+    assert moved[0]['start'] == 0.05 and moved[0]['end'] == 0.55, 'a word before the cut stays put'
+    assert abs(moved[1]['start'] - (0.75 + add)) < 1e-6
+    assert abs(moved[1]['end'] - (1.25 + add)) < 1e-6
+
+
+def test_it_refuses_to_widen_without_word_times(tmp_path, monkeypatch):
+    """Without heard.json every boundary is a rate guess, and the step that edits audio has no
+    business guessing. It says so and leaves the take alone; the sync gate decides."""
+    m = mod()
+    d = write_story(tmp_path, gaps=[0.08])
+    before = duration(d / 'voice.wav')
+    monkeypatch.setattr(m, 'boundaries', lambda story: [(1, 0.6, 0.68)])
+    plan, skipped = m.widen(d, target=0.45, require_words=True)
+    assert plan == [] and skipped == []
+    assert duration(d / 'voice.wav') == before
 
 
 def test_the_voice_path_is_found_however_the_story_writes_it(tmp_path, monkeypatch):
