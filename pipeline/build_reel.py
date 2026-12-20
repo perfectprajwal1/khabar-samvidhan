@@ -98,7 +98,17 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
         if not problems:
             break
         named = [int(m.group(1)) - 1 for m in re.finditer(r'card (\d+)', '\n'.join(problems))]
+        spoken_now = len(script_mod.spoken(story))
         if not repair_mod.merge_for_timing(story, named, write=True):
+            if spoken_now - 1 < script_mod.SPOKEN_CARDS[0]:
+                raise story_mod.StoryError(
+                    'the reel is out of sync with its voice:\n  %s\n'
+                    'The fix for that is a merge, and the merge is refused: the reel has %d '
+                    'spoken cards and the script rule takes %d to %d, so joining two of them '
+                    'leaves too few. The take has to give every card its own pause - the card '
+                    'count is not where this gets fixed.'
+                    % ('\n  '.join(problems), spoken_now, script_mod.SPOKEN_CARDS[0],
+                       script_mod.SPOKEN_CARDS[1]))
             raise story_mod.StoryError(
                 'the reel is out of sync with its voice:\n  %s\n'
                 'The card times come from the audio, so this is either a take that does '

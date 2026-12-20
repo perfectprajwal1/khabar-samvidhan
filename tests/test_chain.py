@@ -23,6 +23,12 @@ def ledger(tmp_path, monkeypatch):
     path = tmp_path / 'posted.json'
     path.write_text(json.dumps({'posts': []}), encoding='utf-8')
     monkeypatch.setattr(chain, 'LEDGER', path)
+    # main 2026-12-20: this fixture patched the posting ledger but not the build ledger, so these
+    # tests read the repo's own assets/builds.json. On the day the real chain spent its two joins
+    # the "builds while a slot is close" test failed on real data rather than on the rule.
+    builds = tmp_path / 'builds.json'
+    builds.write_text(json.dumps({'days': {}}), encoding='utf-8')
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', builds)
 
     def write(rows):
         path.write_text(json.dumps({'posts': rows}, ensure_ascii=False), encoding='utf-8')

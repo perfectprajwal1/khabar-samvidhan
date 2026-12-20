@@ -39,7 +39,9 @@ PROMPT = """तपाईं नेपालको संविधानबार
 - पहिलो कार्डमा "हाम्रो संविधानमा" भन्ने वाक्य पनि नलेख्नुहोस्: त्यो पनि धारा नम्बर सुनाएजस्तै हो।
 - अन्तिम कार्ड प्रश्नले सकिनुपर्छ: "तिमीलाई यस्तो भयो भने के गर्छौ?" जस्तो, जसको जवाफ सुन्ने मान्छेले मनमा दिन सक्छ। "कमेन्ट गर्नुहोस्" वा "सहमत हुनुहुन्छ?" जस्तो कुरा नलेख्नुहोस्।
 - अन्तिमभन्दा अघिल्लो कार्ड पूरा वाक्य (।) ले सकिनुपर्छ, र त्यसले हकलाई उसको आफ्नै दिनमा फर्काउँछ।
-- जम्मा ७ वा ८ कार्ड, र सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
+- ठ्याक्कै {write_cards} कार्ड लेख्नुहोस् - न बढी, न कम। रिलमा जम्मा {total_cards} बोलिने कार्ड हुन्छन्, र नियम ७ देखि १० हो। बाँकी तीन कार्ड हामी आफैं थप्छौं: धारा नम्बर भन्ने कार्ड, कानुनको उद्धरणको कार्ड, र "अब के गर्ने?" कार्ड। तपाईंले {write_cards} भन्दा फरक संख्यामा कार्ड लेख्नुभयो भने रिल नियमबाहिर जान्छ र बन्नै पाउँदैन।
+- उद्धरणको कार्ड र त्यो भन्ने कार्ड (धारा नम्बर भन्ने कार्ड) दुई छुट्टै कार्ड हुन्, र ती कहिल्यै जोडिँदैनन्। ती दुवै आफ्नै कार्डमा रहन्छन्, त्यसैले ती दुई वाक्य तपाईं लेख्नु पर्दैन, र तिनलाई अरू कार्डसँग जोड्न पनि हुँदैन।
+- सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
 - कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, र "धारा चौबीस, हाम्रो संविधानमा यस्तो छ" भन्ने वाक्य पनि लेख्नु पर्दैन: ती दुई कार्ड हामी आफैं राख्छौं। धारा नम्बर कुनै कार्डमा नलेख्नुहोस्।
 - उद्धरणपछिको पहिलो कार्ड अनिवार्य छ: त्यस धाराको सबैभन्दा कठिन शब्द कुन हो, त्यो नै भनेर अर्थ लेख्नुहोस्, यसरी: "उपयुक्त भनेको बस्न लायक घर हो।" शब्द नछोप्नुहोस्, र यो कार्ड कहिल्यै नछोड्नुहोस्।
 
@@ -540,6 +542,24 @@ def build_story(story_id, article, lines, caption, steps=None):
     }
 
 
+def writer_card_count(article, steps):
+    """How many cards to ask the writer for, so the reel lands inside the script rule.
+
+    main 2026-12-20, main's instruction: the writer is told the exact number up front. The reel
+    is the writer's cards plus the announcement, the quote cards and the steps card, and the
+    rule counts all of them, so the number the writer is given depends on the other three.
+    """
+    lo, hi = script_mod.SPOKEN_CARDS
+    try:
+        quotes = len(quote_cards(article))
+    except Exception:                      # no quote on this article: assume the usual one
+        quotes = 1
+    fixed = 1 + quotes + (1 if steps else 0)
+    want = 8 - fixed                       # the middle of the range, so one card either way fits
+    want = max(lo - fixed, min(hi - fixed, want))
+    return max(2, want), max(2, want) + fixed
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='Write one reel script at the class 6 standard.')
     ap.add_argument('story_dir')
@@ -570,7 +590,20 @@ def main(argv=None):
         filled.setdefault('why', article.get('heading') or '')
         filled.setdefault('heading', '')
         filled.setdefault('number', '')
+        # main 2026-12-20, main's instruction: the writer is told the card rule up front, as an
+        # exact number it can obey, instead of the rule being discovered at step 7 after a join.
+        # The steps card is asked for first so the count handed to the writer is the real one:
+        # the reel is the writer's cards plus the announcement, the quote and the steps card.
+        steps = article.get('steps')
+        if steps is None:
+            steps = ask_steps(article, key)
+        want, total = writer_card_count(filled, steps)
+        filled['write_cards'] = want
+        filled['total_cards'] = total
         data, model = ask(PROMPT.format(**filled), key)
+        print('the writer was asked for %d cards; with the three we add, the reel has %d '
+              '(the rule takes %d to %d)'
+              % (want, total, script_mod.SPOKEN_CARDS[0], script_mod.SPOKEN_CARDS[1]))
     lines = [str(x) for x in (data.get('cards') or []) if str(x).strip()]
     caption = str(data.get('caption') or '').strip()
     # main 2026-12-19 (GLM audit): with no cards the story is [lead, quote], and the closing
@@ -584,9 +617,8 @@ def main(argv=None):
 
     story_dir = Path(args.story_dir)
     story_dir.mkdir(parents=True, exist_ok=True)
-    steps = article.get('steps')
-    if steps is None:
-        steps = ask_steps(article, key) if not approved else []
+    if approved:
+        steps = article.get('steps') or []
     story = build_story(story_dir.name, article, lines, caption, steps=steps)
     path = story_dir / 'story.json'
     path.write_text(json.dumps(story, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')

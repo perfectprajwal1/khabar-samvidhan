@@ -1006,3 +1006,44 @@ def test_the_ideographic_full_stop_becomes_the_danda_when_the_story_is_written()
     spec.loader.exec_module(mod)
     assert mod._nepali_punct('पुलिसले तिमीलाई पिट्न मिल्दैन\u3002') == 'पुलिसले तिमीलाई पिट्न मिल्दैन\u0964'
     assert mod._nepali_punct('पहिलो\u0964 दोस्रो\u0964') == 'पहिलो\u0964 दोस्रो\u0964', 'a danda is left alone'
+
+
+def test_the_writer_is_told_the_exact_card_count_and_the_two_cards_that_never_merge():
+    """main 2026-12-20, main's instruction: ३०, २५ and २६ all died on the same shape - a card
+    count the rule would not accept. The writer is told the number up front now, and that the
+    quote card and the card announcing it are each their own card."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('write_script', str(ROOT / 'scripts' / 'write_script.py'))
+    ws = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ws)
+    from pipeline import script as script_mod
+    assert '{write_cards}' in ws.PROMPT and '{total_cards}' in ws.PROMPT
+    assert 'उद्धरणको कार्ड र त्यो भन्ने कार्ड' in ws.PROMPT
+    article = {'clause': 'धारा २५(१)', 'number': '२५',
+               'quote': 'प्रत्येक नागरिकलाई कानूनको अधीनमा रही सम्पत्ति आर्जन गर्ने हक हुनेछ।'}
+    for steps in ([], [{'text': 'निवेदन दिनु', 'from': 'कानूनको अधीनमा'}]):
+        want, total = ws.writer_card_count(article, steps)
+        lo, hi = script_mod.SPOKEN_CARDS
+        assert lo <= total <= hi, (steps, want, total)
+        assert want >= 2
+    text = ws.PROMPT.format(write_cards=5, total_cards=8, number='२५', heading='सम्पत्ति',
+                            why='जग्गा')
+    assert 'ठ्याक्कै 5 कार्ड' in text and 'जम्मा 8 बोलिने कार्ड' in text
+
+
+def test_a_merge_that_would_leave_too_few_cards_is_refused():
+    """main 2026-12-20, main's instruction: the merge must refuse to cross the minimum rather
+    than do it and let the check fail afterwards. धारा २६ merged from seven spoken cards to
+    six and the reel spent a Kaggle join before step 7 refused it."""
+    from pipeline import script as script_mod
+    cards = [{'type': 'phrase', 'in': float(i), 'out': float(i) + 1.0,
+              'beats': [{'text': 'लाइन %d हो।' % i, 'at': float(i) + 0.1}]} for i in range(6)]
+    cards.insert(3, {'type': 'law', 'in': 3.5, 'out': 4.5,
+                     'beats': [{'text': '"धारा"', 'at': 3.6}]})
+    cards.append({'type': 'end', 'in': 9.0, 'out': 10.0, 'beats': []})
+    story = {'id': 'dhara98', 'article': {'number': '२८'}, 'cards': cards, 'sound': {'hits': []}}
+    assert len(script_mod.spoken(story)) == script_mod.SPOKEN_CARDS[0], 'the fixture sits on the floor'
+    said = []
+    assert repair.merge_for_timing(story, [1], write=False, log=said.append) == []
+    assert len(script_mod.spoken(story)) == script_mod.SPOKEN_CARDS[0], 'nothing was merged away'
+    assert any('cannot be merged' in line for line in said), said

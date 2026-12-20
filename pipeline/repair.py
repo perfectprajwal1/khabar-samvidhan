@@ -236,6 +236,15 @@ def merge_for_timing(story, cards, write=True, log=print):
         # it into the card before it made a reel that passed the sync gate and then failed the
         # script rule (धारा ३०, run 50520971840, after a 46-minute Kaggle join). The take has to
         # give that line a real pause; the card structure is not where this gets fixed.
+        # main 2026-12-20, main's instruction: a merge fixes timing by taking a card away, and
+        # the script rule counts cards. Refusing here means the build fails at step 4 with the
+        # count named, instead of passing the gate, spending a Kaggle join, and failing step 7.
+        spoken_now = len(script_mod.spoken(story))
+        if spoken_now - 1 < script_mod.SPOKEN_CARDS[0]:
+            _log_say(log, '  card %d cannot be merged: the reel has %d spoken cards and the rule '
+                          'takes %d to %d, so joining it would leave too few'
+                      % (i + 1, spoken_now, script_mod.SPOKEN_CARDS[0], script_mod.SPOKEN_CARDS[1]))
+            continue
         if (i + 1 < len(story['cards'])
                 and story['cards'][i + 1].get('type') in script_mod.QUOTE_TYPES):
             _log_say(log, '  card %d announces the quote and stays its own card, so the take '
