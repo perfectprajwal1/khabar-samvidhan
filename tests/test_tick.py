@@ -133,3 +133,18 @@ def test_a_live_build_makes_a_whole_tick_cost_a_hold(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert 'TICK hold' in out and 'in_progress' in out
     assert not [c for c in calls if c[:3] == ['gh', 'workflow', 'run']], 'nothing may be dispatched behind a live build'
+
+
+def test_a_holding_chain_costs_seconds_not_a_twenty_minute_sleep():
+    """The join ceiling is spent and nothing is live: there is nothing for this tick to hand
+    over to, so it exits and leaves the restart to the cron."""
+    ticks = [run('in_progress', 1, run_id=9)]
+    ok, wait, why = tick.handoff_plan(ticks, mine_id=9, now=NOW, live=False, may_start=False)
+    assert not ok and wait == 0, why
+    assert 'nothing to do' in why
+
+
+def test_a_live_build_still_hands_over_so_a_tick_waits_for_it():
+    ticks = [run('in_progress', 1, run_id=9)]
+    ok, wait, why = tick.handoff_plan(ticks, mine_id=9, now=NOW, live=True, may_start=False)
+    assert ok, why

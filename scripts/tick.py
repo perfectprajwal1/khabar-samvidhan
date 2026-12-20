@@ -16,6 +16,8 @@ The guards, because a loop that dispatches itself can run away:
     before handing over, so the loop cannot become a hot loop;
   * a minimum gap between builds, so a build that dies in its first minute cannot be retried
     on the very next tick;
+  * a holding chain costs seconds: with nothing live and the join ceiling spent, the tick
+    exits instead of sleeping twenty minutes to hand over to another do-nothing tick;
   * one handover: only the newest tick in the list hands over. A queued tick that runs late
     finds a newer one already in the loop and hands nothing over, so a pile-up of ticks cannot
     turn into a pile-up of dispatches;
@@ -110,14 +112,22 @@ def build_due(build_runs, should_start_rc, now=None, gap_minutes=MIN_BUILD_GAP_M
     return True, 'no build is live and the chain may start one'
 
 
-def handoff_plan(ticks, mine_id, now=None, minutes=TICK_MINUTES):
+def handoff_plan(ticks, mine_id, now=None, minutes=TICK_MINUTES, live=False, may_start=True):
     """(dispatch the next tick?, seconds to wait first, reason) for this tick's handoff.
+
+    A tick with nothing to do costs seconds: when no build is live and the chain is holding -
+    the join ceiling is spent, or the queue already covers the slots - this tick hands nothing
+    over and exits, and the cron restarts the loop later. Sleeping twenty minutes to hand over
+    to a tick that will also find nothing is not a chain, it is a space heater.
 
     Only the newest tick in the list hands over. A tick that arrives late and finds a newer one
     already running or queued hands nothing over, so two ticks can never both spawn a successor
     and multiply.
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
+    if not live and not may_start:
+        return False, 0, ('nothing to do: no build is live and the chain is holding, so this '
+                          'tick exits and the cron restarts the loop')
     mine = None
     for run in ticks:
         if str(run.get('databaseId')) == str(mine_id):
@@ -173,7 +183,10 @@ def main(argv=None):
     if args.what == 'handoff':
         ticks = _runs(args.repo, TICK_WORKFLOW)
         mine = os.environ.get('GITHUB_RUN_ID', '')
-        ok, wait, why = handoff_plan(ticks, mine, minutes=args.minutes)
+        live = live_build(_runs(args.repo, BUILD_WORKFLOW)) is not None
+        may_start = should_start_rc() == 0
+        ok, wait, why = handoff_plan(ticks, mine, minutes=args.minutes,
+                                     live=live, may_start=may_start)
         print('TICK handoff: %s' % why)
         if not ok:
             return 0
