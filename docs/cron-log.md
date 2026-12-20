@@ -19,10 +19,11 @@ API; the checks in the last column are the reads that established it.
 | 2026-12-19 18:00 | 23:45 | fired | +3 min | run 50520971840 created 18:03:00Z |
 | 2026-12-19 20:00 | 01:45 | dropped | - | read at 20:16, 20:56 and 21:42Z: no run after 50520971840 |
 | 2026-12-19 22:00 | 03:45 | fired | +44 min | run 50549516573 created 22:44:20Z |
-| 2026-12-20 00:00 | 05:45 | not fired yet | +12 min and counting | read at 00:12Z: no run after 50549516573 |
+| 2026-12-20 00:00 | 05:45 | dropped | - | read at 00:12Z, 00:29Z and 00:45Z: no run after 50549516573; dispatched by hand at 00:45Z as run 50561035964 |
 
-What the pattern looks like so far: three of the eight slots produced no run at all, and the
-ones that fired were between 3 and 108 minutes late. The workflow itself is not the problem -
+What the pattern looks like so far: four of the eight slots produced no run at all, and the
+ones that fired were between 3 and 108 minutes late. The 00:00Z slot was dispatched by hand
+at +45 minutes because main's rule is that a dropped slot does not get waited on. The workflow itself is not the problem -
 state `active`, repo public, default branch `main`, not disabled, nothing queued or stuck - and
 the other scheduled workflow in this repo (`Comment replies`) did fire inside the same window
 (21:39Z), so it is the schedule being dropped, not the account or the runner.
