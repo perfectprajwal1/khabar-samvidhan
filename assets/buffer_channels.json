@@ -1,0 +1,26 @@
+{
+  "fetched_at": "2026-12-20T01:50:29Z",
+  "channels": [
+    {
+      "id": "6b1d321e5ead0a865da7dabe",
+      "name": "Khabar Minute",
+      "service": "facebook",
+      "isDisconnected": false,
+      "isLocked": false
+    },
+    {
+      "id": "6acd0462778b240e2fe87ac5",
+      "name": "Khabar Minute",
+      "service": "youtube",
+      "isDisconnected": false,
+      "isLocked": false
+    },
+    {
+      "id": "6acceaa2778b240e2fe7484c",
+      "name": "khabarminute",
+      "service": "tiktok",
+      "isDisconnected": false,
+      "isLocked": false
+    }
+  ]
+}
