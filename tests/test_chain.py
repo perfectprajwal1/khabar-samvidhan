@@ -117,26 +117,53 @@ def test_a_ledger_row_can_carry_both_lanes(ledger):
     assert chain.next_youtube_slot(now).strftime('%Y-%m-%d %H:%M') == '2026-12-20 08:00'
 
 
-def test_a_third_build_in_a_day_is_refused_however_often_the_cron_fires(tmp_path, monkeypatch,
-                                                                       ledger):
+def _today_row(path, started=0, joined=0):
+    today = datetime.datetime.now(datetime.timezone.utc).astimezone(NPT).strftime('%Y-%m-%d')
+    path.write_text(json.dumps({'days': {today: {'started': started, 'joined': joined}}}),
+                    encoding='utf-8')
+
+
+def test_a_third_kaggle_join_in_a_day_is_refused(tmp_path, monkeypatch, ledger):
     """main 2026-12-20: hourly fires plus an hour-long build would keep a build in the air all
-    day. The channel posts two reels a day, so two builds a day is the ceiling, and it holds
-    even when a slot is free."""
+    day. The channel posts two reels a day, and the join is what costs GPU time, so two joins a
+    day is the ceiling, even when a slot is free."""
     path = tmp_path / 'builds.json'
     monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
     ledger([])                       # nothing scheduled: without the ceiling this would start
-    today = datetime.datetime.now(datetime.timezone.utc).astimezone(NPT).strftime('%Y-%m-%d')
-    path.write_text(json.dumps({'days': {today: 1}}), encoding='utf-8')
-    assert chain.main(['should-start']) == 0, 'the second build of the day is allowed'
-    path.write_text(json.dumps({'days': {today: 2}}), encoding='utf-8')
-    assert chain.main(['should-start']) == 1, 'the third build of the day is refused'
+    _today_row(path, started=1, joined=1)
+    assert chain.main(['should-start']) == 0, 'the second join of the day is allowed'
+    _today_row(path, started=2, joined=2)
+    assert chain.main(['should-start']) == 1, 'the third join of the day is refused'
 
 
-def test_the_build_count_is_kept_per_day_in_nepal_time(tmp_path, monkeypatch):
+def test_a_cheap_failure_does_not_spend_the_join_budget(tmp_path, monkeypatch, ledger):
+    """main 2026-12-20: three runs died at step 2 before any GPU work. Counting attempts would
+    have left the channel silent until midnight, so attempts that never reach the join are
+    cheap and retryable - up to a limit that stops a broken pipeline spinning all day."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    ledger([])
+    _today_row(path, started=3, joined=0)
+    assert chain.main(['should-start']) == 0, 'three cheap failures leave the join budget alone'
+    _today_row(path, started=chain.MAX_ATTEMPTS_PER_DAY, joined=0)
+    assert chain.main(['should-start']) == 1, 'the attempt limit still stops a spinning pipeline'
+
+
+def test_the_counters_are_kept_per_day_in_nepal_time(tmp_path, monkeypatch):
     path = tmp_path / 'builds.json'
     monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
     at1 = datetime.datetime(2026, 12, 19, 18, 30, tzinfo=datetime.timezone.utc)   # 00:15 NPT
-    assert chain.note_build(at1) == 1
-    assert chain.note_build(at1) == 2
-    assert chain.builds(at1) == 2
-    assert chain.builds(at1 + datetime.timedelta(days=1)) == 0, 'a new Nepal day starts again'
+    assert chain.note_build(at1) == {'started': 1, 'joined': 0}
+    assert chain.note_build(at1, kind='joined') == {'started': 1, 'joined': 1}
+    assert chain.builds(at1) == {'started': 1, 'joined': 1}
+    assert chain.builds(at1 + datetime.timedelta(days=1)) == {'started': 0, 'joined': 0}, \
+        'a new Nepal day starts again'
+
+
+def test_a_ledger_from_the_first_version_is_read_as_a_started_count(tmp_path, monkeypatch):
+    """The first version stored a bare number per day; an old file must not break the read."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    at1 = datetime.datetime(2026, 12, 19, 18, 30, tzinfo=datetime.timezone.utc)
+    path.write_text(json.dumps({'days': {'2026-12-20': 1}}), encoding='utf-8')
+    assert chain.builds(at1) == {'started': 1, 'joined': 0}

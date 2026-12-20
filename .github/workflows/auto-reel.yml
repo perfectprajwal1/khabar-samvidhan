@@ -119,7 +119,7 @@ jobs:
         # is the point a run commits to building an article. The ceiling in scripts/chain.py
         # is two builds a day, so the hourly cron cannot keep a build in the air all day.
         run: |
-          python3 scripts/chain.py note-build
+          python3 scripts/chain.py note-build --kind started
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
           git add articles.json assets/builds.json
@@ -184,6 +184,9 @@ jobs:
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
+          # main 2026-12-20: this is the moment the day's GPU budget is spent, so the join is
+          # counted here and the ceiling in scripts/chain.py is on joins, not on attempts.
+          python3 scripts/chain.py note-build --kind joined
           python3 scripts/kaggle_push_bearer.py wait assets/face/presenter_face.png \
             "stories/${{ steps.pick.outputs.slug }}/voice.ogg" \
             "out/${{ steps.pick.outputs.slug }}/face" --max-wait-min 110
@@ -296,7 +299,7 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           # main 2026-12-20: the channel list publish.py caches is committed with the ledger,
           # so the next pass does not pay two Buffer calls to fetch it again.
-          git add assets/posted.json scheduled
+          git add assets/posted.json assets/builds.json scheduled
           [ -f assets/buffer_channels.json ] && git add assets/buffer_channels.json || true
           git commit -m "scheduled: article ${{ steps.pick.outputs.number }}" || true
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }

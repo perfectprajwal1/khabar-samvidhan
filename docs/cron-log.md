@@ -16,11 +16,19 @@ succeeded in the last 90 minutes, the concurrency group never lets two runs over
 claim stops the same article being picked twice, and the ledger stops a second post.
 Rows below this point are the off-hour schedule; the rows above it are the old one.
 
-The same change adds a ceiling on builds, not just on fires: `scripts/chain.py` counts the
-builds started in a Nepal day in `assets/builds.json` (written when a run claims its
-article) and refuses a third, so an hourly cron cannot keep a build in the air all day for
-slots that are already covered. The counter starts from now; the three runs that started
-before 06:35 NPT on 2026-12-20 predate it and only the one in flight is counted.
+The same change adds a ceiling on builds, not just on fires. The ceiling counts **Kaggle
+joins**, not attempts: `scripts/chain.py` keeps `assets/builds.json` per Nepal day with
+`started` (the run claimed an article, written at step 1b) and `joined` (the run reached
+the Kaggle join, written at step 5, which is where the GPU time goes). Two joins a day is
+the ceiling, and four attempts a day is the outer limit so a pipeline broken in a way
+nobody has fixed yet cannot spin all day either.
+
+Why joins and not attempts: the first version counted attempts, and on the night it was
+written three runs died at step 2 - the script, before any voice or GPU work - which under
+that rule would have spent the whole day's quota with no reel to show for it. A cheap
+failure should be fixed and retried; a join is what actually costs something. The counter
+starts from now; the runs before 06:40 NPT on 2026-12-20 predate it, and only the २३ build
+that joined is counted.
 
 A slot counts as **fired** when a `Samvidhan auto reel` run with `event: schedule` exists in the
 two hours after it; the delay is that run's `created_at` minus the slot. It counts as

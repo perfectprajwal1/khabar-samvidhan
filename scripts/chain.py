@@ -41,10 +41,20 @@ YOUTUBE_HOUR = 8
 YOUTUBE_LANE_DAYS = 60
 # main 2026-12-20: the cron fires hourly now, and a build takes most of an hour, so without a
 # daily ceiling the fires could put a build in the air almost continuously. The channel posts
-# two reels a day, so the chain starts at most two builds a day, however often it is asked.
-# The count is in assets/builds.json, written when a run claims its article.
+# two reels a day, and the thing that costs real money in GPU hours is the Kaggle join, so the
+# ceiling counts joins: two a day.
+#
+# It counts joins and not attempts because a run that dies at the script or the cards has spent
+# nothing but a couple of minutes, and retrying that after a fix is exactly what should happen.
+# The attempts are capped too, generously, so a pipeline that is broken in a way nobody has
+# fixed yet cannot spin all day either.
+#
+# main 2026-12-20, later: counting attempts was the first version, and on the night it was
+# written three runs died at step 2 before any GPU work - that version would have eaten the
+# day's quota with no reel to show for it.
 BUILD_LEDGER = ROOT / 'assets' / 'builds.json'
-MAX_BUILDS_PER_DAY = 2
+MAX_JOINS_PER_DAY = 2
+MAX_ATTEMPTS_PER_DAY = 4
 
 
 def ledger():
@@ -103,32 +113,48 @@ def next_youtube_slot(now=None):
                      % YOUTUBE_LANE_DAYS)
 
 
-def builds(now=None):
-    """How many builds this chain has started today, Nepal time."""
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+def _today(data, now):
     day = now.astimezone(NPT).strftime('%Y-%m-%d')
+    days = data.setdefault('days', {})
+    row = days.setdefault(day, {})
+    if not isinstance(row, dict):          # the first version stored a bare count
+        row = days[day] = {'started': int(row or 0), 'joined': 0}
+    row.setdefault('started', 0)
+    row.setdefault('joined', 0)
+    return day, days, row
+
+
+def builds(now=None):
+    """Today's builds, Nepal time: {"started": n, "joined": n}.
+
+    `started` counts the runs that committed to an article; `joined` counts the ones that
+    reached the Kaggle join and spent GPU time. The ceiling is on joins.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     try:
         data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
     except (OSError, ValueError):
-        return 0
-    return int((data.get('days') or {}).get(day) or 0)
+        return {'started': 0, 'joined': 0}
+    _day, _days, row = _today(data, now)
+    return {'started': int(row.get('started') or 0), 'joined': int(row.get('joined') or 0)}
 
 
-def note_build(now=None):
-    """Count one started build against today. Called by the run that claims its article."""
+def note_build(now=None, kind='started'):
+    """Count a started build, or a join, against today. Returns today's row."""
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    day = now.astimezone(NPT).strftime('%Y-%m-%d')
     try:
         data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
     except (OSError, ValueError):
         data = {}
-    days = data.setdefault('days', {})
-    days[day] = int(days.get(day) or 0) + 1
+    _day, days, row = _today(data, now)
+    if kind not in ('started', 'joined'):
+        raise SystemExit('note-build takes "started" or "joined", not %r' % kind)
+    row[kind] = int(row.get(kind) or 0) + 1
     for old_day in sorted(days)[:-31]:
         days.pop(old_day, None)
     BUILD_LEDGER.parent.mkdir(parents=True, exist_ok=True)
     BUILD_LEDGER.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    return days[day]
+    return row
 
 
 def next_slot(now=None):
@@ -164,6 +190,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description='The chain\'s start and hold rules.')
     ap.add_argument('what', choices=('next-slot', 'next-youtube-slot', 'should-start',
                                      'watchdog', 'waiting', 'note-build', 'builds'))
+    ap.add_argument('--kind', default='started', help='for note-build: started or joined')
     args = ap.parse_args(argv)
 
     if args.what == 'next-slot':
@@ -178,19 +205,25 @@ def main(argv=None):
         print(queue_depth())
         return 0
     if args.what == 'builds':
-        print(builds())
+        print(json.dumps(builds(), ensure_ascii=False))
         return 0
     if args.what == 'note-build':
-        print(note_build())
+        row = note_build(kind=getattr(args, 'kind', 'started'))
+        print(json.dumps(row, ensure_ascii=False))
         return 0
     if args.what == 'should-start':
         now = datetime.datetime.now(datetime.timezone.utc)
-        started = builds(now)
-        if started >= MAX_BUILDS_PER_DAY:
-            print('CHAIN HOLDING: %d build%s started today and the ceiling is %d, so no third '
-                  'reel is built for a slot that is already covered. It starts again after '
-                  'midnight Nepal time.'
-                  % (started, '' if started == 1 else 's', MAX_BUILDS_PER_DAY))
+        today = builds(now)
+        if today['joined'] >= MAX_JOINS_PER_DAY:
+            print('CHAIN HOLDING: %d Kaggle join%s today and the ceiling is %d, so no third reel '
+                  'is built for a slot that is already covered. It starts again after midnight '
+                  'Nepal time.'
+                  % (today['joined'], '' if today['joined'] == 1 else 's', MAX_JOINS_PER_DAY))
+            return 1
+        if today['started'] >= MAX_ATTEMPTS_PER_DAY:
+            print('CHAIN HOLDING: %d attempts today and the limit is %d, so the chain is not '
+                  'spinning on a pipeline nobody has fixed yet. It starts again after midnight '
+                  'Nepal time.' % (today['started'], MAX_ATTEMPTS_PER_DAY))
             return 1
         at = next_slot(now)
         if at - now > QUEUE_HORIZON:
@@ -217,9 +250,10 @@ def main(argv=None):
             print('WATCHDOG hold: the last run succeeded %d min ago and dispatched the next one'
                   % int((now - when).total_seconds() / 60))
             return 0
-        if builds(now) >= MAX_BUILDS_PER_DAY:
-            print('WATCHDOG hold: %d builds already started today, the ceiling is %d'
-                  % (builds(now), MAX_BUILDS_PER_DAY))
+        today = builds(now)
+        if today['joined'] >= MAX_JOINS_PER_DAY or today['started'] >= MAX_ATTEMPTS_PER_DAY:
+            print('WATCHDOG hold: today has %d joins (ceiling %d) and %d attempts (limit %d)'
+                  % (today['joined'], MAX_JOINS_PER_DAY, today['started'], MAX_ATTEMPTS_PER_DAY))
             return 0
         at = next_slot(now)
         if at - now > QUEUE_HORIZON:
