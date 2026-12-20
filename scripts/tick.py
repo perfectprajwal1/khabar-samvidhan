@@ -41,7 +41,10 @@ MIN_BUILD_GAP_MINUTES = 5  # a build that died in its first minute is not retrie
 
 
 def _gh(*args, **kw):
-    return subprocess.run(['gh', *args], capture_output=True, text=True, **kw)
+    """Run gh and hand back (returncode, stdout, stderr). The first tick crashed on this:
+    the callers unpack three values, so this must return three, not the process object."""
+    proc = subprocess.run(['gh', *args], capture_output=True, text=True, **kw)
+    return proc.returncode, proc.stdout, proc.stderr
 
 
 def _runs(repo, workflow, limit=8):

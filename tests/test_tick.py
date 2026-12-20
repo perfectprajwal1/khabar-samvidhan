@@ -97,3 +97,39 @@ def test_the_handoff_never_sleeps_past_the_interval():
     ticks = [run('in_progress', 0, run_id=2)]
     ok, wait, why = tick.handoff_plan(ticks, mine_id=2, now=NOW, minutes=20)
     assert ok and wait == 0, why
+
+
+class FakeProc:
+    def __init__(self, rc=0, out='', err=''):
+        self.returncode, self.stdout, self.stderr = rc, out, err
+
+
+def test_gh_hands_back_three_values(monkeypatch):
+    """The first live tick (run 50569547489) died with TypeError: cannot unpack non-iterable
+    CompletedProcess, in both steps, so nothing started and nothing handed over. The callers
+    unpack (rc, out, err); _gh must return that."""
+    monkeypatch.setattr(tick.subprocess, 'run', lambda *a, **k: FakeProc(0, '[]', ''))
+    assert tick._gh('run', 'list') == (0, '[]', '')
+
+
+def test_runs_reads_the_list_gh_prints(monkeypatch):
+    payload = '[{"databaseId": 7, "status": "completed", "createdAt": "2026-12-20T01:40:00Z"}]'
+    monkeypatch.setattr(tick.subprocess, 'run', lambda *a, **k: FakeProc(0, payload, ''))
+    runs = tick._runs('o/r', tick.BUILD_WORKFLOW)
+    assert runs[0]['databaseId'] == 7
+
+
+def test_a_live_build_makes_a_whole_tick_cost_a_hold(monkeypatch, capsys):
+    """The end-to-end shape of the cheap path: one run list, one should-start, no dispatch."""
+    live = '[{"databaseId": 50569166592, "status": "in_progress", "createdAt": "2026-12-20T02:13:45Z"}]'
+    calls = []
+
+    def fake_run(argv, **kw):
+        calls.append(argv)
+        return FakeProc(0, live, '')
+
+    monkeypatch.setattr(tick.subprocess, 'run', fake_run)
+    assert tick.main(['start', '--repo', 'o/r']) == 0
+    out = capsys.readouterr().out
+    assert 'TICK hold' in out and 'in_progress' in out
+    assert not [c for c in calls if c[:3] == ['gh', 'workflow', 'run']], 'nothing may be dispatched behind a live build'
