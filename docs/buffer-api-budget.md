@@ -48,6 +48,20 @@ it runs - the calls it makes and any 429 it gets - beside the reel chain's own:
 |---|---|---|---|---|---|
 | 2026-12-20 04:50 | samvidhan (२३) | publish | 9 | facebook read-back 429; every call after it 429 | the read-back was the first 429, so the limit was already gone before it |
 
-That row is the one measurement there is: the publish pass itself ran into 429s at its
-read-backs, which is why the read-backs came out of the healthy path. Nothing about the news
-chain is logged yet.
+The pass above ran into 429s at its read-backs, which is why the read-backs came out of the
+healthy path.
+
+**Measured 2026-12-20 07:35 NPT, after the window rolled over.** The news chain's
+`scripts/post_reconcile.py` was the spender: it runs on the auto-collect cron (`7,27,47 * * * *`,
+72 runs a day) and re-read the whole ledger each time. Nine `posted` rows had no `tiktok_url`
+and none had ever reconciled, so all nine were read on every tick - 72 x 9 = 648 requests
+against a 600-request day. It was broken as well as chatty: its query took the id as a bare
+argument, a shape the live surface no longer answers, so no read ever succeeded and no row ever
+stopped being read. Fixed in khabar-brain-open `b3e99a0` (input-object shape first, rows older
+than 12 hours skipped, an unconfirmed row not asked again for 6 hours). Re-run against its real
+ledger with a counting wrapper: **0 Buffer calls, 0 rows checked**, down from 9 calls a tick.
+
+This chain's pass that completed २३ at 07:35 NPT cost 5 calls: two read-backs of २३'s TikTok and
+Facebook posts, one read-back of the new YouTube post, one channel fetch that wrote
+`assets/buffer_channels.json`, and one YouTube `createPost`. The channel fetch does not repeat,
+so a reel costs 3 from now on.
