@@ -12,9 +12,14 @@ def workflow():
 
 
 def test_the_workflow_parses_and_keeps_its_triggers():
+    """main 2026-12-20: the build workflow is started by dispatch now - by the tick, by step 10
+    after a green build, or by hand. The schedule lives in tick.yml."""
     data = workflow()
     triggers = data.get('on', data.get(True))
-    assert 'schedule' in triggers and 'workflow_dispatch' in triggers
+    assert 'workflow_dispatch' in triggers
+    tick = yaml.safe_load((ROOT / '.github' / 'workflows' / 'tick.yml').read_text(encoding='utf-8'))
+    tick_triggers = tick.get('on', tick.get(True))
+    assert 'schedule' in tick_triggers and 'workflow_dispatch' in tick_triggers
 
 
 def test_every_step_has_a_body():
@@ -54,8 +59,10 @@ def test_the_cron_fires_off_the_hour_and_often_enough_to_cover_a_dropped_slot():
     """main 2026-12-20: round-hour crons are the busiest slots GitHub has and this one was being
     dropped - four of eight slots in a night produced no run. The fires are off the hour, off the
     same minute, and close enough together that a dropped one is covered within the hour."""
-    data = workflow()
-    triggers = data.get('on', data.get(True))
+    # main 2026-12-20: the schedule moved to tick.yml, where a tick keeps itself alive and the
+    # cron only restarts it. The build workflow is started by dispatch now.
+    tick = yaml.safe_load((ROOT / '.github' / 'workflows' / 'tick.yml').read_text(encoding='utf-8'))
+    triggers = tick.get('on', tick.get(True))
     crons = [c['cron'] for c in triggers['schedule']]
     minutes = [c.split()[0] for c in crons]
     assert all(m != '0' for m in minutes), 'a fire on the hour is the slot that gets dropped: %s' % minutes

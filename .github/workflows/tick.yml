@@ -1,0 +1,41 @@
+name: Samvidhan chain tick
+# main 2026-12-20: GitHub's scheduler dropped seven of eleven slots in one night, so the chain
+# stops depending on it. Each tick starts a build when one is due and then dispatches the next
+# tick itself with this workflow's own token - no new secret, nothing stored outside the repo.
+# The cron below is only the restarter: if the loop ever dies, the next fire picks it up.
+'on':
+  workflow_dispatch:
+  schedule:
+    - cron: '11,31,51 * * * *'   # the restarter, off the hour so it is not in the busiest slot
+
+permissions:
+  contents: read
+  actions: write      # dispatch the next tick, and start a build
+
+# One tick at a time. A second tick waits rather than killing the live one.
+concurrency:
+  group: samvidhan-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: 1. Start a build if one is due
+        # Seconds when there is nothing to do: one run list, one should-start, and a dispatch
+        # only when both say yes. The join ceiling lives in chain.py and is not bypassed here.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/tick.py start --repo "${{ github.repository }}"
+
+      - name: 2. Wait out the interval, then hand the next tick to itself
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        run: python3 scripts/tick.py handoff --repo "${{ github.repository }}"
