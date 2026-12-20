@@ -33,31 +33,17 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - name: Post the reel and read it back
+      - name: Publish through the reaction rule, then read it back
+        # main 2026-12-20, permanent: a reaction reel never goes to a Khabar Minute account.
+        # This step cannot post to one even if it tried: scripts/reaction_publish.py checks the
+        # reaction destination map and the account the token speaks for, and refuses with the
+        # reason when either is missing or is Khabar Minute. Until pk names the accounts the food
+        # reactions belong on, the map has no destination and this refuses every time.
         env:
           IG_TOKEN: ${{ secrets.IG_TOKEN }}
           URL: ${{ inputs.url }}
           CAPTION: ${{ inputs.caption }}
           CREDIT: ${{ inputs.credit }}
         run: |
-          python3 - <<'PY'
-          import os, sys
-          sys.path.insert(0, 'scripts')
-          import meta_publish as mp
-          token = os.environ['IG_TOKEN'].strip()
-          if not token:
-              print('META STOPPED: no IG_TOKEN in this run')
-              sys.exit(1)
-          caption = os.environ['CAPTION'].strip()
-          credit = os.environ.get('CREDIT', '').strip()
-          if credit:
-              caption = caption + '\n' + credit
-          url = os.environ['URL'].strip()
-          who = mp.instagram_identity(token)
-          print('instagram: token speaks for %s (%s) via %s'
-                % (who['name'] or '?', who['id'], who['via']))
-          print('caption (%d chars): %r' % (len(caption), caption))
-          pid = mp.publish_instagram(who, caption, url)
-          print('MEDIA_ID=%s' % pid)
-          print('PERMALINK=%s' % (mp.permalink(who, pid) or ''))
-          PY
+          python3 scripts/reaction_publish.py --network instagram \
+            --url "$URL" --caption "$CAPTION" --credit "$CREDIT"

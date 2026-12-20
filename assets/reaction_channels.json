@@ -1,0 +1,22 @@
+{
+  "note": "Where a food reaction reel is allowed to go. main 2026-12-20, permanent: a reaction reel must never reach a Khabar Minute account - that was a mistake, and this file plus scripts/reaction_publish.py make it impossible to repeat. Until pk names the accounts the food reactions belong on, `destinations` is empty on purpose: nothing publishes, and the publisher says so instead of falling back to the constitution chain's channels.",
+  "destinations": {
+    "instagram": null,
+    "facebook": null,
+    "tiktok": null,
+    "youtube": null
+  },
+  "forbidden": {
+    "note": "The Khabar Minute identities. A destination that resolves to any of these is refused outright, by id or by name, before a single API call that can post.",
+    "instagram_user_id": "17841423978484959",
+    "instagram_username": "khabarminutenepal",
+    "facebook_page_id": "1404139492777541",
+    "tiktok_handles": ["khabarminute", "khabarminutenepal"],
+    "youtube_channel": "Khabar Minute",
+    "buffer_channel_ids": [
+      "6b1d321e5ead0a865da7dabe",
+      "6acd0462778b240e2fe87ac5",
+      "6acceaa2778b240e2fe7484c"
+    ]
+  }
+}
