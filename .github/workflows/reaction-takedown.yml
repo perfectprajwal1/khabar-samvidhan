@@ -1,0 +1,85 @@
+name: reaction reel takedown (one post)
+
+# main 2026-12-20: pk wants the reaction reel taken down. This is the Meta half of it: delete
+# the Facebook Page video through the Graph API and read back that it is gone, and try the
+# Instagram delete so the answer is Meta's own words rather than a guess. Nothing here touches
+# the constitution reels, their queue or their ledger.
+on:
+  workflow_dispatch:
+    inputs:
+      fb_video:
+        description: the Facebook video/post id
+        required: true
+        type: string
+      ig_media:
+        description: the Instagram media id
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reaction-takedown
+  cancel-in-progress: false
+
+jobs:
+  takedown:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Delete the Facebook video, then read it back
+        env:
+          TOKEN: ${{ secrets.IG_TOKEN }}
+          FB: ${{ inputs.fb_video }}
+        run: |
+          python3 - <<'PY'
+          import os, urllib.error, urllib.parse, urllib.request
+          token = os.environ['TOKEN'].strip()
+          vid = os.environ['FB'].strip()
+          base = 'https://graph.facebook.com/v25.0/'
+
+          def say(text):
+              print(text.replace(token, '***')[:500])
+
+          def call(path, method='GET'):
+              url = base + path + ('&' if '?' in path else '?') + 'access_token=' + token
+              req = urllib.request.Request(url, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      return r.status, r.read().decode('utf-8', 'replace')[:500]
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read().decode('utf-8', 'replace')[:500]
+
+          say('before: %s' % (call(vid + '?fields=id,description,created_time'),))
+          say('delete: %s' % (call(vid, 'DELETE'),))
+          say('after : %s' % (call(vid + '?fields=id'),))
+          PY
+      - name: Try the Instagram delete and print Meta's own answer
+        env:
+          TOKEN: ${{ secrets.IG_TOKEN }}
+          IG: ${{ inputs.ig_media }}
+        run: |
+          python3 - <<'PY'
+          import os, urllib.error, urllib.request
+          token = os.environ['TOKEN'].strip()
+          mid = os.environ['IG'].strip()
+
+          def say(text):
+              print(text.replace(token, '***')[:500])
+
+          for host in ('https://graph.facebook.com/v25.0/', 'https://graph.instagram.com/v25.0/'):
+              url = host + mid + '?access_token=' + token
+              req = urllib.request.Request(url, method='DELETE')
+              try:
+                  with urllib.request.urlopen(req, timeout=60) as r:
+                      say('%s delete: %s %s' % (host, r.status, r.read().decode('utf-8', 'replace')[:400]))
+              except urllib.error.HTTPError as e:
+                  say('%s delete: %s %s' % (host, e.code, e.read().decode('utf-8', 'replace')[:400]))
+          url = 'https://graph.facebook.com/v25.0/' + mid + '?fields=id,permalink&access_token=' + token
+          try:
+              with urllib.request.urlopen(url, timeout=60) as r:
+                  say('read back: %s' % r.read().decode('utf-8', 'replace')[:300])
+          except urllib.error.HTTPError as e:
+              say('read back: %s %s' % (e.code, e.read().decode('utf-8', 'replace')[:300]))
+          PY
