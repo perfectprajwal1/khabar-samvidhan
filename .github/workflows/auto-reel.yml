@@ -296,7 +296,8 @@ jobs:
           git config user.email "bot@users.noreply.github.com"
           # main 2026-12-20: the channel list publish.py caches is committed with the ledger,
           # so the next pass does not pay two Buffer calls to fetch it again.
-          git add assets/posted.json assets/buffer_channels.json scheduled
+          git add assets/posted.json scheduled
+          [ -f assets/buffer_channels.json ] && git add assets/buffer_channels.json || true
           git commit -m "scheduled: article ${{ steps.pick.outputs.number }}" || true
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
           echo "### Scheduled, not yet live" >> "$GITHUB_STEP_SUMMARY"

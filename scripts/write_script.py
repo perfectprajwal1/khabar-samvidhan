@@ -230,6 +230,14 @@ def close_retry(story, article, key, ask_fn=None):
     return True
 
 
+def _nepali_punct(text):
+    """The model sometimes ends a sentence with the ideographic full stop (U+3002) instead of
+    the danda. main 2026-12-20: run 50561035964 wrote "पुलिसले पनि तिमीलाई पिट्न मिल्दैन。" on
+    every line, the sentence rule did not see a full stop, and the repairer merged four cards
+    trying to finish sentences that were already finished."""
+    return str(text).replace('\u3002', '\u0964')
+
+
 def write_story(story):
     """Write a loaded story back to its own file.
 
@@ -238,6 +246,10 @@ def write_story(story):
     That is how the second proof run died, after the explanation retry had already worked.
     repair._write is the writer that keeps the reference relative.
     """
+    for card in story.get('cards') or []:
+        for beat in (card.get('beats') or card.get('lines') or []):
+            if isinstance(beat, dict) and 'text' in beat:
+                beat['text'] = _nepali_punct(beat['text'])
     repair._write(story)
 
 
@@ -611,7 +623,14 @@ def main(argv=None):
             if not fixed:
                 break
             write_story(loaded)
-            loaded = story_mod.load(path)
+            try:
+                loaded = story_mod.load(path)
+            except story_mod.StoryError as exc:
+                # main 2026-12-20: the file the repairer wrote could not be read back, and that
+                # error replaced the real one. Say both, and stop.
+                print(last_error)
+                print('and the repaired file could not be read back: %s' % exc)
+                return 1
     if last_error is not None:
         print(last_error)
         return 1

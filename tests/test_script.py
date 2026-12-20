@@ -967,3 +967,42 @@ def test_the_relation_ban_names_the_phrase_about_a_person_not_the_bare_word():
 
     line = 'शारीरिक भनेको मानिसको शरीरसँग सम्बन्धित कुरा हो।'
     assert repair._swap_unless_defined(pattern, 'सम्बन्धित मान्छे', line) == line
+
+
+def test_the_close_repair_leaves_one_line_so_the_file_can_be_read_back():
+    """धारा २२, run 50561035964: the close repair blanked the lines after the ask, a blank line
+    is not a line, and the file the repairer wrote could not be loaded again - the run died
+    with "card 5 (phrase) line 2 needs text" instead of the real reason."""
+    from pipeline import script as script_mod
+    from pipeline import story as story_mod
+
+    cards = [
+        {'type': 'phrase', 'in': 0.0, 'out': 3.0,
+         'beats': [{'text': 'पहिलो लाइन।', 'at': 0.2}]},
+        {'type': 'phrase', 'in': 3.0, 'out': 8.0,
+         'beats': [{'text': 'यो नियम सबै मान्छेका लागि हो।', 'at': 3.2},
+                   {'text': 'दोस्रो लाइन।', 'at': 5.0}]},
+    ]
+    story = {'id': 'dhara99', 'article': {'number': '३०'}, 'cards': cards,
+             'sound': {'hits': []}, 'gate': {'enabled': True, 'line': 'कमेन्टमा लेख्नुस्।'}}
+    story_mod._check_card('t', 1, cards[1])
+    # what the close repair does now: the ask is the only line left
+    beats = script_mod.beats(cards[1])
+    beats[0]['text'] = 'कमेन्टमा लेख्नुस्।'
+    del beats[1:]
+    story_mod._check_card('t', 1, cards[1])
+    assert [b['text'] for b in cards[1]['beats']] == ['कमेन्टमा लेख्नुस्।']
+
+
+def test_the_ideographic_full_stop_becomes_the_danda_when_the_story_is_written():
+    """धारा २२, run 50561035964: the model ended four lines with 。 (U+3002) instead of the
+    danda, the sentence rule saw no full stop, and the repairer merged cards to finish
+    sentences that were already finished."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(ROOT / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert mod._nepali_punct('पुलिसले तिमीलाई पिट्न मिल्दैन\u3002') == 'पुलिसले तिमीलाई पिट्न मिल्दैन\u0964'
+    assert mod._nepali_punct('पहिलो\u0964 दोस्रो\u0964') == 'पहिलो\u0964 दोस्रो\u0964', 'a danda is left alone'

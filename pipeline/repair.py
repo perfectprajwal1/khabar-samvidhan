@@ -199,8 +199,11 @@ def _round(story, found, log):
             if not beats:
                 continue
             beats[0]['text'] = ask
-            for beat in beats[1:]:
-                beat['text'] = ''
+            # main 2026-12-20: the beats after the ask were blanked, and a blank line is not a
+            # line - story.load refuses a card whose line has no text, so the repaired file
+            # could not be read back and the run died with a second, unrelated error. The close
+            # is the ask and nothing else, so the rest go.
+            del beats[1:]
             changes.append('card %d is the close and did not ask for the word ("%s"); it now '
                            'carries the ask: "%s"' % (cards.index(last) + 1, before, ask))
 
