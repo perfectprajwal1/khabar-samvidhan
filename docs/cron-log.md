@@ -5,6 +5,17 @@ are written down here as they are checked, with the evidence. The workflow's cro
 `0 */2 * * *` in UTC, so a slot is an even hour: 00:00, 02:00, ... 22:00 UTC, which is 05:45,
 07:45, ... 03:45 Nepal time.
 
+## The change, 2026-12-20 06:35 NPT
+
+The schedule moved off the round hour: `23 * * * *` hourly, plus `53 1,7,13,19 * * *` four
+extra slots through the day. A round-hour cron is the busiest slot GitHub's scheduler has,
+and four of eight slots in one night produced no run. With the fires an hour apart, a
+dropped slot is covered by the next one, and a fire that lands when the work is already
+done costs one job that finds it done: step 0 holds when a run is in progress or one
+succeeded in the last 90 minutes, the concurrency group never lets two runs overlap, the
+claim stops the same article being picked twice, and the ledger stops a second post.
+Rows below this point are the off-hour schedule; the rows above it are the old one.
+
 A slot counts as **fired** when a `Samvidhan auto reel` run with `event: schedule` exists in the
 two hours after it; the delay is that run's `created_at` minus the slot. It counts as
 **dropped** when the next slot arrives and no such run appeared. Times are UTC from the GitHub

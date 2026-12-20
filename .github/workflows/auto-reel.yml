@@ -12,10 +12,23 @@ name: Samvidhan auto reel
 
 on:
   # pk via main 2026-12-19: the chain runs continuously - a run that succeeds starts the next
-  # one itself - and this cron is only a watchdog, every two hours, so a broken chain restarts
-  # itself. It is not the normal way a run starts.
+  # one itself - and the cron is only a watchdog, so a broken chain restarts itself. It is not
+  # the normal way a run starts.
+  #
+  # main 2026-12-20: a round-hour cron is the busiest slot GitHub's scheduler has, and this one
+  # was being dropped - four of eight slots in a night produced no run, and the ones that fired
+  # were 3 to 108 minutes late. So the fires moved off the hour and off the same minute, and
+  # there are more of them: hourly at :23, plus four extra at :53 through the day, so a dropped
+  # slot is covered by the next one within the hour.
+  #
+  # A slot that fires when the work is already done costs one job that finds it done. That is
+  # safe because the chain is idempotent by construction: step 0 holds when a run is in progress
+  # or one succeeded in the last 90 minutes, the concurrency group never lets two runs overlap,
+  # the article claim stops the same article being picked twice, and the posted ledger stops a
+  # second post to a channel that already has one.
   schedule:
-    - cron: '0 */2 * * *'
+    - cron: '23 * * * *'
+    - cron: '53 1,7,13,19 * * *'
   workflow_dispatch:
     inputs:
       watchdog:

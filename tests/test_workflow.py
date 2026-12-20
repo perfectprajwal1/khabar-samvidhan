@@ -48,3 +48,33 @@ def test_the_scheduled_record_loop_survives_a_file_without_an_article():
                           str(ROOT / 'assets' / 'pulled-2026-12-19.json')],
                          capture_output=True, text=True)
     assert out.returncode == 0 and 'skipped' in out.stdout
+
+
+def test_the_cron_fires_off_the_hour_and_often_enough_to_cover_a_dropped_slot():
+    """main 2026-12-20: round-hour crons are the busiest slots GitHub has and this one was being
+    dropped - four of eight slots in a night produced no run. The fires are off the hour, off the
+    same minute, and close enough together that a dropped one is covered within the hour."""
+    data = workflow()
+    triggers = data.get('on', data.get(True))
+    crons = [c['cron'] for c in triggers['schedule']]
+    minutes = [c.split()[0] for c in crons]
+    assert all(m != '0' for m in minutes), 'a fire on the hour is the slot that gets dropped: %s' % minutes
+    assert len(set(minutes)) == len(minutes), 'two crons share a minute: %s' % minutes
+    fires = 0
+    for c in crons:
+        hours = c.split()[1]
+        assert c.split()[2:] == ['*', '*', '*'], 'only the minute and hour may vary: %s' % c
+        fires += 24 if hours == '*' else len(hours.split(','))
+    assert fires >= 24, 'at most an hour between fires, so a dropped slot is covered: %d' % fires
+
+
+def test_two_runs_can_never_overlap_and_a_repeat_fire_finds_the_work_done():
+    """main 2026-12-20: more slots are only free if the chain is idempotent."""
+    data = workflow()
+    conc = data['concurrency']
+    assert conc['group'] == 'samvidhan-auto-reel'
+    assert conc['cancel-in-progress'] is False, 'a queued run waits, it does not kill the live one'
+    steps = data['jobs']['reel']['steps']
+    guard = [s for s in steps if str(s.get('name', '')).startswith('0.')]
+    assert guard, 'the watchdog guard step is what makes a repeat fire a no-op'
+    assert 'chain.py watchdog' in guard[0]['run']
