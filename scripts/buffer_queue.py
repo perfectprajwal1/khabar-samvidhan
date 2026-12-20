@@ -35,13 +35,16 @@ NPT = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 LANE_HOUR = {'youtube': 8}
 GENERAL_HOURS = (19, 8)
 LEAD_MINUTES = 30          # never move a post into a slot that is about to open
+RETRY_DAYS = 2             # a slot older than this is history, not a retry: it is reported
 SLOT_DAYS = 30             # how far ahead a retry will look for a free slot
 
 EDIT = ('mutation($input: EditPostInput!) { editPost(input: $input) { '
         '... on PostActionSuccess { post { id status dueAt } } '
         '... on MutationError { message } } }')
-POSTS = ('query($o: OrganizationId!){ posts(input:{organizationId:$o}) { edges { node { '
+POSTS = ('query($o: OrganizationId!, $a: String){ posts(first:100, after:$a, '
+         'input:{organizationId:$o}) { pageInfo { hasNextPage endCursor } edges { node { '
          'id status dueAt sentAt text channelId error { message } } } } }')
+PAGE_LIMIT = 50            # Buffer's page is 10 posts; this is how many pages are read
 CHANNELS = ('query($o: OrganizationId!){channels(input:{organizationId:$o})'
             '{id name service isDisconnected}}')
 
@@ -79,11 +82,25 @@ def channels(key, org):
 
 
 def posts(key, org):
-    """Every post Buffer holds for this organization, newest dueAt last."""
-    out = gql(key, POSTS, {'o': org})
-    if 'errors' in out:
-        raise SystemExit('BUFFER STOPPED reading posts: %s' % json.dumps(out['errors'])[:300])
-    nodes = [e['node'] for e in out['data']['posts']['edges']]
+    """Every post Buffer holds for this organization, newest dueAt last.
+
+    main 2026-12-21: this read asked for one page, and Buffer's page is ten posts, so the queue
+    step saw ten of two hundred and ten. २४'s YouTube post - moved to a new morning with its old
+    error still on it - sat outside that page and stayed invisible, which is the second time
+    that post was missed by reading too little of the queue. Every page is read now.
+    """
+    nodes = []
+    after = None
+    for _ in range(PAGE_LIMIT):
+        out = gql(key, POSTS, {'o': org, 'a': after})
+        if 'errors' in out:
+            raise SystemExit('BUFFER STOPPED reading posts: %s' % json.dumps(out['errors'])[:300])
+        page = (out.get('data') or {}).get('posts') or {}
+        nodes.extend(e['node'] for e in page.get('edges') or [])
+        info = page.get('pageInfo') or {}
+        if not info.get('hasNextPage'):
+            break
+        after = info.get('endCursor')
     return sorted(nodes, key=lambda n: str(n.get('dueAt') or ''))
 
 
@@ -172,6 +189,7 @@ def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print)
     """
     nodes = list(nodes if nodes is not None else posts(key, org))
     services = services if services is not None else {c['id']: c['service'] for c in channels(key, org)}
+    now = now or datetime.datetime.now(datetime.timezone.utc)
     for node in stale_errors(nodes):
         # not moved, only said: a post that holds a slot is left to post. It is here so the run
         # log carries the warning instead of leaving it to someone to read the queue by hand.
@@ -184,6 +202,17 @@ def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print)
     for node in in_error(nodes):
         channel_id = node.get('channelId')
         service = service_of(channel_id, services)
+        slot = parse(node.get('dueAt'))
+        if slot and (now - slot) > datetime.timedelta(days=RETRY_DAYS):
+            # main 2026-12-21: the first full-queue read found a food reaction reel from
+            # 2026-11-02 still sitting in error on the Khabar Minute YouTube channel and moved it
+            # to the next free morning. Nothing two months old belongs back in a queue on its
+            # own: a slot that old is history, and reviving it is a decision for a person, not a
+            # retry. It is reported and left exactly where it is.
+            log('post %s on %s has been in error since its %s slot, %d days old: left where it is, '
+                'a slot that old is not retried'
+                % (node.get('id'), service, node.get('dueAt'), (now - slot).days))
+            continue
         at = next_slot(service, channel_id, nodes, now=now)
         if at is None:
             log('post %s on %s has been in error since %s and no free slot was found in %d days: '

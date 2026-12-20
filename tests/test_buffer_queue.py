@@ -143,3 +143,40 @@ def test_the_show_marks_a_stale_error_and_leaves_a_real_one_alone(monkeypatch):
     assert len(stale) == 1 and stale[0].startswith('scheduled'), said
     assert not [line for line in said if 'STALE ERROR: live message' in line], \
         'a post actually in error is already the thing requeue acts on'
+
+
+def test_every_page_of_the_queue_is_read(monkeypatch):
+    """main 2026-12-21: Buffer's page is ten posts and the queue holds two hundred, so a one-page
+    read hid २४'s YouTube post twice. The read follows the cursor to the end."""
+    pages = {
+        None: {'edges': [{'node': post('scheduled', 21, 8, ident='a')}],
+               'pageInfo': {'hasNextPage': True, 'endCursor': 'c1'}},
+        'c1': {'edges': [{'node': post('scheduled', 24, 8, ident='b')}],
+               'pageInfo': {'hasNextPage': False, 'endCursor': None}},
+    }
+    asked = []
+
+    def fake_gql(key, query, variables=None):
+        asked.append(variables['a'])
+        return {'data': {'posts': pages[variables['a']]}}
+
+    monkeypatch.setattr(bq, 'gql', fake_gql)
+    nodes = bq.posts('k', 'o')
+    assert [n['id'] for n in nodes] == ['a', 'b'], nodes
+    assert asked == [None, 'c1'], 'the second page is asked for by its cursor'
+
+
+def test_an_old_error_is_reported_and_left_alone(monkeypatch):
+    """main 2026-12-21: a two-month-old error post on the YouTube channel was moved to the next
+    free morning by a plain requeue. A slot that old is history, not a retry: reviving it is a
+    person's decision, so the queue step says it out loud and moves nothing."""
+    nodes = [post('error', 2, 8, ident='old',
+                  message='It looks like Buffer has lost authorization to post on your behalf.')]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'},
+                       now=datetime.datetime(2026, 12, 21, 1, 0, tzinfo=NPT), log=said.append)
+    assert moves == [], 'a post whose slot is two months old is not requeued'
+    assert any(line.startswith('post old on youtube') and 'days old' in line
+               and 'not retried' in line for line in said), said
