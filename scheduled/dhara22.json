@@ -1,0 +1,40 @@
+{
+  "slug": "dhara22",
+  "article": "२२",
+  "clause": "नेपालको संविधान · भाग ३ · धारा २२(१)",
+  "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-50662010242.mp4",
+  "due_utc": "2026-12-21T02:15:00Z",
+  "due_npt": "2026-12-21 08:00",
+  "youtube_due_npt": "2026-12-24 08:00",
+  "caption": "हाम्रो संविधानले कसैलाई पनि यातना दिन पाइँदैन भनेको छ। यो कुरा सबैले जान्न जरुरी छ। धारा २२(१), नेपालको संविधान।",
+  "lines": [
+    "तिमीलाई कसैले कुट्न पाउँछ र?",
+    "पुलिस चौकीमा कागजमा सही गराउन पिट्छन्।",
+    "धारा बाइस, हाम्रो संविधानमा यस्तो छ।",
+    "\"पक्राउ परेको वा थुनामा रहेको व्यक्तिलाई शारीरिक वा मानसिक यातना दिइने वा निजसँग निर्मम, अमानवीय वा अपमानजनक व्यवहार गरिने छैन ।\"",
+    "यातना भनेको मान्छेलाई दुखी बनाउनु हो।",
+    "कसैले पनि कसैलाई सजाय दिन मिल्दैन।",
+    "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।"
+  ],
+  "posts": [
+    {
+      "service": "tiktok",
+      "channel": "khabarminute",
+      "id": "6b28239e0a2e7b2b428bf616",
+      "status": "scheduled"
+    },
+    {
+      "service": "youtube",
+      "channel": "Khabar Minute",
+      "id": "6b28239fc7a6e541bd58a8a0",
+      "status": "scheduled"
+    },
+    {
+      "service": "facebook",
+      "channel": "Khabar Minute",
+      "id": "6b28239f544619e1602df294",
+      "status": "scheduled"
+    }
+  ],
+  "pull": "python3 scripts/unpost.py --slug dhara22"
+}
