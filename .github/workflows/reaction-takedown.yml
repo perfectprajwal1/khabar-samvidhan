@@ -76,6 +76,22 @@ jobs:
                       say('%s delete: %s %s' % (host, r.status, r.read().decode('utf-8', 'replace')[:400]))
               except urllib.error.HTTPError as e:
                   say('%s delete: %s %s' % (host, e.code, e.read().decode('utf-8', 'replace')[:400]))
+          who = None
+          try:
+              import sys
+              sys.path.insert(0, 'scripts')
+              import meta_publish as mp
+              who = mp.instagram_identity(token)
+              say('account: %s (%s) via %s' % (who['name'] or '?', who['id'], who['via']))
+              listing = mp.request(who['host'] + '/' + who['id'] + '/media', who['token'],
+                                   params={'fields': 'id,permalink,timestamp', 'limit': '10'})
+              ids = [str(m.get('id')) for m in (listing.get('data') or [])]
+              say('the account lists %d recent media, ours is %s in that list'
+                  % (len(ids), 'IN' if mid in ids else 'NOT'))
+              for m in (listing.get('data') or []):
+                  say('  %s %s' % (m.get('id'), m.get('permalink')))
+          except Exception as exc:
+              say('listing failed: %s' % exc)
           url = 'https://graph.facebook.com/v25.0/' + mid + '?fields=id,permalink&access_token=' + token
           try:
               with urllib.request.urlopen(url, timeout=60) as r:
