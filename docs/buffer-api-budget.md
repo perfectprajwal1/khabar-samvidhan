@@ -1,37 +1,53 @@
 # What one reel costs in Buffer API calls
 
-main 2026-12-20: the free plan's API limit is a real constraint on how many reels a day the
-channel can post, so here is exactly where the calls go. Counted from `scripts/publish.py` on
-the code as it stands (423dff5). Buffer's GraphQL endpoint counts one call per request; the
-queries and mutations below are one request each.
+main 2026-12-20: the plan's API limit is a real constraint on how many reels a day the channel
+can post, so here is exactly where the calls go, and what was cut. Counted from
+`scripts/publish.py` on the code as it stands. Buffer's GraphQL endpoint counts one call per
+request; each query or mutation below is one request.
+
+## Now: a healthy pass is 3 calls
 
 | # | Call | What it is for | Always? |
 |---|------|----------------|---------|
-| 1 | `query{account{organizations}}` | find the organization that owns the channels | yes, once per pass |
-| 2 | `query channels(organizationId)` | list the channels and their service names | yes, once per organization (this account has one) |
-| 3 | `createPost` tiktok | schedule the reel | yes |
-| 4 | `ReadPost` tiktok | read the post back to confirm it exists and its status | yes |
-| 5 | `createPost` facebook | schedule the reel | yes |
-| 6 | `ReadPost` facebook | read it back | yes |
-| 7 | `createPost` youtube | schedule the reel | yes |
-| 8 | `ReadPost` youtube | read it back | yes |
+| 1 | `createPost` tiktok | schedule the reel | yes |
+| 2 | `createPost` facebook | schedule the reel | yes |
+| 3 | `createPost` youtube | schedule the reel | yes |
 
-**A clean pass is 8 calls.** Add one more (9) when YouTube refuses the title field: the code
-re-posts that channel without the metadata, which is a second `createPost`. That is what
-happened on the २३ run, so that pass cost 9.
+The channel list is not fetched: it is read from `assets/buffer_channels.json`, which the first
+pass wrote. Two calls (`organizations`, then `channels`) are paid only when that file is missing,
+or when a service it names no longer has exactly one live channel - a reconnect or a new account
+- and then it is fetched once and rewritten.
 
-Two reels a day is 16 to 18 calls. A partial pass costs less: a channel already in the ledger
-is skipped entirely, both its `createPost` and its read-back. Pulling a post (`scripts/unpost.py`)
-is a separate call and is not part of a build.
+`createPost` answers with the post's id and status, so the read-back is not paid on a healthy
+pass. It is paid - one call per channel - only when `createPost` came back without a status,
+because then it is the only thing that proves the post exists.
 
-Where the calls could come down, if the limit is what stands between us and two reels a day:
+So: **3 calls a pass**, 4 when YouTube refuses the title field and the channel is re-posted
+without the metadata, and up to 6 if any `createPost` comes back without a status. Two reels a
+day is 6 to 8 calls, down from 16 to 18.
 
-* the two lookup calls (1 and 2) are the same answer every time. Caching the channel ids in
-  the repo would remove them from every pass: 8 -> 6.
-* the three read-backs (4, 6, 8) are 3 of the 8. They are the only proof a post exists, so
-  dropping them trades certainty for calls; keeping them only when `createPost` comes back
-  without a status would remove most of them on a healthy pass: 8 -> 5 or 6.
+## What it used to cost
 
-The key is also used by the news chain (`khabar-brain-open` posts through the same Buffer
-account), so the plan limit is shared between the two channels. That is a hypothesis from the
-shared account and the shared key, not something measured here.
+| # | Call | What it was for |
+|---|------|-----------------|
+| 1 | `query{account{organizations}}` | find the organization that owns the channels |
+| 2 | `query channels(organizationId)` | list the channels and their service names |
+| 3-5 | `createPost` per channel | schedule the reel |
+| 6-8 | `ReadPost` per channel | read every post back, healthy or not |
+
+8 calls a pass, 9 when YouTube refused the title. That was 16 to 18 a day for two reels.
+
+## The key is shared with the news chain
+
+`khabar-brain-open` posts through the same Buffer account with the same key, so the plan's limit
+is shared between the two channels. That is a hypothesis from the shared account and the shared
+key, not something measured here. To test it cheaply, log what the news chain does the next time
+it runs - the calls it makes and any 429 it gets - beside the reel chain's own:
+
+| When (NPT) | Chain | Pass | Calls | 429 seen | Note |
+|---|---|---|---|---|---|
+| 2026-12-20 04:50 | samvidhan (२३) | publish | 9 | facebook read-back 429; every call after it 429 | the read-back was the first 429, so the limit was already gone before it |
+
+That row is the one measurement there is: the publish pass itself ran into 429s at its
+read-backs, which is why the read-backs came out of the healthy path. Nothing about the news
+chain is logged yet.

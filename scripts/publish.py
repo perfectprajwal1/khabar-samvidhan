@@ -45,6 +45,9 @@ YOUTUBE_CATEGORY_ID = '25'   # YouTube category 25 is News & Politics; Buffer re
 HOST_BASE = 'https://perfectprajwal1.github.io/khabar-samvidhan'
 API = 'https://api.buffer.com/graphql'
 LEDGER = ROOT / 'assets' / 'posted.json'
+# main 2026-12-20: the channel list is the same answer every pass and the plan's API limit
+# is shared, so it is kept in the repo and only fetched when it is missing or stale.
+CHANNEL_CACHE = ROOT / 'assets' / 'buffer_channels.json'
 # main 2026-12-19: main reads every reel before it goes live. Each post is put at least this
 # far out, so there is a window to read the script and pull the post. Silence means it posts.
 LEAD_HOURS = 2
@@ -67,13 +70,46 @@ def gql(key, query, variables=None):
         return json.loads(r.read())
 
 
-def channels(key):
+def cached_channels():
+    """The channel list kept in the repo, or [] when there is none yet."""
+    try:
+        data = json.loads(CHANNEL_CACHE.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    return data.get('channels') or []
+
+
+def fetch_channels(key):
+    """Ask Buffer for the channels. Two calls: the organizations, then their channels."""
     out = []
     orgs = gql(key, 'query{account{organizations{id name}}}')['data']['account']['organizations']
     for org in orgs:
         res = gql(key, 'query($o: OrganizationId!){channels(input:{organizationId:$o})'
                        '{id name service isDisconnected isLocked}}', {'o': org['id']})
         out.extend(res['data']['channels'])
+    if out:
+        CHANNEL_CACHE.parent.mkdir(parents=True, exist_ok=True)
+        CHANNEL_CACHE.write_text(
+            json.dumps({'fetched_at': datetime.datetime.now(datetime.timezone.utc)
+                        .strftime('%Y-%m-%dT%H:%M:%SZ'),
+                        'channels': out}, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    return out
+
+
+def channels(key, refresh=False):
+    """The account's channels, from the cache in the repo unless it has to be fetched.
+
+    main 2026-12-20: the two lookup calls are the same answer every pass, so they are not paid
+    on every reel. The cache is refetched when it is missing, and the caller asks for one
+    refresh if a service the cache knows about no longer gives a live channel.
+    """
+    if not refresh:
+        cached = cached_channels()
+        if cached:
+            print('channels: %d from %s' % (len(cached), CHANNEL_CACHE.name))
+            return cached
+    out = fetch_channels(key)
+    print('channels: %d fetched from Buffer' % len(out))
     return out
 
 
@@ -280,6 +316,12 @@ def main(argv=None):
         return 1
 
     live, skipped = targets(channels(key))
+    if skipped:
+        # a cached channel id can go stale (a reconnect, a new account). One refetch is cheap
+        # compared with posting to the wrong place or not posting at all.
+        again_live, again_skipped = targets(channels(key, refresh=True))
+        if len(again_live) > len(live):
+            live, skipped = again_live, again_skipped
     for s in skipped:
         print('skipped %s' % s)
     if already:
@@ -339,12 +381,16 @@ def main(argv=None):
             post = result.get('post') or {}
             if post.get('id'):
                 status = post.get('status') or ''
-                try:
-                    back = gql(key, READ_BACK, {'id': post['id']})
-                    seen = ((back.get('data') or {}).get('post') or {})
-                    status = seen.get('status') or status
-                except Exception as exc:        # noqa: BLE001 - the read-back is a nicety
-                    print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
+                if not status:
+                    # main 2026-12-20: createPost answers with the post's status. Only when it
+                    # does not is the read-back paid for, because it is then the one thing that
+                    # proves the post exists.
+                    try:
+                        back = gql(key, READ_BACK, {'id': post['id']})
+                        seen = ((back.get('data') or {}).get('post') or {})
+                        status = seen.get('status') or status
+                    except Exception as exc:    # noqa: BLE001 - the read-back is a nicety
+                        print('read-back unavailable for %s: %s' % (service, str(exc)[:120]))
                 posted.append((service, name, post['id'], status))
                 record(number, [service], due=lane_due,
                        lane='youtube' if service == 'youtube' else 'general')   # straight away, before the next service

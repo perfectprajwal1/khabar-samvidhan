@@ -104,3 +104,93 @@ def test_youtube_goes_to_the_next_free_8am_not_the_general_slot(monkeypatch):
         == '2026-12-22 08:00'
     assert seen['asked'] == now + datetime.timedelta(hours=publish.LEAD_HOURS), \
         'the slot has to be at least the lead away, so main can pull it'
+
+
+def test_the_channel_list_comes_from_the_repo_not_a_call(tmp_path, monkeypatch):
+    """main 2026-12-20: the two lookup calls answer the same thing every pass, so the answer
+    lives in the repo and a normal pass pays nothing for it."""
+    publish = load_publish()
+    cache = tmp_path / 'buffer_channels.json'
+    cache.write_text(json.dumps({'channels': [
+        {'id': 'c1', 'name': 'Khabar Minute', 'service': 'facebook'}]}), encoding='utf-8')
+    monkeypatch.setattr(publish, 'CHANNEL_CACHE', cache)
+
+    def boom(*_a, **_k):
+        raise AssertionError('the cache had the channels, so no call should be made')
+
+    monkeypatch.setattr(publish, 'gql', boom)
+    out = publish.channels('key')
+    assert [c['id'] for c in out] == ['c1']
+
+
+def test_a_fetch_writes_the_cache_so_the_next_pass_does_not_pay(tmp_path, monkeypatch):
+    publish = load_publish()
+    cache = tmp_path / 'buffer_channels.json'
+    monkeypatch.setattr(publish, 'CHANNEL_CACHE', cache)
+
+    def fake_gql(key, query, variables=None):
+        if 'organizations' in query:
+            return {'data': {'account': {'organizations': [{'id': 'o1', 'name': 'org'}]}}}
+        return {'data': {'channels': [
+            {'id': 'c1', 'service': 'tiktok', 'name': 'khabarminute'}]}}
+
+    monkeypatch.setattr(publish, 'gql', fake_gql)
+    out = publish.channels('key')
+    assert out[0]['id'] == 'c1'
+    saved = json.loads(cache.read_text(encoding='utf-8'))
+    assert saved['channels'][0]['id'] == 'c1'
+    assert saved['fetched_at'].endswith('Z')
+
+
+def _run_one_pass(monkeypatch, tmp_path, create_post):
+    """Run publish.main once over a one-channel account and return the GraphQL calls it made."""
+    import types
+
+    publish = load_publish()
+    calls = []
+
+    def fake_gql(key, query, variables=None):
+        calls.append(query)
+        if 'organizations' in query:
+            return {'data': {'account': {'organizations': [{'id': 'o1', 'name': 'org'}]}}}
+        if 'channels(' in query:
+            return {'data': {'channels': [
+                {'id': 'c1', 'service': 'tiktok', 'name': 'khabarminute'}]}}
+        if 'createPost' in query:
+            return {'data': {'createPost': create_post}}
+        if 'ReadPost' in query:
+            return {'data': {'post': {'id': 'p1', 'status': 'scheduled'}}}
+        raise AssertionError(query)
+
+    monkeypatch.setattr(publish, 'gql', fake_gql)
+    monkeypatch.setattr(publish, 'CHANNEL_CACHE', tmp_path / 'ch.json')
+    monkeypatch.setattr(publish, 'LEDGER', tmp_path / 'posted.json')
+    monkeypatch.setattr(publish, 'SCHEDULED', tmp_path / 'scheduled')
+    monkeypatch.setattr(publish, 'PLATFORMS', ['tiktok'])
+    monkeypatch.setattr(publish, 'story_mod', types.SimpleNamespace(load=lambda p: {
+        'caption': 'क्याप्सन', 'article': {'citation': 'धारा २४(४)'}, 'cards': [],
+        'source_article': '२४'}))
+    monkeypatch.setattr(publish, 'script_mod', types.SimpleNamespace(
+        problems=lambda story: [], gate=lambda: {'enabled': False}))
+    monkeypatch.setenv('BUFFER_API_KEY', 'key')
+    story_dir = tmp_path / 'stories' / 'dhara24'
+    story_dir.mkdir(parents=True)
+    reel = tmp_path / 'reel.mp4'
+    reel.write_bytes(b'x' * 32)
+    assert publish.main([str(story_dir), str(reel), '--url', 'https://example.invalid/r.mp4']) == 0
+    return calls
+
+
+def test_the_read_back_is_skipped_when_create_post_already_says_the_status(monkeypatch, tmp_path):
+    """main 2026-12-20: createPost answers with the post's status, so the read-back is only
+    paid for when it does not - that is 3 of the 8 calls a pass used to make."""
+    calls = _run_one_pass(monkeypatch, tmp_path,
+                          {'post': {'id': 'p1', 'status': 'scheduled'}})
+    assert not [q for q in calls if 'ReadPost' in q], 'no read-back when the status came back'
+
+
+def test_the_read_back_is_used_when_create_post_does_not_say_the_status(monkeypatch, tmp_path):
+    """Without a status from createPost the read-back is the only proof the post exists, so it
+    is kept."""
+    calls = _run_one_pass(monkeypatch, tmp_path, {'post': {'id': 'p1'}})
+    assert [q for q in calls if 'ReadPost' in q], 'the read-back is the proof, so it is paid for'
