@@ -695,3 +695,28 @@ def test_a_merge_after_the_take_drops_word_times_for_cards_that_are_gone(tmp_pat
     assert build_reel.drop_stale_word_times(story, log=lambda m: None) is True
     assert not heard.exists(), 'stale word times must not survive a merge after the take'
     assert build_reel.drop_stale_word_times(story, log=lambda m: None) is False
+
+
+def test_a_merge_that_leaves_too_few_cards_is_refused_before_the_join(tmp_path):
+    """Run 50569688237 (धारा २६) merged its way to six spoken cards. The sync gate was happy,
+    the reel was drawn, joined on Kaggle and composited, and step 7 refused it on the script
+    rule - forty minutes of GPU for a reel that could never publish. The rule is checked after
+    the repairs now, before a frame is drawn."""
+    from pipeline import build_reel, script as script_mod
+    cards = [card('phrase', **{'in': float(i), 'out': float(i) + 0.9,
+                               'lines': [line('लाइन %d' % i, at=float(i) + 0.1)]})
+             for i in range(6)]
+    cards.append(card('end', **{'in': 6.0, 'out': 7.0, 'lines': [line('धारा १', at=6.1)]}))
+    path = write_story(tmp_path, cards)
+    story = story_mod.load(path)
+    assert len(script_mod.spoken(story)) == 6, 'the fixture has to be short by the rule'
+    with pytest.raises(story_mod.StoryError) as err:
+        build_reel.check_script_rule(story)
+    assert 'script rule does not hold' in str(err.value)
+    assert 'spoken cards' in str(err.value)
+
+
+def test_a_story_that_obeys_the_rule_passes_the_post_repair_check():
+    from pipeline import build_reel
+    story = story_mod.load(ROOT / 'stories' / 'dhara31' / 'story.json')
+    assert build_reel.check_script_rule(story) is story

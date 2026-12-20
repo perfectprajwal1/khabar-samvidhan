@@ -54,6 +54,25 @@ def drop_stale_word_times(story, log=print):
     return False
 
 
+def check_script_rule(story):
+    """The class 6 script rule, re-checked after the repairs have had their say.
+
+    main 2026-12-20: a merge fixes timing by joining two cards, and on धारा २६ the merges left
+    six spoken cards. The sync gate was satisfied, the reel was drawn, composited and joined on
+    Kaggle - forty minutes of GPU - and step 7 refused it: "the script has 6 spoken cards; it
+    takes 7 or 10." The rule counts cards, the merge takes one away, and nothing looked again
+    between the two. This is that look, and it happens before a frame is drawn.
+    """
+    rule = script_mod.problems(story)
+    if rule:
+        raise story_mod.StoryError(
+            'the script rule does not hold after the repairs:\n  %s\n'
+            'A merge that fixes timing joins two cards into one, and the rule counts cards: '
+            'this take cannot be cut on its voice without taking one away.'
+            % '\n  '.join(p.message for p in rule))
+    return story
+
+
 def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=True):
     """The gate every story has to pass before a frame is drawn: the script is written for
     a class 6 reader (and is repaired if it is not), the story loads, its timing holds
@@ -134,6 +153,7 @@ def check(story_path, max_hold_frames=MAX_HOLD_FRAMES, align_voice=True, repair=
                '\n  '.join('%-9s %6.2f -> %-6.2f  %3d frames' % (g[0], g[1], g[2], g[3])
                             for g in sorted(gaps, key=lambda g: -g[3])),
                worst[3], worst[3] / float(tl.fps), worst[0], worst[1], worst[2]))
+    check_script_rule(story)
     return story, tl
 
 
