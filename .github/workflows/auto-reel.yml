@@ -229,6 +229,20 @@ jobs:
           git commit -m "page: article ${{ steps.pick.outputs.number }}" || true
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
+      - name: 8d. A post Buffer put in error goes back in the queue
+        # main 2026-12-20: २४'s YouTube sat in Buffer in error from 08:00 while our ledger still
+        # called it scheduled. The channel enforces one post a day and the lane counted a ledger.
+        # Every run reads Buffer's own queue now and moves any post in error to the next free slot
+        # on its channel, printing the move; nothing is created and nothing is deleted.
+        env:
+          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
+        run: |
+          if [ -z "${BUFFER_API_KEY:-}" ]; then
+            echo "no Buffer key in this run: nothing to reconcile"
+            exit 0
+          fi
+          python3 scripts/buffer_queue.py --requeue | tee -a "$GITHUB_STEP_SUMMARY"
+
       - name: 9. Publish, only when it is armed
         if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
         env:

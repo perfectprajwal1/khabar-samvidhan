@@ -33,6 +33,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from pipeline import script as script_mod, story as story_mod  # noqa: E402
 import chain  # noqa: E402  (scripts/chain.py: the slots and the hold rules)
+import buffer_queue  # noqa: E402  (scripts/buffer_queue.py: Buffer's real queue)
 
 # The news reels' channels, from khabar-brain-open/assets/auto_post.json on 2026-12-18.
 PLATFORMS = ['tiktok', 'youtube', 'facebook']
@@ -170,15 +171,37 @@ def due_time(now=None):
     return max(chain.next_slot(now), earliest)
 
 
-def youtube_due_time(now=None):
+def youtube_due_time(now=None, key=None):
     """The next free 8 AM slot on YouTube's own lane, never less than LEAD_HOURS away.
 
     main 2026-12-20: YouTube takes one post a day, so it cannot share the general slot and it
     cannot be the clock the whole chain waits on. Each reel goes into the next free 8 AM
     YouTube slot, however far out that is.
+
+    main 2026-12-20, later the same morning: the slot is counted against Buffer's own posts, not
+    against our ledger. २४'s YouTube was counted as scheduled by the ledger and sat in Buffer in
+    error from 08:00, because the channel enforces one post a day and the ledger did not know it.
+    Buffer is the one that enforces the limit, so Buffer is the one asked. If the key or the API
+    is not there, the ledger's answer stands: a build should not stop over a read.
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
-    return chain.next_youtube_slot(now + datetime.timedelta(hours=LEAD_HOURS))
+    earliest = now + datetime.timedelta(hours=LEAD_HOURS)
+    if key:
+        try:
+            org = buffer_queue.org_id(key)
+            services = {c['id']: c['service'] for c in buffer_queue.channels(key, org)}
+            channel = next((cid for cid, svc in services.items() if svc == 'youtube'), None)
+            if channel:
+                at = buffer_queue.next_slot('youtube', channel,
+                                            buffer_queue.posts(key, org), now=earliest)
+                if at:
+                    print('youtube slot from Buffer: %s Nepal'
+                          % at.astimezone(NPT_LANE).strftime('%Y-%m-%d %H:%M'))
+                    return at
+        except (SystemExit, OSError, ValueError) as exc:
+            print('buffer could not say where youtube goes (%s); the ledger answers instead'
+                  % str(exc)[:160])
+    return chain.next_youtube_slot(earliest)
 
 
 def report_path(slug):
@@ -341,7 +364,7 @@ def main(argv=None):
         caption = (caption.rstrip() + ' ' + gate_line).strip()
     url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
     when = None if args.now else due_time()
-    yt_when = None if args.now else youtube_due_time()
+    yt_when = None if args.now else youtube_due_time(key=key)
     npt = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 
     def _due(at):
