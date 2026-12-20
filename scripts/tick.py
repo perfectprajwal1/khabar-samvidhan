@@ -18,10 +18,10 @@ The guards, because a loop that dispatches itself can run away:
     on the very next tick;
   * a holding chain costs seconds: with nothing live and the join ceiling spent, the tick
     exits instead of sleeping twenty minutes to hand over to another do-nothing tick;
-  * a holding chain still keeps itself alive: a tick that finds the loop quiet for two hours
-    hands over once, in seconds, so the chain does not depend on a cron that GitHub drops -
-    between 02:57Z and 04:20Z on 2026-12-20 the restarter cron fired on none of its four
-    slots, and a holding chain that only exits would have been asleep for the night;
+  * a holding chain still hands over: at 04:20Z on 2026-12-20 the restarter cron had fired on
+    none of its four slots, and a tick that exits when it has nothing to do left the chain dead
+    with it. The handover is what keeps the loop alive, so it happens even when the answer is
+    hold - the tick's own work is still two gh calls, and the wait is the pacing, not work;
   * one handover: only the newest tick in the list hands over. A queued tick that runs late
     finds a newer one already in the loop and hands nothing over, so a pile-up of ticks cannot
     turn into a pile-up of dispatches;
@@ -44,7 +44,6 @@ BUILD_WORKFLOW = 'auto-reel.yml'
 TICK_WORKFLOW = 'tick.yml'
 TICK_MINUTES = 20          # how often the loop ticks; the cron restarts it if it dies
 MIN_BUILD_GAP_MINUTES = 5  # a build that died in its first minute is not retried at once
-KEEPALIVE_MINUTES = 120    # a holding chain still hands over this often, so it cannot die
 
 
 def _gh(*args, **kw):
@@ -117,8 +116,7 @@ def build_due(build_runs, should_start_rc, now=None, gap_minutes=MIN_BUILD_GAP_M
     return True, 'no build is live and the chain may start one'
 
 
-def handoff_plan(ticks, mine_id, now=None, minutes=TICK_MINUTES, live=False, may_start=True,
-                 keepalive=KEEPALIVE_MINUTES):
+def handoff_plan(ticks, mine_id, now=None, minutes=TICK_MINUTES, live=False, may_start=True):
     """(dispatch the next tick?, seconds to wait first, reason) for this tick's handoff.
 
     A tick with nothing to do costs seconds: when no build is live and the chain is holding -
@@ -133,13 +131,11 @@ def handoff_plan(ticks, mine_id, now=None, minutes=TICK_MINUTES, live=False, may
     now = now or datetime.datetime.now(datetime.timezone.utc)
     if not live and not may_start:
         last = newest([r for r in ticks if str(r.get('databaseId')) != str(mine_id)])
-        at = _when(last.get('createdAt')) if last else None
-        quiet = (now - at).total_seconds() / 60.0 if at else 1e9
-        if quiet < keepalive:
-            return False, 0, ('nothing to do: no build is live and the chain is holding, so this '
-                              'tick exits and the cron restarts the loop')
-        return True, 0, ('nothing to do, but the loop has been quiet for %d minutes: handing over '
-                         'in seconds so the chain does not depend on the cron' % int(quiet))
+        wait = wait_seconds(_when(last.get('createdAt')) if last else None, now=now, minutes=minutes)
+        return True, min(wait, minutes * 60), (
+            'nothing to do: no build is live and the chain is holding, and the loop still hands '
+            'over in %d s - GitHub dropped every restarter slot between 02:57Z and 04:20Z, so a '
+            'tick that exited here would have left the chain dead' % wait)
     mine = None
     for run in ticks:
         if str(run.get('databaseId')) == str(mine_id):

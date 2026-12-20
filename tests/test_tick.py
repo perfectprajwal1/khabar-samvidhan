@@ -135,24 +135,18 @@ def test_a_live_build_makes_a_whole_tick_cost_a_hold(monkeypatch, capsys):
     assert not [c for c in calls if c[:3] == ['gh', 'workflow', 'run']], 'nothing may be dispatched behind a live build'
 
 
-def test_a_holding_chain_costs_seconds_not_a_twenty_minute_sleep():
-    """The join ceiling is spent and nothing is live: there is nothing for this tick to hand
-    over to, so it exits and leaves the restart to the cron."""
+def test_a_holding_chain_still_hands_over_so_a_dropped_cron_cannot_kill_it():
+    """GitHub's restarter cron fired on none of its four slots between 02:57Z and 04:20Z on
+    2026-12-20. A tick that exited whenever it had nothing to do left the chain dead with it, so
+    a holding tick hands over too - paced, so it is still not a hot loop."""
     ticks = [run('in_progress', 1, run_id=9), run('completed', 5, run_id=8)]
     ok, wait, why = tick.handoff_plan(ticks, mine_id=9, now=NOW, live=False, may_start=False)
-    assert not ok and wait == 0, why
-    assert 'nothing to do' in why
-
-
-def test_a_holding_chain_keeps_itself_alive_when_the_cron_goes_quiet():
-    """Between 02:57Z and 04:20Z on 2026-12-20 GitHub's restarter cron fired on none of its
-    four slots. A holding chain that only ever exits would have slept through the night, so a
-    tick that finds the loop quiet for KEEPALIVE_MINUTES hands over once - in seconds."""
-    ticks = [run('in_progress', 1, run_id=9), run('completed', tick.KEEPALIVE_MINUTES + 5, run_id=8)]
+    assert ok, why
+    assert wait == 15 * 60, 'the handover is paced off the previous tick'
+    assert 'nothing to do' in why and 'hands over' in why
+    ticks = [run('in_progress', 1, run_id=9), run('completed', 90, run_id=8)]
     ok, wait, why = tick.handoff_plan(ticks, mine_id=9, now=NOW, live=False, may_start=False)
     assert ok and wait == 0, why
-    assert 'quiet for' in why
-    assert 'does not depend on the cron' in why
 
 
 def test_a_live_build_still_hands_over_so_a_tick_waits_for_it():
