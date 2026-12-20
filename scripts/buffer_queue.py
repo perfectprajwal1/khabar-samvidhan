@@ -14,8 +14,13 @@ one that posts late, so the lane reads Buffer now:
     it.
 
     python3 scripts/buffer_queue.py --show                 # the queue as Buffer has it
-    python3 scripts/buffer_queue.py --requeue              # move every error post forward
     python3 scripts/buffer_queue.py --requeue --dry        # say what it would move
+    python3 scripts/buffer_queue.py --requeue              # move every error post forward
+
+    main 2026-12-21: --requeue writes to the live account, so it is run with --dry first every
+    time it is run by hand - including when the point is only to see whether a warning prints.
+    The one place it runs for real is the workflow's own step 8d, where moving a failed post
+    forward is the job.
 
 The key comes from BUFFER_API_KEY. Nothing here deletes a post: a post that cannot be moved is
 reported and left where it is.
