@@ -171,3 +171,17 @@ def test_a_failed_run_keeps_the_word_times_it_was_judged_on():
     upload = next(s for s in steps if str(s.get('name') or '') == 'Upload the reel')
     paths = str(upload['with']['path'])
     assert 'heard.json' in paths, paths
+
+
+def test_the_boundary_is_measured_at_the_takes_own_sample_rate(tmp_path, monkeypatch):
+    """main 2026-12-21: the widener decoded a take at 24 kHz but the detector counts frames at a
+    fixed 16 kHz, so every time it reported was 1.5x out. On धारा २६ that turned a 540 ms pause
+    into a 40 ms blip, spliced 410 ms into silence that was already long enough, and pushed the
+    next card's first word late - the gate then refused the card at 930 ms."""
+    m = mod()
+    d = write_story(tmp_path, gaps=[0.54])
+    before = duration(d / 'voice.wav')
+    monkeypatch.setattr(m, 'boundaries', lambda story: [(1, 1.14, 1.14)])
+    plan, skipped = m.widen(d, target=0.45)
+    assert plan == [], 'a 540 ms pause is already a pause; nothing is spliced into it'
+    assert duration(d / 'voice.wav') == before

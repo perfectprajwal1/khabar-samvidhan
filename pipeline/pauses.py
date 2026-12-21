@@ -133,6 +133,24 @@ def audio_dip(runs, mid, reach=0.75, avoid=()):
     cards 5, 6 and 7 at 150, 660 and 280 ms. The audio is what a listener hears and what the gate
     measures, so the audio decides here: the nearest real dip to the boundary the words give.
     """
+    # main 2026-12-21: a boundary that already sits in silence IS the dip. The nearest-centre
+    # search below found a 40 ms blip inside a 540 ms silence on धारा २६, spliced 410 ms into
+    # silence that was already long enough, and pushed the next card's first word 410 ms late -
+    # the gate then refused that card at 930 ms. The silence the boundary is in comes first.
+    gaps = [(runs[k][1], runs[k + 1][0]) for k in range(len(runs) - 1)]
+    for k, (g0, g1) in enumerate(gaps):
+        if g0 - 1e-6 <= mid <= g1 + 1e-6:
+            if avoid and any(abs(g0 - off) < 0.02 for off, _on in avoid):
+                break
+            # a blip shorter than MIN_DIP inside the silence is not speech: the take's own noise
+            # floor can cross the threshold for 40 ms and split one pause in two. The silence is
+            # measured across those, or a 540 ms pause reads as 120 ms and gets spliced.
+            left, right = k, k
+            while right + 1 < len(gaps) and gaps[right + 1][0] - gaps[right][1] < MIN_DIP:
+                right += 1
+            while left > 0 and gaps[left][0] - gaps[left - 1][1] < MIN_DIP:
+                left -= 1
+            return gaps[left][0], gaps[right][1]
     best = None
     for (a1, b1), (a2, b2) in zip(runs, runs[1:]):
         if a2 - b1 < MIN_DIP:          # a coincidence of levels, not a dip
@@ -174,12 +192,11 @@ def widen(story_path, target=TARGET, dry=False, require_words=False):
     gaps = boundaries(story)
     x, ch, sr = _read(voice)
     from pipeline import align as align_mod
-    # the detector takes audio in [-1, 1]; _read hands back 16-bit samples, and squaring those
-    # overflows int16 into negative numbers, which is why the first version of this found no dip
-    # anywhere. One conversion, then the same detector the gate uses.
-    level = x.astype(np.float32) / 32768.0
-    if level.ndim > 1:
-        level = level.mean(axis=1)
+    # main 2026-12-21: the detector counts its frames against a fixed 16 kHz, and a take decoded
+    # at 24 kHz made every time it reported 1.5x too late - so a 40 ms blip inside a real pause
+    # read as a 40 ms pause and got spliced, while the real silence went unmeasured. Decode the
+    # take the way the gate does and the two agree on where things are.
+    level = align_mod.decode(voice)
     # no merging here: the gate's detector merges dips shorter than 80 ms, which is exactly the
     # dip this has to find and open. Asking the unmerged detector is asking the audio where the
     # quiet is; the gate then sees the pause once it is long enough to count.
