@@ -583,7 +583,8 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     if heard is not None:
         starts, ends = heard
         source = np.array(['whisper'] * len(words), dtype=object)
-        return _build(story, words, starts, ends, isl, T, 'whisper', None, None, source, lead=lead)
+        return snap_to_detector(_build(story, words, starts, ends, isl, T, 'whisper', None,
+                                       None, source, lead=lead), story)
 
     model = (model_path or ctc_model.find_model()) if use_ctc else None
     if model:
@@ -616,7 +617,64 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
             note = '%s: %s' % (type(exc).__name__, exc)
             method = 'rate'
 
-    return _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
+    aligned = _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
+    return snap_to_detector(aligned, story)
+
+
+def snap_to_detector(aligned, story, reach=1.5):
+    """Put every card edge on the speech edge the gate will measure it against.
+
+    main 2026-12-21: the aligner placed धारा २६ card 5's edge at 20.99 s inside speech that the
+    detector hears from 20.70 s, and card 7's at 29.81 s inside speech from 29.22 s. The gate
+    measures exactly that distance, so an edge that the audio says is inside speech is moved to
+    the nearest edge of that speech, never past its neighbour and never more than `reach` s.
+    """
+    try:
+        x = decode(story['voice'])
+    except Exception:                                  # no audio to measure: leave it alone
+        return aligned
+    runs = detect(x)
+    if not runs:
+        return aligned
+    moved = []
+    cards = aligned.cards
+    for ci, card in enumerate(cards):
+        if card.get('type') == 'end' or card.get('speech_start') is None:
+            continue
+        prev = cards[ci - 1] if ci else None
+        nxt = cards[ci + 1] if ci + 1 < len(cards) else None
+        for side in ('start', 'end'):
+            t = card['speech_start'] if side == 'start' else card['speech_end']
+            if t is None:
+                continue
+            low = prev['speech_end'] if prev and prev.get('speech_end') is not None else 0.0
+            high = nxt['speech_start'] if nxt and nxt.get('speech_start') is not None else None
+            edge = _edge_inside(t, runs, side)
+            if edge is None or abs(edge - t) > reach:
+                continue
+            if edge <= low + 1e-6 or (high is not None and edge >= high - 1e-6):
+                continue
+            moved.append((ci + 1, side, t, edge))
+            if side == 'start':
+                card['speech_start'] = round(edge, 3)
+                card['in'] = round(max(0.0, edge - LEAD), 3)
+            else:
+                card['speech_end'] = round(edge, 3)
+            card['edge_source'] = 'audio'
+    if moved:
+        print('  %d card edge%s put on the audio\'s own speech edge:'
+              % (len(moved), '' if len(moved) == 1 else 's'))
+        for number, side, was, now in moved:
+            print('    card %d %-5s %.2f s -> %.2f s' % (number, side, was, now))
+    return aligned
+
+
+def _edge_inside(t, runs, side):
+    """The speech edge `t` should sit on, when `t` sits inside a run of speech."""
+    for a, b in runs:
+        if a + 1e-6 < t < b - 1e-6:
+            return a if side == 'start' else b
+    return None
 
 
 def _rate_times(story, words, s, T, isl):
@@ -826,6 +884,56 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
             ends[first] += shift
             card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
         prev_end = card['speech_end'] if card['speech_end'] is not None else card['in']
+    # main 2026-12-21: a card edge is supposed to sit on silence, and a word time is a guess
+    # inside its own phrase. On धारा २६ the matcher placed card 1's edge at 2.26 s while the take
+    # kept speaking to 3.04 s, so the sync gate saw a card cut 800 ms inside the voice and refused
+    # the reel - after the widener had already widened the real pause 0.8 s further on. The rule
+    # here is the plain one: an edge that lands inside speech moves to the edge of the speech it
+    # landed in. It never crosses the neighbouring card, and every move is printed.
+    def _island_edge(t, side, low=0.0, high=None):
+        for a, b in isl:
+            s0 = float(T[a])
+            s1 = float(T[b]) + HOP / float(SR)
+            if s0 + 1e-6 < t < s1 - 1e-6:
+                edge = s0 if side == 'start' else s1
+                if edge > low + 1e-6 and (high is None or edge < high - 1e-6):
+                    return edge
+        return None
+
+    moved = []
+    for ci, card in enumerate(cards):
+        if card.get('type') == 'end' or not card['units']:
+            continue
+        prev = cards[ci - 1] if ci else None
+        nxt = cards[ci + 1] if ci + 1 < len(cards) else None
+        if card['speech_start'] is not None:
+            low = prev['speech_end'] if prev and prev.get('speech_end') is not None else 0.0
+            edge = _island_edge(card['speech_start'], 'start', low=low,
+                                high=card['speech_end'])
+            if edge is not None:
+                moved.append((ci + 1, 'start', card['speech_start'], edge))
+                shift = edge - card['speech_start']
+                card['speech_start'] = round(edge, 3)
+                card['units'][0]['start'] = round(card['units'][0]['start'] + shift, 3)
+                card['units'][0]['at'] = card['units'][0]['start']
+                card['in'] = round(max(0.0, card['speech_start'] - LEAD), 3)
+                card['edge_source'] = 'audio'
+        if card['speech_end'] is not None:
+            high = nxt['speech_start'] if nxt and nxt.get('speech_start') is not None else None
+            edge = _island_edge(card['speech_end'], 'end', low=card['speech_start'] or 0.0,
+                                high=high)
+            if edge is not None:
+                moved.append((ci + 1, 'end', card['speech_end'], edge))
+                shift = edge - card['speech_end']
+                card['speech_end'] = round(edge, 3)
+                card['units'][-1]['end'] = round(card['units'][-1]['end'] + shift, 3)
+                card['edge_source'] = 'audio'
+    if moved:
+        print('  %d card edge%s sat inside running speech and %s moved onto the audio\'s own '
+              'silence:' % (len(moved), '' if len(moved) == 1 else 's',
+                            'was' if len(moved) == 1 else 'were'))
+        for number, side, was, now in moved:
+            print('    card %d %-5s %.2f s -> %.2f s' % (number, side, was, now))
     # a card cuts a short tail after its own last word, and the next card starts there
     # rather than after the pause: the air between two lines is slack, and holding the
     # previous card through it is what left the frames standing still
