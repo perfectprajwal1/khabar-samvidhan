@@ -33,6 +33,13 @@ NPT = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 SLOT_HOURS = (8, 19)          # 8 AM and 7 PM Nepal time, pk's own slots
 SLOTS_PER_DAY = len(SLOT_HOURS)
 QUEUE_HORIZON = datetime.timedelta(hours=26)   # build only while a slot is within this
+# main 2026-12-21: the horizon alone let the chain build all night for a queue that was already
+# full. Two reels were waiting for slots a day out, and because a fixed 26-hour horizon shrinks
+# as the clock moves, every tick past 00:20Z found the next free slot "within" it and started a
+# build that could not post before tomorrow - four failed builds and a burned queue. The rule is
+# now a count, not a clock: while the queue already holds a day's worth of reels, nothing is
+# built. It restarts by itself when one of them posts.
+MAX_WAITING = SLOTS_PER_DAY
 # main 2026-12-20: YouTube takes one post a day per channel, and that limit is not the clock
 # the whole chain waits on. Its posts go into their own 8 AM lane, as far ahead as they need
 # to be; the slots above are TikTok, Facebook and Instagram, and the chain holds only when
@@ -226,13 +233,22 @@ def main(argv=None):
                   'Nepal time.' % (today['started'], MAX_ATTEMPTS_PER_DAY))
             return 1
         at = next_slot(now)
+        waiting = queue_depth(now)
+        if waiting >= MAX_WAITING:
+            print('CHAIN HOLDING: %d reel%s already waiting for a slot (the limit is %d) and the '
+                  'next free one is %s (%s Nepal, %.1f hours away), so nothing is built for a '
+                  'queue that is already full. It starts again when one of them posts.'
+                  % (waiting, '' if waiting == 1 else 's', MAX_WAITING,
+                     at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
+                     at.strftime('%Y-%m-%d %H:%M'), (at - now).total_seconds() / 3600))
+            return 1
         if at - now > QUEUE_HORIZON:
             print('CHAIN HOLDING: the next free slot is %s (%s Nepal), more than %d hours away, so '
                   'the reels already built cannot post soon enough. No new reel is built until '
                   'one goes out.' % (at.astimezone(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%MZ'),
                                      at.strftime('%Y-%m-%d %H:%M'), QUEUE_HORIZON.total_seconds() / 3600))
             return 1
-        print('chain may start: next slot %s' % at.strftime('%Y-%m-%d %H:%M %Z'))
+        print('chain may start: next slot %s, %d waiting' % (at.strftime('%Y-%m-%d %H:%M %Z'), waiting))
         return 0
     if args.what == 'watchdog':
         # The watchdog is not the normal start. It looks at whether the chain is idle: a run in
@@ -256,6 +272,10 @@ def main(argv=None):
                   % (today['joined'], MAX_JOINS_PER_DAY, today['started'], MAX_ATTEMPTS_PER_DAY))
             return 0
         at = next_slot(now)
+        if queue_depth(now) >= MAX_WAITING:
+            print('WATCHDOG hold: %d reels are already waiting for a slot (limit %d)'
+                  % (queue_depth(now), MAX_WAITING))
+            return 0
         if at - now > QUEUE_HORIZON:
             print('WATCHDOG hold: the next free slot is more than %d hours away'
                   % (QUEUE_HORIZON.total_seconds() / 3600))

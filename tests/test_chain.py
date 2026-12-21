@@ -173,3 +173,24 @@ def test_a_ledger_from_the_first_version_is_read_as_a_started_count(tmp_path, mo
     at1 = datetime.datetime(2026, 12, 19, 18, 30, tzinfo=datetime.timezone.utc)
     path.write_text(json.dumps({'days': {'2026-12-20': 1}}), encoding='utf-8')
     assert chain.builds(at1) == {'started': 1, 'joined': 0}
+
+
+def test_the_chain_does_not_build_for_a_queue_that_is_already_full(ledger):
+    """main 2026-12-21: two reels waiting for slots a day out, and the tick still dispatched a
+    build every twenty minutes because a fixed 26-hour horizon shrinks as the clock moves. A full
+    queue now stops the dispatch itself, so no GPU is spent on a reel that cannot post."""
+    take_next_slots(ledger, chain.SLOTS_PER_DAY)
+    assert chain.main(['should-start']) == 1, 'a full queue builds nothing'
+    assert chain.queue_depth() >= chain.MAX_WAITING
+
+
+def test_the_chain_starts_again_once_a_reel_posts(ledger, capsys):
+    """The hold is a count of what is waiting, so it lifts on its own: one post out and the queue
+    is no longer full."""
+    take_next_slots(ledger, chain.SLOTS_PER_DAY)
+    assert chain.main(['should-start']) == 1
+    rows = json.loads(chain.LEDGER.read_text(encoding='utf-8'))['posts']
+    rows[0]['due'] = []
+    chain.LEDGER.write_text(json.dumps({'posts': rows}, ensure_ascii=False), encoding='utf-8')
+    assert chain.main(['should-start']) == 0, 'a free slot means the chain may build again'
+    assert 'chain may start' in capsys.readouterr().out
