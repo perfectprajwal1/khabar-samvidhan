@@ -649,7 +649,7 @@ def snap_to_detector(aligned, story, reach=1.5):
                 continue
             low = prev['speech_end'] if prev and prev.get('speech_end') is not None else 0.0
             high = nxt['speech_start'] if nxt and nxt.get('speech_start') is not None else None
-            edge = _edge_inside(t, runs, side)
+            edge = _edge_inside(t, runs, side) or _edge_in_gap(t, runs, side)
             if edge is None or abs(edge - t) > reach:
                 continue
             if edge <= low + 1e-6 or (high is not None and edge >= high - 1e-6):
@@ -674,6 +674,20 @@ def _edge_inside(t, runs, side):
     for a, b in runs:
         if a + 1e-6 < t < b - 1e-6:
             return a if side == 'start' else b
+    return None
+
+
+def _edge_in_gap(t, runs, side):
+    """The speech edge `t` should sit on, when `t` sits in silence.
+
+    main 2026-12-21: the other half of the same fault. A card that starts in the pause before its
+    own first word, or ends in the pause after its last one, is the same distance from speech as a
+    card cut inside it - the gate measures either way. A start moves forward to where the speech
+    begins, an end moves back to where it stopped.
+    """
+    for (a1, b1), (a2, b2) in zip(runs, runs[1:]):
+        if b1 - 1e-6 <= t <= a2 + 1e-6:
+            return a2 if side == 'start' else b1
     return None
 
 

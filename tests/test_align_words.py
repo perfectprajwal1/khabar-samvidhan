@@ -36,3 +36,14 @@ def test_a_dropped_heard_word_is_skipped_rather_than_faked():
     have = ['धारा', 'हाम्रो', 'संविधान']
     pairs = align.match_words(want, have)
     assert pairs == [(0, 0), (2, 1), (3, 2)]
+
+
+def test_a_card_edge_in_silence_is_moved_onto_the_speech():
+    """main 2026-12-21: २६'s third build failed on four card STARTS that sat in the pause before
+    their own first word - 240, 330, 550 and 420 ms from where the speech begins. The gate
+    measures distance in either direction, so an edge in silence is as wrong as one inside
+    speech: a start moves forward to the onset, an end back to the offset."""
+    runs = [(1.0, 2.0), (3.0, 4.0)]
+    assert align._edge_in_gap(2.4, runs, 'start') == 3.0, 'a start in the pause waits for the speech'
+    assert align._edge_in_gap(2.4, runs, 'end') == 2.0, 'an end in the pause stops at the speech'
+    assert align._edge_in_gap(3.5, runs, 'start') is None, 'an edge inside speech is not in a gap'
