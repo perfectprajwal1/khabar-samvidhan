@@ -28,13 +28,13 @@
       "service": "tiktok",
       "channel": "khabarminute",
       "id": "6b270a028853afb10bf052c4",
-      "status": "scheduled"
+      "status": "sent"
     },
     {
       "service": "facebook",
       "channel": "Khabar Minute",
       "id": "6b270a03425e7504c4656456",
-      "status": "scheduled"
+      "status": "sent"
     }
   ],
   "pull": "python3 scripts/unpost.py --slug dhara23"
