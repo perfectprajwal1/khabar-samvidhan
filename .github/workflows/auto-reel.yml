@@ -343,7 +343,11 @@ jobs:
         # article claimed forever and the next run walked past it. Run 50569166592 failed in step
         # 4 and २५ stayed claimed. It lives at the end of the job now, where "did this run fail"
         # is a question with a real answer.
-        if: failure()
+        # main 2026-12-21: only a run that got as far as picking an article releases one. A run
+        # that died in the pick itself has nothing to release, and releasing it counted a failure
+        # against an article the run never touched - one article burned per run while the pick was
+        # broken.
+        if: failure() && steps.pick.outputs.number != ''
         run: |
           python3 scripts/pick_article.py --release "${{ steps.pick.outputs.number }}" || true
           git add articles.json || true

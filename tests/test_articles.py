@@ -104,3 +104,29 @@ def test_the_queue_skips_a_not_usable_article_instead_of_stalling(tmp_path, monk
     assert mod.main(['--peek']) == 0
     picked = json.loads(queue.read_text(encoding='utf-8'))
     assert picked['articles'][0].get('quote') is None
+
+
+def test_the_skip_line_never_touches_stdout(capsys):
+    """main 2026-12-21: the picker's "skipped N articles" line went to stdout, which is the pick
+    itself - the workflow reads it as JSON. One skipped article made every run die at the parse,
+    and each death released the article it had picked, so the bug ate the queue one article per
+    run. Diagnostics go to stderr; stdout stays the pick."""
+    sys.path.insert(0, str(ROOT / 'scripts'))
+    import pick_article as pa
+    queue = {'articles': [{'number': '२५', 'quote': 'x'}, {'number': '३३', 'quote': 'y'}],
+             'used': [], 'fails': {'२५': 3}, 'claims': {}}
+    left = pa.ready(queue)
+    out, err = capsys.readouterr()
+    assert out == '', 'stdout must be the pick and nothing else'
+    assert 'skipped 1 article(s)' in err
+    assert [a['number'] for a in left] == ['३३']
+
+
+def test_a_run_that_died_in_the_pick_releases_nothing():
+    """The release step counts a failure against the article it releases, so it must only run for
+    a run that actually picked one."""
+    import yaml
+    steps = yaml.safe_load((ROOT / '.github' / 'workflows' / 'auto-reel.yml').read_text(
+        encoding='utf-8'))['jobs']['reel']['steps']
+    release = next(s for s in steps if str(s.get('name') or '').startswith('11. Release'))
+    assert "steps.pick.outputs.number != ''" in str(release.get('if')), release.get('if')

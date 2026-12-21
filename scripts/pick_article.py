@@ -66,8 +66,12 @@ def ready(queue):
     held = set(claims(queue))
     failed = {n for n, count in failures(queue).items() if count >= MAX_FAILS}
     if failed:
+        # main 2026-12-21: this line went to stdout, and stdout is the pick itself - the workflow
+        # reads it as JSON. One skipped article made every run die at the parse, and each death
+        # released the article it had picked and counted a failure against it, so the bug was
+        # eating the queue one article per run. Diagnostics go to stderr; stdout is the pick.
         print('skipped %d article(s) that failed %d times: %s'
-              % (len(failed), MAX_FAILS, ', '.join(sorted(failed))))
+              % (len(failed), MAX_FAILS, ', '.join(sorted(failed))), file=sys.stderr)
     return [a for a in queue['articles']
             if a['number'] not in used and a['number'] not in held and a.get('quote')
             and a['number'] not in failed]
