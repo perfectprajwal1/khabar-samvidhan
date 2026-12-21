@@ -206,6 +206,7 @@ def test_every_channel_line_carries_its_own_due_time(monkeypatch, tmp_path, caps
     publish = load_publish()
     general = datetime.datetime(2026, 12, 21, 2, 15, tzinfo=datetime.timezone.utc)
     youtube = datetime.datetime(2026, 12, 24, 2, 15, tzinfo=datetime.timezone.utc)
+    monkeypatch.setattr(publish, 'LEAD_HOURS', 0)      # the slot, not the clock, decides here
     monkeypatch.setattr(publish.chain, 'next_slot', lambda now=None: general)
     monkeypatch.setattr(publish.chain, 'next_youtube_slot', lambda now=None: youtube)
     monkeypatch.setattr(publish, 'buffer_queue', types.SimpleNamespace(

@@ -35,6 +35,25 @@ def post(status, day, hour, channel=YT, ident='p1', message=''):
             'sentAt': None, 'text': 'धारा २४', 'error': {'message': message}}
 
 
+def ledger(tmp_path, ids=('p1',), service='youtube', channel='Khabar Minute', slug='dhara24',
+           clause='नेपालको संविधान · भाग ३ · धारा २४(४)'):
+    """The chain's own record of its posts: scheduled/<slug>.json, with the Buffer id."""
+    d = tmp_path / 'scheduled'
+    d.mkdir(parents=True, exist_ok=True)
+    (d / (slug + '.json')).write_text(json.dumps({
+        'slug': slug, 'article': '२४', 'clause': clause,
+        'posts': [{'service': service, 'channel': channel, 'id': i, 'status': 'scheduled'}
+                  for i in ids]}, ensure_ascii=False), encoding='utf-8')
+    return d
+
+
+def channels_file(tmp_path, ids=(YT,), service='youtube', name='Khabar Minute'):
+    path = tmp_path / 'buffer_channels.json'
+    path.write_text(json.dumps({'channels': [{'id': i, 'name': name, 'service': service}
+                                             for i in ids]}), encoding='utf-8')
+    return path
+
+
 def test_only_error_posts_are_picked_up():
     nodes = [post('sent', 19, 8, ident='a'), post('error', 20, 8, ident='b'),
              post('scheduled', 21, 8, ident='c')]
@@ -64,7 +83,7 @@ def test_a_slot_that_is_about_to_open_is_not_used():
     assert got.strftime('%Y-%m-%d %H:%M') == '2026-12-21 08:00'
 
 
-def test_requeue_moves_the_post_and_says_where(monkeypatch):
+def test_requeue_moves_the_post_and_says_where(monkeypatch, tmp_path):
     nodes = [post('error', 20, 8, message='The daily posting limit for this channel has been reached!')]
     calls = []
 
@@ -76,7 +95,8 @@ def test_requeue_moves_the_post_and_says_where(monkeypatch):
     monkeypatch.setattr(bq, 'gql', fake_gql)
     said = []
     moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
-                       log=said.append)
+                       log=said.append, scheduled_dir=ledger(tmp_path),
+                       channel_file=channels_file(tmp_path))
     assert len(moves) == 1 and moves[0]['status'] == 'scheduled'
     assert moves[0]['due'].startswith('2026-12-21T02:15:00'), moves[0]['due']
     assert calls[0]['input']['id'] == 'p1', 'the same post moves; nothing is created'
@@ -84,23 +104,25 @@ def test_requeue_moves_the_post_and_says_where(monkeypatch):
     assert any('was in error' in line and 'daily posting limit' in line for line in said), said
 
 
-def test_a_dry_requeue_moves_nothing(monkeypatch):
+def test_a_dry_requeue_moves_nothing(monkeypatch, tmp_path):
     nodes = [post('error', 20, 8)]
     monkeypatch.setattr(bq, 'gql', lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
     said = []
     moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
-                       dry=True, log=said.append)
+                       dry=True, log=said.append, scheduled_dir=ledger(tmp_path),
+                       channel_file=channels_file(tmp_path))
     assert moves and moves[0]['dry']
     assert any(line.startswith('would move:') for line in said), said
 
 
-def test_two_errors_do_not_land_in_the_same_slot(monkeypatch):
+def test_two_errors_do_not_land_in_the_same_slot(monkeypatch, tmp_path):
     nodes = [post('error', 20, 8, ident='p1'), post('error', 20, 8, ident='p2')]
     monkeypatch.setattr(bq, 'gql', lambda key, query, variables=None: {
         'data': {'editPost': {'post': {'id': variables['input']['id'], 'status': 'scheduled',
                                        'dueAt': variables['input']['dueAt']}}}})
     moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
-                       log=lambda m: None)
+                       log=lambda m: None, scheduled_dir=ledger(tmp_path, ids=('p1', 'p2')),
+                       channel_file=channels_file(tmp_path))
     assert [m['due'][:10] for m in moves] == ['2026-12-21', '2026-12-22']
 
 
@@ -166,7 +188,7 @@ def test_every_page_of_the_queue_is_read(monkeypatch):
     assert asked == [None, 'c1'], 'the second page is asked for by its cursor'
 
 
-def test_an_old_error_is_reported_and_left_alone(monkeypatch):
+def test_an_old_error_is_reported_and_left_alone(monkeypatch, tmp_path):
     """main 2026-12-21: a two-month-old error post on the YouTube channel was moved to the next
     free morning by a plain requeue. A slot that old is history, not a retry: reviving it is a
     person's decision, so the queue step says it out loud and moves nothing."""
@@ -176,7 +198,80 @@ def test_an_old_error_is_reported_and_left_alone(monkeypatch):
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
     said = []
     moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'},
-                       now=datetime.datetime(2026, 12, 21, 1, 0, tzinfo=NPT), log=said.append)
+                       now=datetime.datetime(2026, 12, 21, 1, 0, tzinfo=NPT), log=said.append,
+                       scheduled_dir=ledger(tmp_path, ids=('old',)),
+                       channel_file=channels_file(tmp_path))
     assert moves == [], 'a post whose slot is two months old is not requeued'
     assert any(line.startswith('post old on youtube') and 'days old' in line
                and 'not retried' in line for line in said), said
+
+
+def test_a_post_the_chain_cannot_prove_is_its_own_is_never_moved(monkeypatch, tmp_path):
+    """main 2026-12-21: the age rule says nothing about whose post it is. A recent food reaction
+    reel in error on a Khabar Minute channel would pass an age check, so the id has to be in the
+    chain's own record before anything is touched."""
+    nodes = [post('error', 20, 8, ident='6b27de93544619e160107629',
+                  message='The daily posting limit for this channel has been reached!')]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
+                       log=said.append, scheduled_dir=ledger(tmp_path),
+                       channel_file=channels_file(tmp_path))
+    assert moves == [], 'a post that is not in the record is not moved'
+    assert any("not in the chain's own record" in line for line in said), said
+
+
+def test_a_post_recorded_on_another_account_is_left_alone(monkeypatch, tmp_path):
+    nodes = [post('error', 20, 8)]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
+                       log=said.append,
+                       scheduled_dir=ledger(tmp_path, channel='khabarminute'),
+                       channel_file=channels_file(tmp_path),
+                       names={YT: 'Khabar Minute'})
+    assert moves == []
+    assert any('the account' in line for line in said), said
+
+
+def test_a_post_from_another_series_is_left_alone(monkeypatch, tmp_path):
+    nodes = [post('error', 20, 8)]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(20, 12),
+                       log=said.append,
+                       scheduled_dir=ledger(tmp_path, slug='reaction01', clause='food'),
+                       channel_file=channels_file(tmp_path))
+    assert moves == []
+    assert any('not a constitution article' in line for line in said), said
+
+
+def test_a_channel_the_chain_does_not_publish_to_is_left_alone(monkeypatch, tmp_path):
+    nodes = [post('error', 20, 8, channel='someone-else')]
+    monkeypatch.setattr(bq, 'gql',
+                        lambda *a, **k: (_ for _ in ()).throw(AssertionError('called')))
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={'someone-else': 'youtube'},
+                       now=at(20, 12), log=said.append,
+                       scheduled_dir=ledger(tmp_path),
+                       channel_file=channels_file(tmp_path))
+    assert moves == []
+    assert any('not one this chain publishes to' in line for line in said), said
+
+
+def test_the_2312_retry_passes_the_same_gate(monkeypatch, tmp_path):
+    """२४'s YouTube post is a real ledger post, so the 12-23 retry is not a special case: it
+    goes through the same proof as everything else, and passes it."""
+    nodes = [post('error', 23, 8, ident='6b269a26b93d5bf2fbac2c99')]
+    monkeypatch.setattr(bq, 'gql', lambda key, query, variables=None: {
+        'data': {'editPost': {'post': {'id': variables['input']['id'], 'status': 'scheduled',
+                                       'dueAt': variables['input']['dueAt']}}}})
+    said = []
+    moves = bq.requeue('k', 'o', nodes=nodes, services={YT: 'youtube'}, now=at(21, 12),
+                       log=said.append,
+                       scheduled_dir=ledger(tmp_path, ids=('6b269a26b93d5bf2fbac2c99',)),
+                       channel_file=channels_file(tmp_path))
+    assert len(moves) == 1 and moves[0]['id'] == '6b269a26b93d5bf2fbac2c99', said

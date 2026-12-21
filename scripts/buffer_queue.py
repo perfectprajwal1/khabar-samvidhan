@@ -29,11 +29,17 @@ import argparse
 import datetime
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 API = 'https://api.buffer.com/graphql'
+ROOT = Path(__file__).resolve().parent.parent
+SCHEDULED = ROOT / 'scheduled'                 # one file per article: what went where, with ids
+CHANNEL_CACHE = ROOT / 'assets' / 'buffer_channels.json'
+ARTICLE_SLUG = re.compile(r'^dhara\d+$')       # the constitution family and nothing else
 NPT = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 # YouTube takes one post a day on this channel and says so itself, so its lane is one slot a
 # day at 8 AM Nepal. The other channels share the general lane's two slots.
@@ -113,6 +119,72 @@ def service_of(channel_id, services):
     return services.get(channel_id, '?')
 
 
+def chain_posts(scheduled_dir=None):
+    """Every post id the chain's own record holds, and what it says that post is.
+
+    Read from scheduled/<slug>.json, which the publish step writes before a post goes live and
+    keeps the Buffer id on each channel. That file is the chain's memory of its own posts.
+    """
+    out = {}
+    root = Path(scheduled_dir or SCHEDULED)
+    if not root.is_dir():
+        return out
+    for path in sorted(root.glob('*.json')):
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            continue
+        for post in data.get('posts') or []:
+            ident = post.get('id')
+            if ident:
+                out[str(ident)] = {'service': str(post.get('service') or ''),
+                                   'channel': str(post.get('channel') or ''),
+                                   'slug': str(data.get('slug') or ''),
+                                   'article': str(data.get('article') or ''),
+                                   'clause': str(data.get('clause') or '')}
+    return out
+
+
+def known_channels(channel_file=None):
+    """The channel ids this chain publishes to, from the cache the publish step keeps."""
+    try:
+        data = json.loads(Path(channel_file or CHANNEL_CACHE).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return {str(c.get('id')): c for c in data.get('channels') or []}
+
+
+def refusal(node, services, chain, channels, names=None):
+    """Why this post must not be touched automatically, or None when it is provably ours.
+
+    main 2026-12-21: the age rule stopped a two-month-old post being retried, but it says
+    nothing about whose post it is. A recent food reaction reel sitting in error on a Khabar
+    Minute channel would pass an age check and step 8d would requeue it into the constitution
+    chain's lane. So a post is only moved when it is provably ours: its id is in the chain's own
+    record, on the same channel and the same account, from a constitution article. Anything else
+    - an unknown id, a draft, a partial or unknown state, another series - is said out loud and
+    left exactly where it is. Never mutate on a maybe.
+    """
+    ident = str(node.get('id') or '')
+    status = str(node.get('status') or '')
+    if status in ('draft', 'unknown'):
+        return 'it is %s, not a live schedule' % status
+    seen = chain.get(ident)
+    if not seen:
+        return "its id is not in the chain's own record"
+    service = service_of(node.get('channelId'), services)
+    if seen['service'] and seen['service'] != service:
+        return 'the record has it on %s, Buffer has it on %s' % (seen['service'], service)
+    name = (names or {}).get(node.get('channelId'))
+    if name and seen['channel'] and name != seen['channel']:
+        return 'the record has it on the account %s, Buffer has it on %s' % (seen['channel'], name)
+    if channels and str(node.get('channelId')) not in channels:
+        return 'channel %s is not one this chain publishes to' % node.get('channelId')
+    if not ARTICLE_SLUG.match(seen['slug']) or 'संविधान' not in seen['clause']:
+        return 'it belongs to %s, not a constitution article' % (seen['slug'] or 'another series')
+    return None
+
+
 def in_error(nodes):
     return [n for n in nodes if str(n.get('status')) == 'error']
 
@@ -186,15 +258,25 @@ def next_slot(service, channel_id, nodes, now=None):
     return None
 
 
-def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print):
+def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print,
+            scheduled_dir=None, channel_file=None, names=None):
     """Move every post Buffer holds in error into the next free slot on its own lane.
 
     The same post id moves; nothing is created and nothing is deleted. Each move is printed with
     the post, the channel, the slot it came from and the slot it went to.
+
+    Only a post that is provably the chain's own is moved (refusal()): in the chain's record, on
+    the same channel and account, from a constitution article. Everything else is reported and
+    left exactly where it is, whatever its age.
     """
     nodes = list(nodes if nodes is not None else posts(key, org))
-    services = services if services is not None else {c['id']: c['service'] for c in channels(key, org)}
+    if services is None:
+        live = channels(key, org)
+        services = {c['id']: c['service'] for c in live}
+        names = names if names is not None else {c['id']: c.get('name') for c in live}
     now = now or datetime.datetime.now(datetime.timezone.utc)
+    chain = chain_posts(scheduled_dir)
+    ours = known_channels(channel_file)
     for node in stale_errors(nodes):
         # not moved, only said: a post that holds a slot is left to post. It is here so the run
         # log carries the warning instead of leaving it to someone to read the queue by hand.
@@ -207,6 +289,13 @@ def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print)
     for node in in_error(nodes):
         channel_id = node.get('channelId')
         service = service_of(channel_id, services)
+        why = refusal(node, services, chain, ours, names=names)
+        if why:
+            # main 2026-12-21: never mutate on a maybe. A post this step cannot prove is the
+            # constitution chain's own stays exactly where it is, and the reason is printed.
+            log('post %s on %s was in error but %s: left where it is'
+                % (node.get('id'), service, why))
+            continue
         slot = parse(node.get('dueAt'))
         if slot and (now - slot) > datetime.timedelta(days=RETRY_DAYS):
             # main 2026-12-21: the first full-queue read found a food reaction reel from
