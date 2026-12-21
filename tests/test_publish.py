@@ -206,11 +206,10 @@ def test_every_channel_line_carries_its_own_due_time(monkeypatch, tmp_path, caps
     publish = load_publish()
     general = datetime.datetime(2026, 12, 21, 2, 15, tzinfo=datetime.timezone.utc)
     youtube = datetime.datetime(2026, 12, 24, 2, 15, tzinfo=datetime.timezone.utc)
-    monkeypatch.setattr(publish, 'LEAD_HOURS', 0)      # the slot, not the clock, decides here
-    monkeypatch.setattr(publish.chain, 'next_slot', lambda now=None: general)
-    monkeypatch.setattr(publish.chain, 'next_youtube_slot', lambda now=None: youtube)
-    monkeypatch.setattr(publish, 'buffer_queue', types.SimpleNamespace(
-        org_id=lambda key: (_ for _ in ()).throw(SystemExit('no buffer in this test'))))
+    # the two lanes are fixed here, so the test is about which slot each line names and not
+    # about what time the suite happens to run at
+    monkeypatch.setattr(publish, 'due_time', lambda now=None: general)
+    monkeypatch.setattr(publish, 'youtube_due_time', lambda now=None, key=None: youtube)
 
     def fake_gql(key, query, variables=None):
         if 'organizations' in query:
