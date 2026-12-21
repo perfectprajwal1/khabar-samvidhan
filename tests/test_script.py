@@ -1047,3 +1047,42 @@ def test_a_merge_that_would_leave_too_few_cards_is_refused():
     assert repair.merge_for_timing(story, [1], write=False, log=said.append) == []
     assert len(script_mod.spoken(story)) == script_mod.SPOKEN_CARDS[0], 'nothing was merged away'
     assert any('cannot be merged' in line for line in said), said
+
+
+def _writer():
+    import importlib.util
+    from pathlib import Path
+    spec = importlib.util.spec_from_file_location(
+        'write_script', str(Path(__file__).resolve().parent.parent / 'scripts' / 'write_script.py'))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_the_written_retry_rewrites_only_the_card_that_reads_like_a_law():
+    """main 2026-12-21: धारा २७ stopped because card 1 used "छैनन्". The repairer cannot write a
+    line, so the run stopped and the article was burned; the model is asked for that one line."""
+    mod = _writer()
+    story = {'cards': [
+        {'type': 'phrase', 'beats': [{'text': 'यहाँ पुजा गर्ने अधिकार छैनन्।', 'at': 0.1}]},
+        {'type': 'law', 'beats': [{'text': '"धारा २७"', 'at': 0.1}]},
+        {'type': 'end', 'beats': [{'text': 'के गर्ने?', 'at': 0.1}]},
+    ]}
+    quote_before = [b['text'] for b in story['cards'][1]['beats']]
+
+    def fake_ask(prompt, key):
+        return ({'line': 'यहाँ पुजा गर्न पाइँदैन।'}, 'fake-model')
+
+    assert mod.written_retry(story, {'number': '२७'}, 'k', ask_fn=fake_ask) is True
+    assert story['cards'][0]['beats'][0]['text'] == 'यहाँ पुजा गर्न पाइँदैन।'
+    assert [b['text'] for b in story['cards'][1]['beats']] == quote_before, 'the quote was rewritten'
+
+
+def test_the_written_retry_refuses_a_line_that_is_still_written_nepali():
+    mod = _writer()
+    story = {'cards': [{'type': 'phrase', 'beats': [{'text': 'गर्न पाइने छैनन्।', 'at': 0.1}]}]}
+    before = [b['text'] for b in story['cards'][0]['beats']]
+    got = mod.written_retry(story, {'number': '२७'}, 'k',
+                            ask_fn=lambda p, k: ({'line': 'त्यहाँ पुजा गर्ने अधिकार छैनन्।'}, 'm'))
+    assert got is False
+    assert [b['text'] for b in story['cards'][0]['beats']] == before, 'a refused line is not written'

@@ -83,6 +83,18 @@ def ask(prompt, key):
     raise SystemExit('SCRIPT WRITER STOPPED: no Gemini model answered (%s)' % last)
 
 
+WRITTEN_PROMPT = """तपाईं नेपालको संविधानको धारा {number} को रिल बनाउँदै हुनुहुन्छ। पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
+
+यो लाइन लेखिएको नेपाली जस्तो छ, बोलिने भाषा जस्तो छैन:
+"{line}"
+
+यही कुरा बोल्दा भनिने शब्दमा फेरि लेख्नुहोस्। अर्थ उही रहोस्, वाक्य छोटो रहोस्।
+यी शब्द प्रयोग नगर्नुहोस्: {banned}
+
+JSON मात्र फर्काउनुहोस्:
+{{"line": "<बोलिने लाइन>"}}
+"""
+
 EXPLAIN_PROMPT = """तपाईं नेपालको संविधानको धारा {number} पढाउँदै हुनुहुन्छ। पाठक कक्षा ६ को विद्यार्थी हो, करिब १२ वर्ष।
 
 धाराको उद्धरण:
@@ -317,6 +329,58 @@ def explain_retry(story, article, key, ask_fn=None):
     if story.get('sound') is not None:
         story['sound'] = {'hits': sound_hits(cards)}
     print('explain retry (%s): %s' % (model, line))
+    return True
+
+
+def written_retry(story, article, key, ask_fn=None):
+    """One model request to rewrite the one card the style check called written Nepali.
+
+    main 2026-12-21: धारा २७ stopped at the writer because card 1 used "छैनन्", a word the
+    written-Nepali check refuses. The repairer cannot write a line, so the run stopped and the
+    article was burned - the same shape as the explain retry before it, which is why this asks
+    the model for that one line instead. The quote is never touched.
+    """
+    ask_fn = ask_fn or ask
+    cards = story.get('cards') or []
+    slot = None
+    banned = []
+    for card in cards:
+        if card.get('type') in script_mod.QUOTE_TYPES:
+            continue
+        text = script_mod.card_text(card)
+        hit = [w for w in script_mod.WRITTEN if script_mod._word(w).search(text)]
+        if hit:
+            slot, banned = card, hit
+            break
+    if slot is None:
+        print('written retry: no card reads as written Nepali')
+        return False
+    line = script_mod.card_text(slot)
+    prompt = WRITTEN_PROMPT.format(number=article.get('number'), line=line,
+                                   banned=', '.join(banned))
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('written retry: no model answered (%s)' % str(exc)[:160])
+        return False
+    if not isinstance(data, dict):
+        print('written retry: the model answered with %s, not an object: %r'
+              % (type(data).__name__, str(data)[:80]))
+        return False
+    new = ' '.join(str(data.get('line') or '').split()).strip()
+    if not new or len(new.split()) > 18:
+        print('written retry: the model did not return a usable line: %r' % new[:80])
+        return False
+    still = [w for w in script_mod.WRITTEN if script_mod._word(w).search(new)]
+    if still:
+        print('written retry: the new line still reads as written Nepali (%s): %r'
+              % (', '.join(still), new[:80]))
+        return False
+    slot['beats'] = [{'text': new, 'at': 0.1}]
+    placeholder_times(cards)
+    if story.get('sound') is not None:
+        story['sound'] = {'hits': sound_hits(cards)}
+    print('written retry (%s): %s' % (model, new))
     return True
 
 
@@ -650,6 +714,8 @@ def main(argv=None):
             elif 'explain' in codes and (script_mod.unexplained(loaded)
                                          or not script_mod.explained_from_quote(loaded)):
                 fixed = explain_retry(loaded, article, key)
+            elif 'written' in codes:
+                fixed = written_retry(loaded, article, key)
             elif 'close' in codes:
                 fixed = close_retry(loaded, article, key)
             if not fixed:
