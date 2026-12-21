@@ -118,3 +118,28 @@ def test_a_blip_is_not_a_place_to_cut_a_card(tmp_path):
     got = align.align(story, use_ctc=False)
     problems = align.check(story, got, voice)
     assert problems == [], problems
+
+
+def test_a_transcriber_boundary_in_a_pause_is_put_on_the_silence(tmp_path):
+    # धारा २५, 2026-12-22: whisper's word times put card 3 at 6.99 s where the voice stops at
+    # 6.98 and starts again at 7.76, so the caption sat on screen for three quarters of a
+    # second before anyone spoke and the gate refused it. Where a card begins is the audio's
+    # business; the transcript only says where the words are.
+    voice = write_take(tmp_path, [1.0, 1.0], gaps=0.8)
+    cards = [
+        {'type': 'phrase', 'in': 0.0, 'out': 1.0, 'beats': [{'text': words(5), 'at': 0.0}]},
+        {'type': 'phrase', 'in': 1.8, 'out': 2.8, 'beats': [{'text': words(5), 'at': 1.8}]},
+        {'type': 'end', 'in': 2.8, 'out': 3.6, 'beats': []},
+    ]
+    story = story_for(tmp_path, voice, cards)
+    # the transcript is 0.7 s early on the second card's words: it puts them in the pause
+    heard = [{'w': w, 'start': t, 'end': t + 0.15, 'p': 0.95} for w, t in
+             zip(words(5).split() + words(5).split(),
+                 [0.0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8])]
+    (tmp_path / 'heard.json').write_text(json.dumps(heard, ensure_ascii=False), encoding='utf-8')
+    got = align.align(story, use_ctc=False)
+    assert got.method == 'whisper'
+    problems = align.check(story, got, voice)
+    assert problems == [], problems
+    second = [c for c in got.cards if c.get('speech_start') is not None][1]
+    assert abs(second['speech_start'] - 1.8) < 0.06, second['speech_start']

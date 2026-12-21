@@ -595,8 +595,8 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     if heard is not None:
         starts, ends = heard
         source = np.array(['whisper'] * len(words), dtype=object)
-        return snap_to_detector(_build(story, words, starts, ends, isl, T, 'whisper', None,
-                                       None, source, lead=lead), story)
+        built = _build(story, words, starts, ends, isl, T, 'whisper', None, None, source, lead=lead)
+        return snap_to_detector(snap_cards_to_islands(built, isl, T), story)
 
     model = (model_path or ctc_model.find_model()) if use_ctc else None
     if model:
@@ -631,6 +631,55 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
 
     aligned = _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
     return snap_to_detector(aligned, story)
+
+
+def snap_cards_to_islands(aligned, isl, T, reach=1.2):
+    """Put a card boundary on the silence the voice actually has.
+
+    main 2026-12-22: when the transcriber's word times place a card, a boundary can land in
+    the middle of a pause - धारा २५ card 3 started at 6.99 s where the voice stops at 6.98 and
+    starts again at 7.76, so the caption sat on screen for three quarters of a second before
+    anyone spoke. The word times are evidence for where lines sit inside a card; where a card
+    BEGINS and ENDS is the audio's business, so each boundary is moved onto the nearest island
+    edge of its own kind, never past its neighbour and never more than `reach` seconds. The
+    gate still measures against its own independent detector afterwards, so a boundary put on
+    an edge the detector cannot hear still fails.
+    """
+    starts = [float(T[a]) for a, b in isl]
+    ends = [float(T[b]) + HOP / float(SR) for a, b in isl]
+    cards = aligned.cards
+    moved = []
+    for ci, card in enumerate(cards):
+        if card.get('type') == 'end' or card.get('speech_start') is None:
+            continue
+        prev = cards[ci - 1] if ci else None
+        nxt = cards[ci + 1] if ci + 1 < len(cards) else None
+        low = prev.get('speech_end') if prev and prev.get('speech_end') is not None else 0.0
+        high = nxt.get('speech_start') if nxt and nxt.get('speech_start') is not None else None
+        t0 = card['speech_start']
+        cand = [v for v in starts if v > low + 1e-6 and (high is None or v < high - 1e-6)]
+        if cand:
+            near = min(cand, key=lambda v: abs(v - t0))
+            if 1e-6 < abs(near - t0) <= reach:
+                moved.append((ci + 1, 'start', t0, near))
+                card['speech_start'] = round(near, 3)
+                card['in'] = round(max(0.0, near - LEAD), 3)
+                card['edge_source'] = 'island'
+        t1 = card['speech_end']
+        cand = [v for v in ends if v > card['speech_start'] + 1e-6 and
+                (high is None or v <= high + 1e-6)]
+        if cand:
+            near = min(cand, key=lambda v: abs(v - t1))
+            if 1e-6 < abs(near - t1) <= reach:
+                moved.append((ci + 1, 'end', t1, near))
+                card['speech_end'] = round(near, 3)
+                card['edge_source'] = 'island'
+    if moved:
+        print('  %d card edge%s moved onto the voice\'s own silence:'
+              % (len(moved), '' if len(moved) == 1 else 's'))
+        for number, side, was, now in moved:
+            print('    card %d %-5s %.2f s -> %.2f s' % (number, side, was, now))
+    return aligned
 
 
 def snap_to_detector(aligned, story, reach=SNAP_REACH):
