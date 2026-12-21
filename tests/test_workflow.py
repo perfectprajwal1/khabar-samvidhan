@@ -100,4 +100,7 @@ def test_the_claim_is_released_at_the_end_of_the_job_not_beside_the_claim():
     assert len(release) == 1, names
     build = next(i for i, n in enumerate(names) if n.startswith('4. Build the cards'))
     assert release[0] > build, 'it has to run after the steps that can fail'
-    assert steps[release[0]].get('if') == 'failure()'
+    # main 2026-12-21: failure() and a picked number. A run that died in the pick has nothing to
+    # release, and releasing it counted a failure against an article it never touched.
+    assert str(steps[release[0]].get('if')).startswith('failure()')
+    assert "steps.pick.outputs.number != ''" in str(steps[release[0]].get('if'))

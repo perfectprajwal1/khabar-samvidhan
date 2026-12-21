@@ -30,7 +30,10 @@ def test_1_the_claim_is_pushed_at_the_pick_and_released_on_failure():
     # the failure happened later, and run 50569166592 left २५ claimed after failing in step 4.
     release = named('Release the claim')
     assert release, 'no failure step releases the claim'
-    assert release[0]['if'] == 'failure()'
+    # main 2026-12-21: and it only runs for a run that got as far as picking, because a release
+    # counts a failure against the article and a run that died in the pick never touched one.
+    assert str(release[0]['if']).startswith('failure()'), release[0]['if']
+    assert "steps.pick.outputs.number != ''" in str(release[0]['if']), release[0]['if']
     assert '--release' in release[0]['run']
     at = steps().index(release[0])
     build = next(i for i, s in enumerate(steps())

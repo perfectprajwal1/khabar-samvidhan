@@ -29,7 +29,9 @@ def test_1_a_queue_entry_that_keeps_failing_is_skipped(tmp_path):
                          capture_output=True, text=True)
     assert '२२' in out.stdout
     assert '२१' not in out.stdout.split('1 left')[0].splitlines()[-1]
-    assert 'failed 3 times' in out.stdout
+    # main 2026-12-21: the skip line is a diagnostic and goes to stderr, because stdout is the
+    # pick itself and the workflow reads it as JSON.
+    assert 'failed 3 times' in (out.stdout + out.stderr), out
 
 
 def test_1_a_release_counts_as_a_failure(tmp_path):
