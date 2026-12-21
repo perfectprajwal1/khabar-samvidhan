@@ -58,6 +58,7 @@ FLOOR_DB = 6.9            # ln(mean square) this far under the take's peak is si
 LEAD_DB = 3.0             # a breath at the head of a take is this far under its speech
 SKIP_COST = 0.08          # what it costs to leave an island with no words
 VALLEY_SNAP = 0.12         # a card edge this close to a silence edge is put on it
+SNAP_REACH = 0.35          # how far an edge may be moved to land on real speech (main 2026-12-21)
 VALLEY_SNAP_HEARD = 0.45   # a transcriber's word time is a guess inside its own phrase: the
                            # nearest real silence within this of it is where the card cuts
 HEARD_MIN_PROB = 0.35      # a heard word below this confidence is not used for a boundary
@@ -621,13 +622,18 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     return snap_to_detector(aligned, story)
 
 
-def snap_to_detector(aligned, story, reach=1.5):
+def snap_to_detector(aligned, story, reach=SNAP_REACH):
     """Put every card edge on the speech edge the gate will measure it against.
 
     main 2026-12-21: the aligner placed धारा २६ card 5's edge at 20.99 s inside speech that the
     detector hears from 20.70 s, and card 7's at 29.81 s inside speech from 29.22 s. The gate
     measures exactly that distance, so an edge that the audio says is inside speech is moved to
     the nearest edge of that speech, never past its neighbour and never more than `reach` s.
+
+    main 2026-12-21: the reach is 350 ms on purpose. At 1.5 s every edge could be snapped onto
+    speech and the gate could never refuse a reel, which is not a gate. A card edge half a second
+    into silence means the caption sits there while nobody speaks, and that is what pk sees, so a
+    take that is that far out still fails and still gets a proper fix.
     """
     try:
         x = decode(story['voice'])
@@ -924,6 +930,8 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
             low = prev['speech_end'] if prev and prev.get('speech_end') is not None else 0.0
             edge = _island_edge(card['speech_start'], 'start', low=low,
                                 high=card['speech_end'])
+            if edge is not None and abs(edge - card['speech_start']) > SNAP_REACH:
+                edge = None
             if edge is not None:
                 moved.append((ci + 1, 'start', card['speech_start'], edge))
                 shift = edge - card['speech_start']
@@ -936,6 +944,8 @@ def _build(story, words, starts, ends, isl, T, method, note=None, windows=None, 
             high = nxt['speech_start'] if nxt and nxt.get('speech_start') is not None else None
             edge = _island_edge(card['speech_end'], 'end', low=card['speech_start'] or 0.0,
                                 high=high)
+            if edge is not None and abs(edge - card['speech_end']) > SNAP_REACH:
+                edge = None
             if edge is not None:
                 moved.append((ci + 1, 'end', card['speech_end'], edge))
                 shift = edge - card['speech_end']
