@@ -23,13 +23,13 @@
       "service": "tiktok",
       "channel": "khabarminute",
       "id": "6b269a3a7424fca923e5f621",
-      "status": "scheduled"
+      "status": "sent"
     },
     {
       "service": "facebook",
       "channel": "Khabar Minute",
       "id": "6b269a3abd21f8f7dd24fea0",
-      "status": "scheduled"
+      "status": "sent"
     },
     {
       "service": "youtube",

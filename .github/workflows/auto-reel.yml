@@ -234,6 +234,9 @@ jobs:
         # called it scheduled. The channel enforces one post a day and the lane counted a ledger.
         # Every run reads Buffer's own queue now and moves any post in error to the next free slot
         # on its channel, printing the move; nothing is created and nothing is deleted.
+        # main 2026-12-21: the same pass writes Buffer's status back into scheduled/<slug>.json
+        # wherever the two disagree, and commits it, because a record that disagrees with the
+        # channel is how that failure hid in the first place.
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
@@ -242,6 +245,11 @@ jobs:
             exit 0
           fi
           python3 scripts/buffer_queue.py --requeue | tee -a "$GITHUB_STEP_SUMMARY"
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add scheduled || true
+          git diff --cached --quiet || git commit -m "queue: the record takes Buffer's status"
+          git diff --cached --quiet || git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: 9. Publish, only when it is armed
         if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}

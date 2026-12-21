@@ -275,3 +275,51 @@ def test_the_2312_retry_passes_the_same_gate(monkeypatch, tmp_path):
                        scheduled_dir=ledger(tmp_path, ids=('6b269a26b93d5bf2fbac2c99',)),
                        channel_file=channels_file(tmp_path))
     assert len(moves) == 1 and moves[0]['id'] == '6b269a26b93d5bf2fbac2c99', said
+
+
+def test_the_record_takes_buffers_status_when_they_disagree(tmp_path):
+    """main 2026-12-21: dhara24.json said "sending" for a tiktok post Buffer had already sent. A
+    record that disagrees with the channel is how the first २४ failure hid, so the queue pass
+    writes Buffer's status back."""
+    d = ledger(tmp_path, ids=('p1',))
+    (d / 'dhara24.json').write_text(json.dumps({
+        'slug': 'dhara24', 'article': '२४', 'clause': 'नेपालको संविधान · भाग ३ · धारा २४(४)',
+        'posts': [{'service': 'youtube', 'channel': 'Khabar Minute', 'id': 'p1',
+                   'status': 'sending'}]}, ensure_ascii=False), encoding='utf-8')
+    nodes = [post('sent', 20, 8)]
+    said = []
+    fixed = bq.reconcile('k', 'o', nodes=nodes, scheduled_dir=d, log=said.append)
+    assert [f['now'] for f in fixed] == ['sent'], fixed
+    assert any('record corrected' in line and 'Buffer says sent' in line for line in said), said
+    saved = json.loads((d / 'dhara24.json').read_text(encoding='utf-8'))
+    assert saved['posts'][0]['status'] == 'sent', 'the record now says what the channel says'
+
+
+def test_a_dry_reconcile_writes_nothing(tmp_path):
+    d = ledger(tmp_path, ids=('p1',))
+    nodes = [post('sent', 20, 8)]
+    fixed = bq.reconcile('k', 'o', nodes=nodes, scheduled_dir=d, dry=True, log=lambda m: None)
+    assert fixed and fixed[0]['was'] == 'scheduled'
+    saved = json.loads((d / 'dhara24.json').read_text(encoding='utf-8'))
+    assert saved['posts'][0]['status'] == 'scheduled', 'a dry pass corrects nothing on disk'
+
+
+def test_an_id_buffer_does_not_have_is_reported_and_left(tmp_path):
+    d = ledger(tmp_path, ids=('gone',))
+    said = []
+    fixed = bq.reconcile('k', 'o', nodes=[], scheduled_dir=d, log=said.append)
+    assert fixed == []
+    assert any('Buffer does not have' in line for line in said), said
+
+
+def test_the_run_corrects_the_record_before_it_publishes():
+    """main 2026-12-21: the record is repaired in the same pass that reads the queue, and the
+    repair is committed, so the record cannot drift from the channel again."""
+    steps = yaml.safe_load((ROOT / '.github' / 'workflows' / 'auto-reel.yml').read_text(
+        encoding='utf-8'))['jobs']['reel']['steps']
+    queue = next(s for s in steps if 'buffer_queue.py' in str(s.get('run') or ''))
+    run = str(queue['run'])
+    assert '--requeue' in run
+    assert 'git commit' in run and 'git add scheduled' in run, run
+    publish = next(i for i, s in enumerate(steps) if str(s.get('name') or '').startswith('9. Publish'))
+    assert steps.index(queue) < publish

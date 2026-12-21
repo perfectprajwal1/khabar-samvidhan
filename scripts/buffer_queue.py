@@ -338,6 +338,53 @@ def requeue(key, org, nodes=None, services=None, now=None, dry=False, log=print,
     return moves
 
 
+def reconcile(key, org, nodes=None, scheduled_dir=None, dry=False, log=print):
+    """Write Buffer's own status back into the chain's record wherever the two disagree.
+
+    main 2026-12-21: scheduled/dhara24.json said "sending" for a tiktok post Buffer had already
+    sent. A record that disagrees with the channel is how the first २४ failure hid - our ledger
+    said scheduled while Buffer said error - so the pass that reads the queue also repairs the
+    record. Buffer is the source of truth: its status is written back, and every correction is
+    printed. An id the record holds that Buffer does not know is reported and left alone; that
+    is not something to guess at.
+    """
+    nodes = list(nodes if nodes is not None else posts(key, org))
+    live = {str(n.get('id')): str(n.get('status') or '') for n in nodes}
+    root = Path(scheduled_dir or SCHEDULED)
+    fixed = []
+    if not root.is_dir():
+        return fixed
+    for path in sorted(root.glob('*.json')):
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError) as exc:
+            log('WARNING could not read %s: %s' % (path.name, str(exc)[:120]))
+            continue
+        changed = False
+        for post in data.get('posts') or []:
+            ident = str(post.get('id') or '')
+            if not ident:
+                continue
+            if ident not in live:
+                log('WARNING %s holds post %s (%s) that Buffer does not have: left as it is'
+                    % (path.name, ident, post.get('service')))
+                continue
+            seen = live[ident]
+            if seen and seen != str(post.get('status') or ''):
+                log('record said %s for %s (%s %s), Buffer says %s: record corrected'
+                    % (post.get('status'), ident, data.get('slug'), post.get('service'), seen))
+                fixed.append({'file': path.name, 'id': ident, 'service': post.get('service'),
+                              'was': post.get('status'), 'now': seen})
+                post['status'] = seen
+                changed = True
+        if changed and not dry:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n',
+                            encoding='utf-8')
+    if not fixed:
+        log('the record agrees with Buffer: nothing to correct')
+    return fixed
+
+
 def show(key, org, log=print):
     nodes = posts(key, org)
     services = {c['id']: c['service'] for c in channels(key, org)}
@@ -367,7 +414,9 @@ def main(argv=None):
     if args.show:
         show(key, org)
     if args.requeue:
-        moves = requeue(key, org, dry=args.dry)
+        nodes = posts(key, org)
+        reconcile(key, org, nodes=nodes, dry=args.dry)
+        moves = requeue(key, org, nodes=nodes, dry=args.dry)
         for move in moves:
             print('MOVED %(service)s %(id)s -> %(due)s' % move)
     if not (args.show or args.requeue):
