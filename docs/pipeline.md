@@ -319,3 +319,19 @@ and the file served must hash the same as the local reel before Buffer is given 
 
 A channel that already took the reel is never posted again: `assets/posted.json` keeps the
 services per article, and a run posts only the ones still missing.
+
+## Open issues in the alignment (2026-12-21)
+
+Written down so they are not lost. Neither one is what refused the takes on 2026-12-21: that
+was the pull toward the authored card `in`, fixed in dc0cd02.
+
+- **A partial transcript is thrown away.** `heard_words` needs 60% of the script's words
+  matched before it will use the take's own word times. धारा २७'s transcriber timed 24 words
+  of 68, so the whole transcript was dropped and placement fell back to the speaking rate.
+  Partial word times are still evidence: used as anchors with the rate filling the gaps, the
+  card boundaries would come from the voice where the voice is known, not from a rate.
+- **A merge after the take drops the word times.** When the gate asks for a merge,
+  `build_reel` changes the card structure after `voice.ogg` exists, and `heard.json` then
+  describes cards that no longer exist, so it is dropped on purpose and the run is rate-only
+  from there. The merge is what the gate asked for; the take it invalidates is the cost. A
+  re-voice after a merge, or an alignment that can survive one, would close it.
