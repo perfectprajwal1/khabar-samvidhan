@@ -24,6 +24,7 @@ import argparse
 import datetime
 import json
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -146,13 +147,38 @@ def builds(now=None):
     return {'started': int(row.get('started') or 0), 'joined': int(row.get('joined') or 0)}
 
 
-def note_build(now=None, kind='started'):
-    """Count a started build, or a join, against today. Returns today's row."""
-    now = now or datetime.datetime.now(datetime.timezone.utc)
+def newest_ledger():
+    """The build ledger as origin has it now, or None when this is not a checkout.
+
+    main 2026-12-21: a run counts its build against the ledger it checked out with, and its
+    commit then overwrote a reset that had landed on origin in between: the day read
+    `started: 4` again minutes after the count was set back to 0. The count has to be applied
+    to the newest row, not to the one the run started from.
+    """
     try:
-        data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
-    except (OSError, ValueError):
-        data = {}
+        subprocess.run(['git', 'fetch', '-q', 'origin', 'main'], cwd=str(ROOT),
+                       check=True, timeout=30,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        raw = subprocess.run(['git', 'show', 'origin/main:assets/builds.json'], cwd=str(ROOT),
+                             check=True, timeout=30, capture_output=True, text=True).stdout
+        data = json.loads(raw)
+        return data if isinstance(data, dict) else None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def note_build(now=None, kind='started', data=None):
+    """Count a started build, or a join, against today. Returns today's row.
+
+    `data` is the ledger to count against; the command line passes the newest one on origin
+    (see newest_ledger), so a run cannot overwrite a count that changed while it was running.
+    """
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    if data is None:
+        try:
+            data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            data = {}
     _day, days, row = _today(data, now)
     if kind not in ('started', 'joined'):
         raise SystemExit('note-build takes "started" or "joined", not %r' % kind)
@@ -215,7 +241,7 @@ def main(argv=None):
         print(json.dumps(builds(), ensure_ascii=False))
         return 0
     if args.what == 'note-build':
-        row = note_build(kind=getattr(args, 'kind', 'started'))
+        row = note_build(kind=getattr(args, 'kind', 'started'), data=newest_ledger())
         print(json.dumps(row, ensure_ascii=False))
         return 0
     if args.what == 'should-start':

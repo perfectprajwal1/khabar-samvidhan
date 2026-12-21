@@ -427,8 +427,14 @@ def test_the_mark_sits_at_the_same_pixels_on_every_card():
     tl = timing.build(STORY)
     comp, layers = compose.build(tl.story, tl)
     bg = compose.background(tl.story, tl)
+    # sample inside the stretches the badge is actually on screen for: the quote card is
+    # deliberately without it, and where a card starts is the aligner's business (main
+    # 2026-12-21: the fixed times below landed on the quote card once placement was fixed)
+    quiet = [(c['in'], c['out']) for c in tl.story['cards'] if c.get('type') in compose.QUOTE_TYPES]
+    times = [(a + b) / 2.0 for a, b in compose.mark_windows(tl.story, quiet) if b - a > 0.6]
+    assert len(times) >= 2
     boxes = []
-    for t in (0.4, 1.6, 3.2, 5.2):
+    for t in times:
         img = motion.frame(bg, layers, t, card=tl.card_at(t)).convert('RGB')
         crop = img.crop((0, 0, 260, 260))
         red = [(x, y) for x in range(0, 260, 2) for y in range(0, 260, 2)

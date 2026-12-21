@@ -194,3 +194,15 @@ def test_the_chain_starts_again_once_a_reel_posts(ledger, capsys):
     chain.LEDGER.write_text(json.dumps({'posts': rows}, ensure_ascii=False), encoding='utf-8')
     assert chain.main(['should-start']) == 0, 'a free slot means the chain may build again'
     assert 'chain may start' in capsys.readouterr().out
+
+def test_a_build_counts_against_the_newest_ledger_not_the_one_it_started_from(tmp_path, monkeypatch):
+    # main 2026-12-21: a run counted against the copy it checked out with and its commit
+    # overwrote a reset that had landed on origin in between. The count has to be applied to
+    # the ledger the caller passes in, which the command line reads from origin.
+    ledger = tmp_path / 'builds.json'
+    ledger.write_text('{"days": {"2026-12-21": {"started": 4, "joined": 1}}}', encoding='utf-8')
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', ledger)
+    now = datetime.datetime(2026, 12, 21, 6, 0, tzinfo=datetime.timezone.utc)
+    row = chain.note_build(now, 'started', data={'days': {'2026-12-21': {'started': 0, 'joined': 1}}})
+    assert row == {'started': 1, 'joined': 1}
+    assert json.loads(ledger.read_text(encoding='utf-8'))['days']['2026-12-21'] == {'started': 1, 'joined': 1}

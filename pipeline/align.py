@@ -54,6 +54,7 @@ SIL_THR = 0.18            # below this a frame is silence
 MIN_PAUSE = 0.06          # a valley this long splits one island from the next
 SNAP = 0.06               # a word boundary may move this far to land on a dip
 MIN_ISLAND = 0.12         # an island shorter than this is a breath, not speech
+PLACE_ISLAND = 0.20       # a run shorter than this is not a phrase a card can be cut on
 FLOOR_DB = 6.9            # ln(mean square) this far under the take's peak is silence: 30 dB
 LEAD_DB = 3.0             # a breath at the head of a take is this far under its speech
 SKIP_COST = 0.08          # what it costs to leave an island with no words
@@ -66,8 +67,12 @@ SPLIT_PAUSE = 0.30         # a card break needs this much silence, KM's rule
 MIN_CARD = 1.2             # no card on screen for less than this
 PACING_HOLE = 1.6          # a hole this long inside a read is a pacing flag, not a cut
 SD_NOISE, SD_DUR = '-32dB', 0.12   # KM's silencedetect constants
-PRIOR = 0.30              # how hard the story's own times pull a card onto a valley
+PRIOR = 0.05              # how hard the story's own times pull a card onto a valley
 PRIOR_S = 0.80            # ... within this many seconds of the authored start
+# main 2026-12-21: the authored `in` is written from a word count before the take exists, so
+# it is a guess, and at 0.30 an unbounded pull it beat the audio: धारा २७ card 5 stayed on two
+# phrases (164% off the rate) because the guess said it started at 16.47 s. The pull is a
+# tie-break now: capped at PRIOR, so a phrase-sized duration mismatch always wins.
 RATE_TOLERANCE = 0.45     # a card whose span runs this far off the rate is suspect
 RATE_WORDS = 0.09         # fallback seconds per character when the take is short
 END_TAIL = 1.2            # the end card holds this long after its line
@@ -555,6 +560,12 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     x = decode(story['voice'])
     s, e = speechiness(x)
     isl = islands(s, min_pause)
+    # main 2026-12-21: a run of 0.16 s is a breath or a soft onset, not a phrase. The gate's
+    # own 40 ms detector cannot hear one, so a card cut on it sits in what the gate calls
+    # silence: धारा २७ card 6 ended on a 160 ms blip and the gate measured 600 ms. A blip is
+    # not a place a card can be cut, so it is not an island for placement.
+    step = HOP / float(SR)
+    isl = [(a, b) for a, b in isl if (b - a) * step >= PLACE_ISLAND]
     if not isl:
         raise story_mod.StoryError('the voice in %s has no speech in it' % story['voice'])
     T = np.arange(len(s)) * HOP / float(SR)
@@ -727,7 +738,7 @@ def _rate_times(story, words, s, T, isl):
                 if g[c - 1][j] >= BIG:
                     continue
                 dur = float(D[j:k].sum())
-                prior = PRIOR * ((float(T[isl[j][0]]) - authored) / PRIOR_S) ** 2
+                prior = PRIOR * min(1.0, ((float(T[isl[j][0]]) - authored) / PRIOR_S) ** 2)
                 cost = g[c - 1][j] + ((want - dur) / max(want, dur, 0.2)) ** 2 + prior
                 if cost < best:
                     best, arg = cost, j
