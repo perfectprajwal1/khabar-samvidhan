@@ -36,7 +36,13 @@ import numpy as np
 
 from pipeline import story as story_mod
 
-SR = 16000             # the rate the aligner decodes at; a take is resampled to it
+# main 2026-12-21: this used to be its own 16000 while the detector counted frames at the
+# aligner's, and a take decoded at 24 kHz made every time the widener reported 1.5x out. There is
+# one rate for analysis in this pipeline and it is the aligner's; anything that needs audio to
+# measure decodes it with pipeline.align.decode.
+from pipeline import align as _align      # noqa: E402  (the rate lives there)
+
+SR = _align.SR         # the rate the aligner decodes at; a take is resampled to it
 TARGET = 0.45          # what a card boundary should sound like: a beat, not a breath
 MIN_DIP = 0.03         # shorter than this is not a dip at all, it is a coincidence of levels
 MAX_ADD = 1.0          # never splice in more than this at one boundary

@@ -185,3 +185,17 @@ def test_the_boundary_is_measured_at_the_takes_own_sample_rate(tmp_path, monkeyp
     plan, skipped = m.widen(d, target=0.45)
     assert plan == [], 'a 540 ms pause is already a pause; nothing is spliced into it'
     assert duration(d / 'voice.wav') == before
+
+
+def test_there_is_one_analysis_rate_in_the_pipeline():
+    """main 2026-12-21: the widener had its own 16000 while the detector counted frames at the
+    aligner's, and a 24 kHz take made every time it reported 1.5x out. Any module that measures
+    audio now uses the aligner's rate, and a new literal that drifts fails here."""
+    m = mod()
+    import importlib.util
+    from pipeline import align as a
+    spec = importlib.util.spec_from_file_location('ctc', str(ROOT / 'pipeline' / 'ctc.py'))
+    ctc = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ctc)
+    assert m.SR == a.SR, 'the widener measures at the aligner rate'
+    assert ctc.SR == a.SR, 'the ctc model reads audio at the aligner rate'
