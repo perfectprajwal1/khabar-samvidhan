@@ -143,3 +143,31 @@ def test_the_voice_path_is_found_however_the_story_writes_it(tmp_path, monkeypat
     monkeypatch.setattr(m, 'boundaries', lambda s: [(1, 0.6, 0.68)])
     plan, skipped = m.widen(d, target=0.45)
     assert plan and duration(d / 'voice.wav') > before
+
+
+def test_the_audio_decides_the_gap_not_the_word_times(tmp_path, monkeypatch):
+    """main 2026-12-21: on धारा २५ the widener said "0 to widen" for every boundary while the
+    sync gate refused three of them at 150, 660 and 280 ms. It was measuring the gap the word
+    times leave, and a boundary the aligner placed 660 ms off the voice reads as a wide gap even
+    when the take has 140 ms of silence there. The audio decides."""
+    m = mod()
+    d = write_story(tmp_path, gaps=[0.14])
+    before = duration(d / 'voice.wav')
+    # the word times claim a wide gap here; the take has 140 ms
+    monkeypatch.setattr(m, 'boundaries', lambda story: [(1, 0.6, 1.4)])
+    plan, skipped = m.widen(d, target=0.45)
+    after = duration(d / 'voice.wav')
+    assert len(plan) == 1, (plan, skipped)
+    assert after - before > 0.25, 'the 140 ms dip is opened to 450 ms despite the word times'
+    assert abs(plan[0][3] - 0.14) < 0.05, plan
+
+
+def test_a_failed_run_keeps_the_word_times_it_was_judged_on():
+    """main 2026-12-21: २५ failed the sync gate and the artifact kept the voice but not
+    heard.json, so the gate could not be re-run against the take that failed it - the diagnosis
+    had to be rebuilt from the numbers in the log. A run that fails keeps what it was judged on."""
+    steps = yaml.safe_load((ROOT / '.github' / 'workflows' / 'auto-reel.yml').read_text(
+        encoding='utf-8'))['jobs']['reel']['steps']
+    upload = next(s for s in steps if str(s.get('name') or '') == 'Upload the reel')
+    paths = str(upload['with']['path'])
+    assert 'heard.json' in paths, paths

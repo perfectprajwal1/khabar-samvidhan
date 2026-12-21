@@ -40,6 +40,7 @@ SR = 16000             # the rate the aligner decodes at; a take is resampled to
 TARGET = 0.45          # what a card boundary should sound like: a beat, not a breath
 MIN_DIP = 0.03         # shorter than this is not a dip at all, it is a coincidence of levels
 MAX_ADD = 1.0          # never splice in more than this at one boundary
+QUIET = 0.10           # a dip has to be quiet, not merely the quietest thing nearby
 
 
 def _read(path):
@@ -122,6 +123,40 @@ def boundaries(story):
     return out
 
 
+def audio_dip(runs, mid, reach=0.75, avoid=()):
+    """The silence the take actually has nearest to a boundary, as (start, end) of the dip.
+
+    main 2026-12-21: the gap at a boundary was measured from the aligner's own speech bounds, so
+    a boundary the aligner had placed 660 ms off the voice read as a wide gap and was never
+    widened - while the sync gate, which measures the audio, refused that same boundary. On धारा
+    २५ the widener said "6 card boundaries, 0 to widen, 0 with no dip" and the gate then failed
+    cards 5, 6 and 7 at 150, 660 and 280 ms. The audio is what a listener hears and what the gate
+    measures, so the audio decides here: the nearest real dip to the boundary the words give.
+    """
+    best = None
+    for (a1, b1), (a2, b2) in zip(runs, runs[1:]):
+        if a2 - b1 < MIN_DIP:          # a coincidence of levels, not a dip
+            continue
+        if avoid and any(abs(b1 - off) < 0.02 for off, _on in avoid):
+            continue                    # already claimed by another boundary
+        centre = (b1 + a2) / 2.0
+        away = abs(centre - mid)
+        if away <= reach and (best is None or away < best[0]):
+            best = (away, b1, a2)
+    if best is None:
+        return None
+    return best[1], best[2]
+
+
+def _level_at(level, sr, at, half=0.01):
+    """How loud the take is at one instant: RMS over a 20 ms window."""
+    a = max(0, int((at - half) * sr))
+    b = min(len(level), int((at + half) * sr))
+    if b <= a:
+        return 0.0
+    return float(np.sqrt(np.mean(level[a:b] ** 2)))
+
+
 def widen(story_path, target=TARGET, dry=False, require_words=False):
     story_path = Path(story_path)
     story = story_mod.load(story_path / 'story.json')
@@ -138,30 +173,57 @@ def widen(story_path, target=TARGET, dry=False, require_words=False):
         return [], []
     gaps = boundaries(story)
     x, ch, sr = _read(voice)
+    from pipeline import align as align_mod
+    # the detector takes audio in [-1, 1]; _read hands back 16-bit samples, and squaring those
+    # overflows int16 into negative numbers, which is why the first version of this found no dip
+    # anywhere. One conversion, then the same detector the gate uses.
+    level = x.astype(np.float32) / 32768.0
+    if level.ndim > 1:
+        level = level.mean(axis=1)
+    # no merging here: the gate's detector merges dips shorter than 80 ms, which is exactly the
+    # dip this has to find and open. Asking the unmerged detector is asking the audio where the
+    # quiet is; the gate then sees the pause once it is long enough to count.
+    runs = align_mod.detect(level, merge=0.0)
+    loud = float(np.percentile(np.abs(level), 99)) if len(level) else 0.0
     plan, skipped = [], []
     for number, end, start in gaps:
-        gap = start - end
+        words_gap = start - end
+        dip = audio_dip(runs, (end + start) / 2.0, avoid=[(p[1], p[2]) for p in plan])
+        if dip is None:
+            skipped.append((number, words_gap, 'the audio runs through it, there is no dip here'))
+            continue
+        off, on = dip
+        gap = on - off
         if gap >= target:
             continue
+        if loud and _level_at(level, sr, (off + on) / 2.0) > QUIET * loud:
+            # main 2026-12-21: a dip in a level envelope is not the same as silence. Splicing
+            # into sound that merely dips is how the 12-20 bug cut a word in half, so the audio
+            # at the middle of the dip has to be quiet before anything is inserted there.
+            skipped.append((number, gap, 'the audio is not quiet at this boundary'))
+            continue
         if gap < MIN_DIP:
-            skipped.append((number, gap))
+            skipped.append((number, gap, 'the audio dip is too short to open'))
             continue
         add = min(target - gap, MAX_ADD)
-        plan.append((number, end, start, gap, add))
+        plan.append((number, off, on, gap, add))
+        if words_gap >= target and gap < target:
+            print('  card %d: the word times leave %.3f s here but the audio has %.3f s of '
+                  'silence, and the audio decides' % (number, words_gap, gap))
     print('%s: %d card boundaries, %d to widen, %d with no dip to widen'
           % (story_path.name, len(gaps), len(plan), len(skipped)))
-    for number, end, start, gap, add in plan:
+    for number, off, on, gap, add in plan:
         print('  card %d: %.3f s of silence -> %.3f s (insert %.3f s at %.3f s)'
-              % (number, gap, gap + add, add, (end + start) / 2))
-    for number, gap in skipped:
-        print('  card %d: %.3f s, no dip to open (the cards change over running speech)' % (number, gap))
+              % (number, gap, gap + add, add, (off + on) / 2))
+    for number, gap, why in skipped:
+        print('  card %d: %.3f s, not widened: %s' % (number, gap, why))
     if dry or not plan:
         return plan, skipped
     if not (story_path / 'voice.before-pauses.wav').exists():
         shutil.copy(voice, story_path / 'voice.before-pauses.wav')
     # last boundary first, so the earlier sample positions stay valid
-    for number, end, start, gap, add in sorted(plan, key=lambda p: p[1], reverse=True):
-        at = int(round(((end + start) / 2) * sr))
+    for number, off, on, gap, add in sorted(plan, key=lambda p: p[1], reverse=True):
+        at = int(round(((off + on) / 2) * sr))
         at = max(1, min(at, len(x) - 1))
         n = int(round(add * sr))
         silence = np.zeros(n, dtype=np.int16) if x.ndim == 1 else np.zeros((n, ch), dtype=np.int16)

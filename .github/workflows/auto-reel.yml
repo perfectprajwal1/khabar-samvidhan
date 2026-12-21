@@ -368,5 +368,7 @@ jobs:
             out/${{ steps.pick.outputs.slug }}/build.json
             stories/${{ steps.pick.outputs.slug }}/story.json
             stories/${{ steps.pick.outputs.slug }}/voice.ogg
+            stories/${{ steps.pick.outputs.slug }}/heard.json
+            stories/${{ steps.pick.outputs.slug }}/voice.before-pauses.wav
           retention-days: 14
           if-no-files-found: warn
