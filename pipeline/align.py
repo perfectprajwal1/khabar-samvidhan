@@ -583,7 +583,8 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
     if heard is not None:
         starts, ends = heard
         source = np.array(['whisper'] * len(words), dtype=object)
-        return _build(story, words, starts, ends, isl, T, 'whisper', None, None, source, lead=lead)
+        return snap_to_detector(_build(story, words, starts, ends, isl, T, 'whisper', None,
+                                       None, source, lead=lead), story)
 
     model = (model_path or ctc_model.find_model()) if use_ctc else None
     if model:
@@ -616,7 +617,64 @@ def align(story, min_pause=MIN_PAUSE, model_path=None, use_ctc=True):
             note = '%s: %s' % (type(exc).__name__, exc)
             method = 'rate'
 
-    return _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
+    aligned = _build(story, words, starts, ends, isl, T, method, note, windows, source, lead=lead)
+    return snap_to_detector(aligned, story)
+
+
+def snap_to_detector(aligned, story, reach=1.5):
+    """Put every card edge on the speech edge the gate will measure it against.
+
+    main 2026-12-21: the aligner placed धारा २६ card 5's edge at 20.99 s inside speech that the
+    detector hears from 20.70 s, and card 7's at 29.81 s inside speech from 29.22 s. The gate
+    measures exactly that distance, so an edge that the audio says is inside speech is moved to
+    the nearest edge of that speech, never past its neighbour and never more than `reach` s.
+    """
+    try:
+        x = decode(story['voice'])
+    except Exception:                                  # no audio to measure: leave it alone
+        return aligned
+    runs = detect(x)
+    if not runs:
+        return aligned
+    moved = []
+    cards = aligned.cards
+    for ci, card in enumerate(cards):
+        if card.get('type') == 'end' or card.get('speech_start') is None:
+            continue
+        prev = cards[ci - 1] if ci else None
+        nxt = cards[ci + 1] if ci + 1 < len(cards) else None
+        for side in ('start', 'end'):
+            t = card['speech_start'] if side == 'start' else card['speech_end']
+            if t is None:
+                continue
+            low = prev['speech_end'] if prev and prev.get('speech_end') is not None else 0.0
+            high = nxt['speech_start'] if nxt and nxt.get('speech_start') is not None else None
+            edge = _edge_inside(t, runs, side)
+            if edge is None or abs(edge - t) > reach:
+                continue
+            if edge <= low + 1e-6 or (high is not None and edge >= high - 1e-6):
+                continue
+            moved.append((ci + 1, side, t, edge))
+            if side == 'start':
+                card['speech_start'] = round(edge, 3)
+                card['in'] = round(max(0.0, edge - LEAD), 3)
+            else:
+                card['speech_end'] = round(edge, 3)
+            card['edge_source'] = 'audio'
+    if moved:
+        print('  %d card edge%s put on the audio\'s own speech edge:'
+              % (len(moved), '' if len(moved) == 1 else 's'))
+        for number, side, was, now in moved:
+            print('    card %d %-5s %.2f s -> %.2f s' % (number, side, was, now))
+    return aligned
+
+
+def _edge_inside(t, runs, side):
+    """The speech edge `t` should sit on, when `t` sits inside a run of speech."""
+    for a, b in runs:
+        if a + 1e-6 < t < b - 1e-6:
+            return a if side == 'start' else b
+    return None
 
 
 def _rate_times(story, words, s, T, isl):
