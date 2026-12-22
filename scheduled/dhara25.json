@@ -21,7 +21,7 @@
       "service": "tiktok",
       "channel": "khabarminute",
       "id": "6b2977583a7452f35c558674",
-      "status": "scheduled"
+      "status": "sent"
     },
     {
       "service": "youtube",
@@ -33,7 +33,7 @@
       "service": "facebook",
       "channel": "Khabar Minute",
       "id": "6b297764e908067196715466",
-      "status": "scheduled"
+      "status": "sent"
     }
   ],
   "pull": "python3 scripts/unpost.py --slug dhara25"
