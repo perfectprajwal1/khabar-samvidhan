@@ -1,0 +1,40 @@
+{
+  "slug": "dhara27",
+  "article": "२७",
+  "clause": "नेपालको संविधान · भाग ३ · धारा २७",
+  "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-51133805404.mp4",
+  "due_utc": "2026-12-23T02:15:00Z",
+  "due_npt": "2026-12-23 08:00",
+  "youtube_due_npt": "2026-12-27 08:00",
+  "caption": "सरकारी कार्यालयबाट जानकारी माग्ने हामी सबैको अधिकार हो। कसैले रोक्न पाउँदैन। धारा २७, नेपालको संविधान।",
+  "lines": [
+    "तिमीले वार्ड अफिसमा कुनै कुराको नक्कल माग्यौ होला।",
+    "कर्मचारीले यो तिम्रो काम होइन भनेर फर्कादिए।",
+    "तर सरकारी कागज हेर्ने तिम्रो पक्का अधिकार छ।",
+    "धारा सत्ताइस, हाम्रो संविधानमा यस्तो छ।",
+    "\"प्रत्येक नागरिकलाई आफ्नो वा सार्वजनिक सरोकारको कुनै पनि विषयको सूचना माग्ने र पाउने हक हुनेछ ।\"",
+    "नागरिक भनेको कुनै देशमा बस्ने अधिकार भएको मान्छे हो।",
+    "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।"
+  ],
+  "posts": [
+    {
+      "service": "tiktok",
+      "channel": "khabarminute",
+      "id": "6b2acc4632ae528f0018650b",
+      "status": "scheduled"
+    },
+    {
+      "service": "youtube",
+      "channel": "Khabar Minute",
+      "id": "6b2acc48ebc0fa7a71e68b51",
+      "status": "scheduled"
+    },
+    {
+      "service": "facebook",
+      "channel": "Khabar Minute",
+      "id": "6b2acc4997b6cc552150aa31",
+      "status": "scheduled"
+    }
+  ],
+  "pull": "python3 scripts/unpost.py --slug dhara27"
+}
