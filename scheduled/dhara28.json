@@ -1,0 +1,40 @@
+{
+  "slug": "dhara28",
+  "article": "२८",
+  "clause": "नेपालको संविधान · भाग ३ · धारा २८",
+  "url": "https://perfectprajwal1.github.io/khabar-samvidhan/run-51151052277.mp4",
+  "due_utc": "2026-12-23T13:15:00Z",
+  "due_npt": "2026-12-23 19:00",
+  "youtube_due_npt": "2026-12-28 08:00",
+  "caption": "संविधानले सबैको गोप्य कुरा सुरक्षित राख्छ। आफ्नो कुरा कसैलाई नभन्नू। धारा २८, नेपालको संविधान।",
+  "lines": [
+    "तिम्रो चिट्ठी अरुले पढेको छ ?",
+    "घरबेटीले तिम्रो चिठी खोलेर हेर्छन् ?",
+    "धारा अठ्ठाइस, हाम्रो संविधानमा यस्तो छ।",
+    "\"कुनै पनि व्यक्तिको जीउ, आवास, सम्पत्ति, लिखत, तथ्याङ्क, पत्राचार र चरित्र सम्बन्धी विषयको गोपनीयता कानून बमोजिम बाहेक अनतिक्रम्य हुनेछ ।\"",
+    "गोपनीयता भनेको कसैले नदेख्ने कुरा हो।",
+    "अरुले तिम्रो कुरा चोर्न पाइँदैन।",
+    "यो धारा र अब के गर्ने जान्न कमेन्टमा khabarminute लेख्नुस्।"
+  ],
+  "posts": [
+    {
+      "service": "tiktok",
+      "channel": "khabarminute",
+      "id": "6b2adb348eb991d9297780f2",
+      "status": "scheduled"
+    },
+    {
+      "service": "youtube",
+      "channel": "Khabar Minute",
+      "id": "6b2adb3532ae528f001f4ed4",
+      "status": "scheduled"
+    },
+    {
+      "service": "facebook",
+      "channel": "Khabar Minute",
+      "id": "6b2adb3612a5a7357cf8384c",
+      "status": "scheduled"
+    }
+  ],
+  "pull": "python3 scripts/unpost.py --slug dhara28"
+}

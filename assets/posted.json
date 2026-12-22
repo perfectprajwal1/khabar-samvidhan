@@ -117,6 +117,22 @@
       "youtube_due": [
         "2026-12-27T02:15:00Z"
       ]
+    },
+    {
+      "article": "२८",
+      "posted": [
+        "facebook",
+        "instagram",
+        "tiktok",
+        "youtube"
+      ],
+      "unknown": [],
+      "due": [
+        "2026-12-23T13:15:00Z"
+      ],
+      "youtube_due": [
+        "2026-12-28T02:15:00Z"
+      ]
     }
   ]
 }
