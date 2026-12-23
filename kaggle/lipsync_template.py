@@ -3,6 +3,25 @@ import base64, os, subprocess, sys
 PHOTO_B64 = "@@PHOTO@@"
 AUDIO_B64 = "@@AUDIO@@"
 
+# main 2026-12-23, pk's standing rule: every GPU render stops itself at two hours of wall clock,
+# no exceptions, even when it looks like it is progressing. The chain's join samples on Kaggle,
+# so the wall lives here as well as in the presenter kernel.
+import threading, time
+WALL_MIN = 120
+_T0 = time.time()
+
+
+def _wall():
+    while time.time() - _T0 < WALL_MIN * 60:
+        time.sleep(15)
+    print('KERNEL_WALL min=%d s=%.1f' % (WALL_MIN, time.time() - _T0), flush=True)
+    sys.stdout.flush()
+    os._exit(9)
+
+
+threading.Thread(target=_wall, daemon=True).start()
+print('KERNEL_WALL_ARMED min=%d' % WALL_MIN, flush=True)
+
 def sh(c, check=True):
     # No shell pipes: 'pip install ... | tail' made the exit code tail's (0),
     # so failed installs looked successful and the GPU slot died later at import.
@@ -103,6 +122,11 @@ t0 = time.time()
 i = 0
 with torch.no_grad():
     while True:
+        if time.time() - _T0 >= WALL_MIN * 60:
+            print('KERNEL_WALL min=%d s=%.1f at frame %d of %d'
+                  % (WALL_MIN, time.time() - _T0, i, n), flush=True)
+            sys.stdout.flush()
+            os._exit(9)
         ok, frame = cap.read()
         if not ok:
             break
