@@ -41,7 +41,7 @@ PROMPT = """तपाईं नेपालको संविधानबार
 - अन्तिमभन्दा अघिल्लो कार्ड पूरा वाक्य (।) ले सकिनुपर्छ, र त्यसले हकलाई उसको आफ्नै दिनमा फर्काउँछ।
 - ठ्याक्कै {write_cards} कार्ड लेख्नुहोस् - न बढी, न कम। रिलमा जम्मा {total_cards} बोलिने कार्ड हुन्छन्, र नियम ७ देखि १० हो। बाँकी तीन कार्ड हामी आफैं थप्छौं: धारा नम्बर भन्ने कार्ड, कानुनको उद्धरणको कार्ड, र "अब के गर्ने?" कार्ड। तपाईंले {write_cards} भन्दा फरक संख्यामा कार्ड लेख्नुभयो भने रिल नियमबाहिर जान्छ र बन्नै पाउँदैन।
 - उद्धरणको कार्ड र त्यो भन्ने कार्ड (धारा नम्बर भन्ने कार्ड) दुई छुट्टै कार्ड हुन्, र ती कहिल्यै जोडिँदैनन्। ती दुवै आफ्नै कार्डमा रहन्छन्, त्यसैले ती दुई वाक्य तपाईं लेख्नु पर्दैन, र तिनलाई अरू कार्डसँग जोड्न पनि हुँदैन।
-- सबै कार्ड मिलाएर ५५ देखि ६५ शब्द मात्र। एउटा कार्डमा ८ शब्दभन्दा बढी नहोस्। करिब ३० सेकेन्ड, र ३४ सेकेन्डभन्दा बढी कहिल्यै नहोस्।
+- सबै कार्ड मिलाएर ६० देखि ७२ शब्द। एउटा कार्डमा ६ देखि ८ शब्द, र ८ भन्दा बढी कहिल्यै नहोस्। सबै कार्ड बोल्दा २६ देखि ३६ सेकेन्ड हुनुपर्छ: २४ सेकेन्डभन्दा कम कहिल्यै होइन, र ४४ सेकेन्डभन्दा बढी कहिल्यै होइन। छोटो स्क्रिप्ट भनेको रिल नै बन्द हुनु हो।
 - कानुनको उद्धरण तपाईंले लेख्नु पर्दैन, र "धारा चौबीस, हाम्रो संविधानमा यस्तो छ" भन्ने वाक्य पनि लेख्नु पर्दैन: ती दुई कार्ड हामी आफैं राख्छौं। धारा नम्बर कुनै कार्डमा नलेख्नुहोस्।
 - उद्धरणपछिको पहिलो कार्ड अनिवार्य छ: त्यस धाराको सबैभन्दा कठिन शब्द कुन हो, त्यो नै भनेर अर्थ लेख्नुहोस्, यसरी: "उपयुक्त भनेको बस्न लायक घर हो।" शब्द नछोप्नुहोस्, र यो कार्ड कहिल्यै नछोड्नुहोस्।
 
@@ -384,6 +384,83 @@ def written_retry(story, article, key, ask_fn=None):
     return True
 
 
+SHORT_PROMPT = """तपाईं नेपालको संविधानबारे छोटो भिडियोको स्क्रिप्ट लेख्नुहुन्छ।
+
+यो स्क्रिप्ट अहिले धेरै छोटो भयो: {have} कार्ड र {seconds} सेकेन्ड। रिल बन्न {need} कार्ड थप्नुपर्छ।
+
+धारा {number} — {heading}
+अहिलेका कार्डहरू:
+{existing}
+
+ठ्याक्कै {need} कार्ड लेख्नुहोस्, जुन माथिका कार्डपछि थपिन्छन्:
+- हरेक कार्ड एउटा पूरा वाक्य हो, अन्त्यमा "।" अनिवार्य।
+- हरेक कार्डमा ६ देखि ८ शब्द।
+- कक्षा ६ को विद्यार्थीले साथीलाई मुखले भन्न सक्ने सजिलो नेपाली।
+- माथिका कार्डमा भनिएको कुरा दोहोर्याउनु हुँदैन; त्यसलाई अगाडि बढाउनुहोस् - यो हकले उसको दिनमा के फरक पार्छ, एउटा सानो उदाहरण।
+- धारा नम्बर, कानुनको उद्धरण, "कमेन्ट गर्नुहोस्", वा अन्तिम प्रश्न नलेख्नुहोस्: ती हामी आफैं राख्छौं।
+- कानुनी शब्द नलेख्नुहोस् (खाद्य, सम्बन्धी, नागरिक, अर्थात्, तथा, बमोजिम, प्रत्येक, सुनिश्चित, मौलिक, प्रदान)।
+
+JSON मात्र फर्काउनुहोस्: {{"cards": ["पहिलो वाक्य।", "दोस्रो वाक्य।"]}}
+"""
+
+
+def short_retry(story, article, key, ask_fn=None):
+    """Add cards when the script is under the floor.
+
+    main 2026-12-24, main's instruction: the writer has to reach the gate, not the other way
+    round, and the deterministic repairer can only merge cards, never add one. So a script that
+    comes back short gets one model request for the missing cards and nothing else.
+    """
+    ask_fn = ask_fn or ask
+    cards = story.get('cards') or []
+    talk = [c for c in cards if c.get('type') != 'end' and script_mod.card_text(c)]
+    have = len(talk)
+    seconds = script_mod.speech_seconds(story)
+    lo, hi = script_mod.SPOKEN_CARDS
+    need = max(lo - have, 0)
+    if seconds < script_mod.SPEECH_SECONDS[0]:
+        # measured on this writer: 6 to 8 words a card is about 2.6 s of speech once the card
+        # gaps are counted, so that is what the shortfall is divided by
+        extra = int((script_mod.SPEECH_SECONDS[0] - seconds) / 2.6) + 1
+        need = max(need, min(extra, 5))
+    if need <= 0:
+        print('short retry: nothing to add (%d cards, %.1f s)' % (have, seconds))
+        return False
+    existing = '\n'.join('- %s' % script_mod.card_text(c) for c in talk)
+    prompt = SHORT_PROMPT.format(have=have, seconds=round(seconds, 1), need=need,
+                                 number=article.get('number'), heading=article.get('heading'),
+                                 existing=existing)
+    try:
+        data, model = ask_fn(prompt, key)
+    except SystemExit as exc:
+        print('short retry: no model answered (%s)' % str(exc)[:160])
+        return False
+    if not isinstance(data, dict):
+        print('short retry: the model answered with %s, not an object' % type(data).__name__)
+        return False
+    lines = [str(x).strip() for x in (data.get('cards') or []) if str(x).strip()]
+    lines = [l for l in lines if l.endswith('।') or l.endswith('?')][:need]
+    if not lines:
+        print('short retry: the model returned no usable cards')
+        return False
+    # insert before the last SPOKEN card: that card is the close, and the close has to stay
+    # last (the gate checks it asks a question). Inserting before the end card put the new
+    # lines after the question and broke the close.
+    talk_at = [i for i, c in enumerate(cards)
+               if c.get('type') != 'end' and script_mod.card_text(c)]
+    at = talk_at[-1] if talk_at else len(cards)
+    for line in lines:
+        cards.insert(at, {'type': 'talk', 'beats': [{'text': line, 'at': 0.1}]})
+        at += 1
+    placeholder_times(cards)
+    if story.get('sound') is not None:
+        story['sound'] = {'hits': sound_hits(cards)}
+    print('short retry (%s): added %d cards -> %d spoken'
+          % (model, len(lines), len([c for c in cards
+                                     if c.get('type') != 'end' and script_mod.card_text(c)])))
+    return True
+
+
 def placeholder_times(cards):
     """Rough times so the story file is valid before the voice exists. The aligner puts
     the real ones in from the audio; these are only the hint it starts from."""
@@ -619,7 +696,11 @@ def writer_card_count(article, steps):
     except Exception:                      # no quote on this article: assume the usual one
         quotes = 1
     fixed = 1 + quotes + (1 if steps else 0)
-    want = 8 - fixed                       # the middle of the range, so one card either way fits
+    # main 2026-12-24: the target used to be eight spoken cards, which is the bottom half of
+    # the 7-10 rule, and one mid-sentence merge by the repairer dropped the reel under the
+    # floor (article ३० came out at 4 cards and 20.4 s and never built). Aim at nine: the
+    # middle of the range, with room for one merge without leaving it.
+    want = 9 - fixed
     want = max(lo - fixed, min(hi - fixed, want))
     return max(2, want), max(2, want) + fixed
 
@@ -714,6 +795,10 @@ def main(argv=None):
             elif 'explain' in codes and (script_mod.unexplained(loaded)
                                          or not script_mod.explained_from_quote(loaded)):
                 fixed = explain_retry(loaded, article, key)
+            elif 'count' in codes or 'duration' in codes:
+                # main 2026-12-24: a short script had no retry at all, because the repairer
+                # cannot invent a line. This asks the model for the missing cards.
+                fixed = short_retry(loaded, article, key)
             elif 'written' in codes:
                 fixed = written_retry(loaded, article, key)
             elif 'close' in codes:
