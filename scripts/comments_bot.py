@@ -196,8 +196,8 @@ def diagnose(token):
     scheduled run never prints any part of a token.
     """
     bad = [i for i, c in enumerate(token) if not (c.isalnum() or c in '-_')]
-    log('DIAG facebook: length %d, first6 %s, last6 %s, bad characters %d, starts EAA %s'
-        % (len(token), token[:6], token[-6:], len(bad), token.startswith('EAA')))
+    log('DIAG facebook: length %d, bad characters %d, starts EAA %s'
+        % (len(token), len(bad), token.startswith('EAA')))
     # A token that carries its own claims is dot-separated and its middle segment is
     # base64url JSON. An opaque token has no such segment, and that is a finding too.
     parts = token.split('.')
