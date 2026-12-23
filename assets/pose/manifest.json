@@ -1,0 +1,59 @@
+{
+  "source": "WIN_20261223_14_51_29_Pro.mp4",
+  "source_note": "pk, 2026-12-23, 1280x720 60 fps, 24.78 s, him talking to camera in his room",
+  "made_by": "main 2026-12-23, CPU only, no GPU and no chain change",
+  "crop": {
+    "from": "1280x720",
+    "window": "810x720 at x=284",
+    "to": "1080x960",
+    "why": "the presenter band is 1080x960 (9:8); a 9:8 window of a 16:9 frame is 810 wide, so the crop is the widest 9:8 window that still holds his hands"
+  },
+  "fps": 25,
+  "segments": [
+    {
+      "id": "g01_palms_open",
+      "pose_1080x960": "assets/pose/g01_palms_open_pose_1080x960.mp4",
+      "full_1280x720": "assets/pose/g01_palms_open_full_1280x720.mp4",
+      "start": 1.6,
+      "end": 5.8,
+      "duration": 4.2,
+      "hands": "both hands up in front of the chest, palms turning out to the camera, two small open-hand beats, settling back to the chest",
+      "use": "explaining a point, open palms",
+      "hand_clearance_px": {
+        "left": 52,
+        "right": 98
+      },
+      "note": "both hands stay at least 52 px inside the crop for every frame, measured on skin-coloured pixels below the head"
+    },
+    {
+      "id": "g02_wide_thumbs",
+      "pose_1080x960": "assets/pose/g02_wide_thumbs_pose_1080x960.mp4",
+      "full_1280x720": "assets/pose/g02_wide_thumbs_full_1280x720.mp4",
+      "start": 11.2,
+      "end": 15.2,
+      "duration": 4.0,
+      "hands": "hands come up wide and open, settle to the chest, then both thumbs up with a smile at the end",
+      "use": "agreeing, a positive close",
+      "hand_clearance_px": {
+        "left": 68,
+        "right": 82
+      },
+      "note": "both hands stay at least 68 px inside the crop for every frame, measured on skin-coloured pixels below the head"
+    },
+    {
+      "id": "g03_chest_point",
+      "pose_1080x960": "assets/pose/g03_chest_point_pose_1080x960.mp4",
+      "full_1280x720": "assets/pose/g03_chest_point_full_1280x720.mp4",
+      "start": 16.2,
+      "end": 20.5,
+      "duration": 4.3,
+      "hands": "both hands at the chest with a small point, then both hands rise open with the palms out",
+      "use": "counting a point, a warm open finish",
+      "hand_clearance_px": {
+        "left": 40,
+        "right": 82
+      },
+      "note": "both hands stay at least 40 px inside the crop for every frame, measured on skin-coloured pixels below the head"
+    }
+  ]
+}
