@@ -11,3 +11,7 @@ __pycache__/
 .vault/
 .DS_Store
 models/
+
+# main 2026-12-23: the pose library is small and the build needs it in the repo, unlike the
+# reels, which are hosted. Three segments, both aspects, about 14 MB in total.
+!assets/pose/*.mp4
