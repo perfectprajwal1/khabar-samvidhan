@@ -81,6 +81,33 @@ def status():
     return answer.get('status')
 
 
+STRIP_NAME = 'esrgan_strip_1080x960.mp4'
+# A real strip is 1080x960 at 25-30 fps for the length of the reel, so megabytes. A header-only
+# mp4 out of a crashed encoder is a few hundred bytes. Anything under this is not a video.
+STRIP_MIN_BYTES = 50000
+
+
+def check_strip(outdir):
+    """Refuse a presenter strip that cannot hold a frame, and name the stage that made it.
+
+    main 2026-12-26: run 51874239108 collected a 262-byte esrgan_strip_1080x960.mp4 and the
+    composite died three steps later on `Stream specifier ':v' ... matches no streams`, which
+    names ffmpeg rather than the stage that actually failed. Inside the kernel the ES-RGAN
+    strip runs with check=False, so its own failure is silent and the encoder leaves a
+    header-only file behind. This is where that failure gets a voice: a failed check never
+    uploads and always says why.
+    """
+    path = Path(outdir) / STRIP_NAME
+    size = path.stat().st_size if path.is_file() else 0
+    if size >= STRIP_MIN_BYTES:
+        return True
+    print('JOIN FAILED: %s is %d bytes, too small to hold a single frame, so the ES-RGAN strip '
+          'stage produced nothing. The kernel prints NO_FRAMES or KERNEL_FAILED_STAGE when that '
+          'happens; the composite was not run. Kernel: https://www.kaggle.com/code/%s/%s'
+          % (STRIP_NAME, size, OWNER, SLUG), flush=True)
+    return False
+
+
 def collect(outdir):
     _, answer = call('/kernels/output?username=%s&kernelslug=%s' % (OWNER, SLUG))
     files = answer.get('files') or []
@@ -158,6 +185,8 @@ def wait(photo, audio, outdir, argv=()):
               'template (got %s..., wanted %s...). Nothing was composited.'
               % (have[:16], want[:16]), flush=True)
         return 1
+    if not check_strip(outdir):
+        return 1
     print('collected %s' % ', '.join('%s (%d bytes)' % (n, s) for n, s in got), flush=True)
     return 0
 
@@ -173,7 +202,8 @@ def main(argv=None):
         print('status:', status())
         return 0
     if argv[0] == 'collect':
-        return 0 if collect(argv[1]) else 1
+        got = collect(argv[1])
+        return 0 if got and check_strip(argv[1]) else 1
     if argv[0] == 'wait':
         return wait(argv[1], argv[2], argv[3], argv)
     print(__doc__)
