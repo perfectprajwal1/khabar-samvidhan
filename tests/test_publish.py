@@ -33,6 +33,55 @@ def test_the_slot_is_kept_when_it_is_further_out_than_the_lead(monkeypatch):
     assert publish.due_time(now) == slot
 
 
+def _fake_buffer(monkeypatch, publish, nodes, channels=None):
+    monkeypatch.setattr(publish.buffer_queue, 'org_id', lambda key: 'org')
+    monkeypatch.setattr(publish.buffer_queue, 'channels', lambda key, org: channels or [
+        {'id': 'fb', 'service': 'facebook', 'isDisconnected': False},
+        {'id': 'tt', 'service': 'tiktok', 'isDisconnected': False},
+        {'id': 'ig', 'service': 'instagram', 'isDisconnected': False},
+        {'id': 'yt', 'service': 'youtube', 'isDisconnected': False}])
+    monkeypatch.setattr(publish.buffer_queue, 'posts', lambda key, org: nodes)
+
+
+def test_the_general_slot_is_read_from_buffers_queue(monkeypatch):
+    """main 2026-12-26: the ledger's newest due was 23 Dec, so every slot since then looked free
+    and a reel came within one publish of landing on top of article 26's own 27 Dec 08:00 rows.
+    The slot is counted against Buffer now, on every channel that takes it."""
+    publish = load_publish()
+    now = datetime.datetime(2026, 12, 26, 11, 40, tzinfo=datetime.timezone.utc)   # 17:25 NPT
+    nodes = [{'channelId': cid, 'status': 'scheduled', 'dueAt': '2026-12-27T02:15:00.000Z'}
+             for cid in ('fb', 'tt')]
+    _fake_buffer(monkeypatch, publish, nodes)
+    at = publish.due_time(now, key='k')
+    assert at.astimezone(publish.NPT_LANE).strftime('%Y-%m-%d %H:%M') == '2026-12-27 19:00'
+
+
+def test_a_slot_free_on_one_channel_but_taken_on_another_is_skipped(monkeypatch):
+    """The general slot is shared by Facebook, TikTok and Instagram, so it is free only when none
+    of them holds it. A YouTube post does not block it: YouTube has its own lane."""
+    publish = load_publish()
+    now = datetime.datetime(2026, 12, 26, 11, 40, tzinfo=datetime.timezone.utc)
+    nodes = [{'channelId': 'ig', 'status': 'sent', 'dueAt': '2026-12-27T02:15:00.000Z'},
+             {'channelId': 'yt', 'status': 'scheduled', 'dueAt': '2026-12-27T13:15:00.000Z'}]
+    _fake_buffer(monkeypatch, publish, nodes)
+    at = publish.due_time(now, key='k')
+    assert at.astimezone(publish.NPT_LANE).strftime('%Y-%m-%d %H:%M') == '2026-12-27 19:00'
+
+
+def test_a_buffer_that_cannot_answer_leaves_the_ledger_in_charge(monkeypatch):
+    """A build must not stop over a read: if Buffer will not answer, the ledger's slot stands."""
+    publish = load_publish()
+    now = datetime.datetime(2026, 12, 26, 11, 40, tzinfo=datetime.timezone.utc)
+    slot = now + datetime.timedelta(hours=7)
+    monkeypatch.setattr(publish.chain, 'next_slot', lambda now=None: slot)
+
+    def boom(key):
+        raise OSError('buffer is down')
+
+    monkeypatch.setattr(publish.buffer_queue, 'org_id', boom)
+    assert publish.due_time(now, key='k') == slot
+
+
 def test_the_report_carries_every_line_and_the_way_to_pull_it(tmp_path, monkeypatch):
     publish = load_publish()
     monkeypatch.setattr(publish, 'SCHEDULED', tmp_path)
@@ -208,7 +257,7 @@ def test_every_channel_line_carries_its_own_due_time(monkeypatch, tmp_path, caps
     youtube = datetime.datetime(2026, 12, 24, 2, 15, tzinfo=datetime.timezone.utc)
     # the two lanes are fixed here, so the test is about which slot each line names and not
     # about what time the suite happens to run at
-    monkeypatch.setattr(publish, 'due_time', lambda now=None: general)
+    monkeypatch.setattr(publish, 'due_time', lambda now=None, key=None: general)
     monkeypatch.setattr(publish, 'youtube_due_time', lambda now=None, key=None: youtube)
 
     def fake_gql(key, query, variables=None):

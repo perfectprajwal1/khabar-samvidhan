@@ -160,14 +160,64 @@ def post_input(service, channel_id, caption, url, title='', due_at=None):
     return inp
 
 
-def due_time(now=None):
+GENERAL_SERVICES = ('facebook', 'tiktok', 'instagram')
+
+
+def general_slot_from_buffer(key, earliest):
+    """The first free 8 AM or 7 PM slot that Buffer holds no post on, on any general channel.
+
+    main 2026-12-26: the general slot was counted against our own ledger and nothing else, so it
+    could book a minute that already had a post on that channel. That is how a reel came within
+    one publish of landing on top of article २६'s own hand-made 27 Dec 08:00 rows: the ledger's
+    newest due was 23 Dec, so to the chain every slot since then looked free. Buffer is what
+    enforces the queue, so Buffer is asked, on every channel that takes the slot, exactly as
+    YouTube's own lane already was.
+    """
+    org = buffer_queue.org_id(key)
+    live = buffer_queue.channels(key, org)
+    ids = [c['id'] for c in live
+           if c.get('service') in GENERAL_SERVICES and not c.get('isDisconnected')]
+    if not ids:
+        return None
+    nodes = buffer_queue.posts(key, org)
+    held = set()
+    for cid in ids:
+        held |= buffer_queue.taken(nodes, cid)
+    day = earliest.astimezone(NPT_LANE).date()
+    for _ in range(30):
+        for hour in sorted(chain.SLOT_HOURS):
+            at = datetime.datetime.combine(day, datetime.time(hour, 0), tzinfo=NPT_LANE)
+            if at < earliest:
+                continue
+            if at.strftime('%Y-%m-%d %H') in held:
+                continue
+            return at
+        day = day + datetime.timedelta(days=1)
+    return None
+
+
+def due_time(now=None, key=None):
     """The posting slot, but never less than LEAD_HOURS away.
 
     The slot is what keeps the two reels a day at 8 AM and 7 PM. The lead is what gives main
     time to read the script and pull the post before it goes live.
+
+    main 2026-12-26: the slot comes from Buffer's own queue when the key is there, because the
+    ledger only knows the posts the chain made itself. If Buffer cannot answer, the ledger's
+    answer stands: a build should not stop over a read.
     """
     now = now or datetime.datetime.now(datetime.timezone.utc)
     earliest = now + datetime.timedelta(hours=LEAD_HOURS)
+    if key:
+        try:
+            at = general_slot_from_buffer(key, earliest)
+            if at:
+                print('general slot from Buffer: %s Nepal'
+                      % at.astimezone(NPT_LANE).strftime('%Y-%m-%d %H:%M'))
+                return at
+        except (SystemExit, OSError, ValueError) as exc:
+            print('buffer could not say where the general slot goes (%s); the ledger answers '
+                  'instead' % str(exc)[:160])
     return max(chain.next_slot(now), earliest)
 
 
@@ -363,7 +413,7 @@ def main(argv=None):
         # main 2026-12-19: one sentence on the card, in every caption and in the reply.
         caption = (caption.rstrip() + ' ' + gate_line).strip()
     url = args.url.strip() or (HOST_BASE.rstrip('/') + '/' + reel.name)
-    when = None if args.now else due_time()
+    when = None if args.now else due_time(key=key)
     yt_when = None if args.now else youtube_due_time(key=key)
     npt = datetime.timezone(datetime.timedelta(hours=5, minutes=45))
 
