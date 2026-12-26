@@ -47,22 +47,25 @@ MAX_WAITING = SLOTS_PER_DAY
 # none of those is free within the horizon.
 YOUTUBE_HOUR = 8
 YOUTUBE_LANE_DAYS = 60
-# main 2026-12-20: the cron fires hourly now, and a build takes most of an hour, so without a
-# daily ceiling the fires could put a build in the air almost continuously. The channel posts
-# two reels a day, and the thing that costs real money in GPU hours is the Kaggle join, so the
-# ceiling counts joins: two a day.
+# main 2026-12-26: pk's rule is that the channel keeps running. Two reels a day, and a build
+# that died on something already fixed is retried by the next tick instead of waiting for
+# midnight, so the per-day join ceiling is gone. What holds the GPU spend now is the queue: the
+# chain only builds while a slot is free within the horizon, which is what keeps it at two reels
+# a day, and the guard below.
 #
-# It counts joins and not attempts because a run that dies at the script or the cards has spent
-# nothing but a couple of minutes, and retrying that after a fix is exactly what should happen.
-# The attempts are capped too, generously, so a pipeline that is broken in a way nobody has
-# fixed yet cannot spin all day either.
+# The guard counts failures in a row that spent a Kaggle join and came back with no usable reel.
+# Three of those and the chain stops and says so, because at that point the join itself is what
+# is broken and another two hours of T4 will not tell anybody anything new. A run that dies
+# before the join - the provider, the script, the cards - spends no GPU, so it neither counts
+# nor blocks a retry.
 #
-# main 2026-12-20, later: counting attempts was the first version, and on the night it was
-# written three runs died at step 2 before any GPU work - that version would have eaten the
-# day's quota with no reel to show for it.
+# The attempts are still capped, generously, so a pipeline that is broken in a way nobody has
+# fixed yet cannot spin all day either. It was 4, which a bad hour of provider errors could eat
+# before a single reel was built; with the join guard in place the attempts cap is the cheap
+# backstop and not the thing that decides the day.
 BUILD_LEDGER = ROOT / 'assets' / 'builds.json'
-MAX_JOINS_PER_DAY = 2
-MAX_ATTEMPTS_PER_DAY = 4
+MAX_JOIN_FAILURES_IN_A_ROW = 3
+MAX_ATTEMPTS_PER_DAY = 8
 
 
 def ledger():
@@ -147,6 +150,24 @@ def builds(now=None):
     return {'started': int(row.get('started') or 0), 'joined': int(row.get('joined') or 0)}
 
 
+def join_failures_in_a_row(data=None):
+    """How many builds in a row spent a join and came back with no usable reel.
+
+    main 2026-12-26: this replaced the two-joins-a-day ceiling. It reads the ledger the caller
+    passes (the command line reads origin's copy, see newest_ledger), so a run cannot decide on
+    a count that has moved under it.
+    """
+    if data is None:
+        try:
+            data = json.loads(BUILD_LEDGER.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return 0
+    try:
+        return int(data.get('join_fail_streak') or 0)
+    except (AttributeError, TypeError, ValueError):
+        return 0
+
+
 def newest_ledger():
     """The build ledger as origin has it now, or None when this is not a checkout.
 
@@ -180,9 +201,18 @@ def note_build(now=None, kind='started', data=None):
         except (OSError, ValueError):
             data = {}
     _day, days, row = _today(data, now)
-    if kind not in ('started', 'joined'):
-        raise SystemExit('note-build takes "started" or "joined", not %r' % kind)
-    row[kind] = int(row.get(kind) or 0) + 1
+    if kind not in ('started', 'joined', 'join-failed', 'posted'):
+        raise SystemExit('note-build takes "started", "joined", "join-failed" or "posted", '
+                         'not %r' % kind)
+    if kind == 'join-failed':
+        # main 2026-12-26: the streak is the guard. It lives at the top of the file, not inside
+        # the day, because the rule is about the join being broken, not about how late it is.
+        data['join_fail_streak'] = int(data.get('join_fail_streak') or 0) + 1
+        data['last_join_failure'] = now.astimezone(NPT).strftime('%Y-%m-%d %H:%M')
+    elif kind == 'posted':
+        data['join_fail_streak'] = 0
+    else:
+        row[kind] = int(row.get(kind) or 0) + 1
     for old_day in sorted(days)[:-31]:
         days.pop(old_day, None)
     BUILD_LEDGER.parent.mkdir(parents=True, exist_ok=True)
@@ -247,11 +277,12 @@ def main(argv=None):
     if args.what == 'should-start':
         now = datetime.datetime.now(datetime.timezone.utc)
         today = builds(now)
-        if today['joined'] >= MAX_JOINS_PER_DAY:
-            print('CHAIN HOLDING: %d Kaggle join%s today and the ceiling is %d, so no third reel '
-                  'is built for a slot that is already covered. It starts again after midnight '
-                  'Nepal time.'
-                  % (today['joined'], '' if today['joined'] == 1 else 's', MAX_JOINS_PER_DAY))
+        streak = join_failures_in_a_row()
+        if streak >= MAX_JOIN_FAILURES_IN_A_ROW:
+            print('CHAIN HOLDING: %d builds in a row spent a Kaggle join and came back with no '
+                  'reel, and the guard is %d. No more GPU is spent until a person looks at the '
+                  'join; the count clears itself on the next build that produces a reel.'
+                  % (streak, MAX_JOIN_FAILURES_IN_A_ROW))
             return 1
         if today['started'] >= MAX_ATTEMPTS_PER_DAY:
             print('CHAIN HOLDING: %d attempts today and the limit is %d, so the chain is not '
@@ -293,9 +324,14 @@ def main(argv=None):
                   % int((now - when).total_seconds() / 60))
             return 0
         today = builds(now)
-        if today['joined'] >= MAX_JOINS_PER_DAY or today['started'] >= MAX_ATTEMPTS_PER_DAY:
-            print('WATCHDOG hold: today has %d joins (ceiling %d) and %d attempts (limit %d)'
-                  % (today['joined'], MAX_JOINS_PER_DAY, today['started'], MAX_ATTEMPTS_PER_DAY))
+        streak = join_failures_in_a_row()
+        if streak >= MAX_JOIN_FAILURES_IN_A_ROW:
+            print('WATCHDOG hold: %d builds in a row spent a join and made no reel (guard %d)'
+                  % (streak, MAX_JOIN_FAILURES_IN_A_ROW))
+            return 0
+        if today['started'] >= MAX_ATTEMPTS_PER_DAY:
+            print('WATCHDOG hold: %d attempts today (limit %d)'
+                  % (today['started'], MAX_ATTEMPTS_PER_DAY))
             return 0
         at = next_slot(now)
         if queue_depth(now) >= MAX_WAITING:

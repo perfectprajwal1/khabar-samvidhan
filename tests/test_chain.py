@@ -129,17 +129,60 @@ def _today_row(path, started=0, joined=0):
                     encoding='utf-8')
 
 
-def test_a_third_kaggle_join_in_a_day_is_refused(tmp_path, monkeypatch, ledger):
-    """main 2026-12-20: hourly fires plus an hour-long build would keep a build in the air all
-    day. The channel posts two reels a day, and the join is what costs GPU time, so two joins a
-    day is the ceiling, even when a slot is free."""
+def test_a_third_kaggle_join_in_a_day_is_allowed_again(tmp_path, monkeypatch, ledger):
+    """main 2026-12-26, pk: "we need to keep running samvidhan". The two-joins-a-day ceiling
+    went, because it also blocked the retry that a fix is supposed to earn: today it spent both
+    joins on builds that died on a bug fixed an hour later, and the channel then sat dark until
+    midnight. Two reels a day is held by the posting queue, not by a join count."""
     path = tmp_path / 'builds.json'
     monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
-    ledger([])                       # nothing scheduled: without the ceiling this would start
-    _today_row(path, started=1, joined=1)
-    assert chain.main(['should-start']) == 0, 'the second join of the day is allowed'
+    ledger([])                       # nothing scheduled, so the queue does not hold it
     _today_row(path, started=2, joined=2)
-    assert chain.main(['should-start']) == 1, 'the third join of the day is refused'
+    assert chain.main(['should-start']) == 0, 'a third join of the day is no longer refused'
+
+
+def test_three_join_failures_in_a_row_stop_the_gpu_spend(tmp_path, monkeypatch, ledger, capsys):
+    """main 2026-12-26: the guard that replaced the ceiling. A join that comes back with no reel
+    is the expensive failure, so three in a row mean the join itself is broken and no more GPU
+    is spent until a person looks."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    ledger([])
+    _today_row(path, started=2, joined=2)
+    assert chain.main(['should-start']) == 0, 'two join failures in a row still allow a retry'
+    for _ in range(chain.MAX_JOIN_FAILURES_IN_A_ROW):
+        chain.note_build(datetime.datetime.now(datetime.timezone.utc), 'join-failed')
+    assert chain.join_failures_in_a_row() == chain.MAX_JOIN_FAILURES_IN_A_ROW
+    assert chain.main(['should-start']) == 1, 'the third join failure in a row stops the chain'
+    out = capsys.readouterr().out
+    assert 'CHAIN HOLDING' in out and 'no reel' in out
+
+
+def test_a_reel_that_comes_out_clears_the_join_failures(tmp_path, monkeypatch, ledger):
+    """The guard clears itself: one build that gets a reel past every check is enough."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    ledger([])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    _today_row(path, started=2, joined=2)
+    for _ in range(chain.MAX_JOIN_FAILURES_IN_A_ROW):
+        chain.note_build(now, 'join-failed')
+    assert chain.main(['should-start']) == 1, 'the guard holds while the streak stands'
+    chain.note_build(now, 'posted')
+    assert chain.join_failures_in_a_row() == 0
+    assert chain.main(['should-start']) == 0, 'a reel clears the guard'
+
+
+def test_a_failure_before_the_join_does_not_count_against_the_guard(tmp_path, monkeypatch, ledger):
+    """main 2026-12-26: a provider 503 or a script that never writes spends no GPU, so it must
+    not count as a join failure and must not block the retry that follows it."""
+    path = tmp_path / 'builds.json'
+    monkeypatch.setattr(chain, 'BUILD_LEDGER', path)
+    ledger([])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    _today_row(path, started=3, joined=0)
+    assert chain.join_failures_in_a_row() == 0
+    assert chain.main(['should-start']) == 0, 'cheap failures leave the guard alone'
 
 
 def test_a_cheap_failure_does_not_spend_the_join_budget(tmp_path, monkeypatch, ledger):

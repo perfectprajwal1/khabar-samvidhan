@@ -167,6 +167,7 @@ jobs:
         run: python3 -m pipeline.face assets/face/esrgan_frame.png --crop-to assets/face/presenter_face.png
 
       - name: 5. Join the presenter face on Kaggle (one session at a time)
+        id: join
         env:
           KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
         run: |
@@ -178,12 +179,14 @@ jobs:
             "out/${{ steps.pick.outputs.slug }}/face" --max-wait-min 110
 
       - name: 6. Composite the finished reel
+        id: composite
         run: |
           python3 -m pipeline.composite --build "out/${{ steps.pick.outputs.slug }}" \
             --presenter "out/${{ steps.pick.outputs.slug }}/face/esrgan_strip_1080x960.mp4" \
             --out "out/${{ steps.pick.outputs.slug }}/reel.mp4"
 
       - name: 7. Every check, on the joined file
+        id: checks
         run: |
           python3 scripts/check_reel.py "stories/${{ steps.pick.outputs.slug }}" \
             "out/${{ steps.pick.outputs.slug }}/reel.mp4"
@@ -362,6 +365,31 @@ jobs:
           git config user.name "samvidhan bot"
           git config user.email "bot@users.noreply.github.com"
           git commit -m "reel: release the claim on article ${{ steps.pick.outputs.number }}" || true
+          git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
+
+      - name: 11b. Join accounting, so a join that made no reel counts against the guard
+        # main 2026-12-26: the two-joins-a-day ceiling is gone, because pk's rule is that the
+        # channel keeps running and a build that died on something already fixed is retried by
+        # the next tick. What is left is the guard in scripts/chain.py: three joins in a row that
+        # produced no reel stop the chain until a person looks.
+        #
+        # A run that dies before the join - the provider, the script, the cards - spends no GPU,
+        # so steps.join is skipped, this step does not run and the streak is untouched. A run
+        # that spent a join and did not get a reel past every check counts. A run whose checks
+        # passed clears the streak, whether or not the publish step later failed: the reel is
+        # what the GPU was spent on.
+        if: ${{ always() && steps.join.outcome != 'skipped' && steps.join.outcome != '' }}
+        run: |
+          if [ "${{ steps.checks.outcome }}" = "success" ]; then
+            python3 scripts/chain.py note-build --kind posted
+          else
+            python3 scripts/chain.py note-build --kind join-failed
+          fi
+          git add assets/builds.json
+          git diff --cached --quiet && exit 0
+          git config user.name "samvidhan bot"
+          git config user.email "bot@users.noreply.github.com"
+          git commit -m "chain: join accounting"
           git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: Upload the reel
