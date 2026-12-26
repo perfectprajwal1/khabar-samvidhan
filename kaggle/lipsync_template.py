@@ -93,6 +93,14 @@ sh('pip install -q spandrel', check=False)
 sh('wget -q https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.1/RealESRGAN_x2plus.pth -O ' + W + '/x2.pth && ls -la ' + W + '/x2.pth', check=False)
 STRIP = r'''
 import json, subprocess, sys, time
+
+# main 2026-12-26: this template is written out as its own script (run_strip.py) and run in a
+# separate process, so the wall's _T0 and WALL_MIN from the kernel above do not exist here.
+# The check below reads them on the first frame, and without these two lines it died with
+# NameError: name '_T0' is not defined on every run, leaving a 262-byte header-only mp4 that
+# the composite then failed on three steps later.
+_T0 = time.time()
+WALL_MIN = 120
 import numpy as np, torch, cv2
 from PIL import Image
 from spandrel import ModelLoader
