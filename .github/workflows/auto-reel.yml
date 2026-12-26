@@ -252,7 +252,12 @@ jobs:
           git diff --cached --quiet || git push origin main || { git pull --rebase --autostash origin main && git push origin main; }
 
       - name: 9. Publish, only when it is armed
-        if: ${{ vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes') }}
+        # main 2026-12-26: this read `event_name == 'schedule' || inputs.publish == 'yes'`, and
+        # the cron moved out of this file into tick.yml on 20 Dec. Every tick-started build is
+        # therefore a workflow_dispatch with no publish input, so no build has published since
+        # the move: the reels were built, kept, and the channels went dark. A build that is not
+        # told `publish=no` now publishes, and the repo variable stays the master switch.
+        if: ${{ vars.PUBLISH_ENABLED == 'true' && inputs.publish != 'no' }}
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
         run: |
