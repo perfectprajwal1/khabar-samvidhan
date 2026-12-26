@@ -326,7 +326,9 @@ jobs:
           done
 
       - name: Publish is unarmed
-        if: ${{ !(vars.PUBLISH_ENABLED == 'true' && (github.event_name == 'schedule' || inputs.publish == 'yes')) }}
+        # the inverse of step 9, kept in step with it so a run never both publishes and says
+        # it did not
+        if: ${{ !(vars.PUBLISH_ENABLED == 'true' && inputs.publish != 'no') }}
         run: |
           echo "PUBLISH NOT ARMED: the reel is built and kept, not posted." | tee -a "$GITHUB_STEP_SUMMARY"
 
